@@ -1,4 +1,4 @@
-"""CKA Study Codex v2 — Domains 4 & 5: Storage & Troubleshooting (Topics 26–36)."""
+"""CKA Study Codex v2 — Domains 4 & 5: Storage & Troubleshooting (Topics 28–40)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ TS_DOMAIN = "Troubleshooting"
 STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     StudyTopic(
         id="st-pv-pvc-binding",
-        order=26,
+        order=28,
         domain=ST_DOMAIN,
         title="PVs, PVCs, AccessModes, `claimRef` & Reclaim Policies",
         subtitle="Bind static PVs to PVCs accurately, rescue `Released` Retained PVs, and fix broken Pod volume claims.",
@@ -39,9 +39,11 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
             "Rescuing a `Released` PV cleanly without losing disk data: run `kubectl patch pv <pv> --type=json -p='[{\"op\":\"remove\",\"path\":\"/spec/claimRef\"}]'` -> status turns back `Available` for re-binding!",
             "Use `spec.claimRef` inside a `PV` (or `volumeName:` inside a `PVC`) when pre-binding a specific PV to a specific PVC unambiguously.",
             "`Pod.spec.volumes` is IMMUTABLE once created — fixing a Pod referencing a wrong PVC (`claimName`) requires exporting `-o yaml`, editing `claimName`, deleting, and re-applying (`k replace --force -f pod.yaml`).",
+            "`ReadWriteOncePod` (`RWOP`, GA since v1.29) restricts volume mounting to a SINGLE Pod on a single node (stricter than `ReadWriteOnce`, which permits multiple Pods on the same node!).",
         ),
         decision_matrix=(
             ComparisonRow("`ReadWriteOnce` (`RWO`)", "Read-write mounted by ONE node at a time", "Databases, single-replica block disks, `hostPath`/`local-path`"),
+            ComparisonRow("`ReadWriteOncePod` (`RWOP`)", "Strictly ONE single Pod across the entire cluster", "CSI single-writer exclusive lock preventing two Pods on same node sharing"),
             ComparisonRow("`ReadOnlyMany` (`ROX`)", "Read-only across many nodes concurrently", "Shared static datasets / ML weights"),
             ComparisonRow("`ReadWriteMany` (`RWX`)", "Read-write across multiple nodes simultaneously", "Shared NFS / CephFS multi-replica web uploads"),
             ComparisonRow("`Retain` vs `Delete` ReclaimPolicy", "`Retain` leaves `Released` PV + files; `Delete` wipes volume", "Protecting critical data from accidental PVC deletion"),
@@ -149,7 +151,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="st-storageclass-dynamic",
-        order=27,
+        order=29,
         domain=ST_DOMAIN,
         title="StorageClasses, CSI Dynamic Provisioning & Binding Modes",
         subtitle="Manage default StorageClasses, `WaitForFirstConsumer` vs `Immediate`, and immutable PVC class swaps.",
@@ -278,7 +280,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="st-pvc-volume-expansion",
-        order=28,
+        order=30,
         domain=ST_DOMAIN,
         title="PVC Volume Expansion & Ephemeral vs Persistent Storage",
         subtitle="Grow active Bound PVCs safely without data loss, handle `FileSystemResizePending`, and compare volume types.",
@@ -298,7 +300,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
             "Kubernetes permits expanding ONLY (`2Gi -> 5Gi`), NEVER shrinking an existing PVC (`5Gi -> 2Gi` rejected at API admission).",
             "Some CSI drivers require Pod restart to complete offline filesystem expansion — watch `describe pvc` Conditions for `FileSystemResizePending: Waiting for user to (re-)start a pod`.",
             "Remember `volumeMode` defaults to `Filesystem` (mounted at `volumeMounts[].mountPath`) vs raw `Block` (`volumeDevices[].devicePath`).",
-            "**Storage lifecycle contrast**: `emptyDir` shares Pod lifecycle (wiped on Pod delete, preserved across container crashes — `medium: Memory` uses RAM `tmpfs`!); `hostPath` ties to specific node files; `PVC` persists across Pod reschedules cleanly.",
+            "**Storage lifecycle contrast**: `emptyDir` shares Pod lifecycle (wiped on Pod delete, preserved across container crashes — set `medium: Memory` for RAM `tmpfs` and `sizeLimit: 256Mi` so greedy Pods get evicted before starving the node!); `hostPath` ties to node files; `PVC` persists across reschedules cleanly.",
         ),
         decision_matrix=(
             ComparisonRow("`emptyDir` (`{}` vs `Memory`)", "Created empty with Pod; wiped cleanly on Pod deletion", "Shared Pod log/cache scratch between sidecars & app containers"),
@@ -405,7 +407,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="st-configmap-secret-vols",
-        order=29,
+        order=31,
         domain=ST_DOMAIN,
         title="ConfigMap `subPath`, Secret Permissions (`defaultMode`) & Projection",
         subtitle="Mount single config files without wiping directories, lock octal permissions cleanly, and project sources.",
@@ -549,8 +551,166 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
         ),
     ),
     StudyTopic(
+        id="st-csi-snapshots-modes",
+        order=32,
+        domain=ST_DOMAIN,
+        title="CSI VolumeSnapshots, RWOP AccessMode & Ephemeral Storage",
+        subtitle="Capture CSI `VolumeSnapshot`s, restore PVCs via `dataSource`, use raw `Block` / `RWOP` modes, and cap `emptyDir`.",
+        estimated_minutes=5,
+        exam_frequency="High",
+        archetype_ids=("st-csi-volume-snapshot",),
+        summary=(
+            "Modern CSI storage goes beyond static PVs: `VolumeSnapshotClass` + `VolumeSnapshot` (`snapshot.storage.k8s.io/v1`) capture point-in-time "
+            "snapshots that clone into new PVCs via `spec.dataSource`, `ReadWriteOncePod` (`RWOP`) enforces single-Pod exclusive locking, "
+            "`volumeMode: Block` exposes raw devices via `volumeDevices`, and `emptyDir.sizeLimit` caps ephemeral/tmpfs usage cleanly."
+        ),
+        architecture_flow=(
+            "Bound PVC -> VolumeSnapshot (VolumeSnapshotClass) -> ReadyToUse: true -> New PVC (spec.dataSource) -> Cloned Bound Volume"
+        ),
+        theory_points=(
+            "`VolumeSnapshotClass` (`snapshot.storage.k8s.io/v1`) defines `driver` and `deletionPolicy` (`Delete` vs `Retain`) at root level — just like `StorageClass`, snapshot classes are cluster-scoped.",
+            "To snapshot an existing Bound PVC, create a namespaced `VolumeSnapshot` pointing `spec.source.persistentVolumeClaimName` at the live PVC and specifying `spec.volumeSnapshotClassName`.",
+            "To restore or clone from a snapshot, create a NEW `PersistentVolumeClaim` whose `spec.dataSource` specifies `apiGroup: snapshot.storage.k8s.io`, `kind: VolumeSnapshot`, `name: <snap>` (and matching `storageClassName` + `resources.requests.storage >= snapshot restoreSize`).",
+            "`ReadWriteOncePod` (`RWOP`) guarantees a single Pod accesses the volume (preventing two Pods on the same node sharing an RWO mount cleanly); supported on CSI drivers.",
+            "`volumeMode: Block` omits filesystem formatting and mounts as a raw device under `containers[].volumeDevices[].devicePath` (NEVER `volumeMounts[].mountPath`!).",
+            "`emptyDir` supports `medium: Memory` (fast tmpfs counted toward container memory limits!) and `sizeLimit: 128Mi` so kubelet evicts Pods exceeding ephemeral quota cleanly.",
+        ),
+        decision_matrix=(
+            ComparisonRow("`VolumeSnapshot` + `dataSource`", "Clones point-in-time snapshot into a brand-new `PVC`", "Pre-upgrade DB backups or cloning test datasets"),
+            ComparisonRow("`ReadWriteOncePod` (`RWOP`)", "Strictly 1 Pod at a time across entire cluster", "Leader-elected single-Pod locks needing exclusive I/O"),
+            ComparisonRow("`volumeMode: Block`", "Raw unformatted block device (`volumeDevices.devicePath`)", "High-IOPS databases bypassing filesystem overhead"),
+            ComparisonRow("`emptyDir` (`sizeLimit`)", "Bounded ephemeral scratch (disk or `medium: Memory` tmpfs)", "CappingPod scratch/cache so node disk/RAM stays safe"),
+        ),
+        docs_links=(
+            StudyDocLink(
+                label="Volume Snapshots",
+                url="https://kubernetes.io/docs/concepts/storage/volume-snapshots/",
+                exam_search_term="VolumeSnapshot dataSource",
+            ),
+            StudyDocLink(
+                label="Persistent Volumes & Access Modes",
+                url="https://kubernetes.io/docs/concepts/storage/persistent-volumes/",
+                exam_search_term="ReadWriteOncePod volumeMode Block",
+            ),
+        ),
+        practice_steps=(
+            PracticeStep(
+                title="Inspect available `VolumeSnapshotClass` & CSI StorageClasses",
+                explanation="Confirm CSI snapshot CRDs exist and verify `driver` + `deletionPolicy` (`Delete` or `Retain`).",
+                command="k get volumesnapshotclass,sc",
+                verify_command="k get sc -o custom-columns=NAME:.metadata.name,PROVISIONER:.provisioner,BINDING:.volumeBindingMode,EXPANSION:.allowVolumeExpansion",
+                expected_output="Lists StorageClasses alongside CSI provisioners and binding/expansion flags",
+            ),
+            PracticeStep(
+                title="Restore a `VolumeSnapshot` into a new `PersistentVolumeClaim`",
+                explanation="Always set `apiGroup: snapshot.storage.k8s.io` and request storage `>= status.restoreSize`.",
+                command="k explain pvc.spec.dataSource",
+                yaml_snippet=(
+                    "apiVersion: v1\n"
+                    "kind: PersistentVolumeClaim\n"
+                    "metadata:\n"
+                    "  name: restored-pvc\n"
+                    "spec:\n"
+                    "  accessModes: [\"ReadWriteOnce\"]\n"
+                    "  storageClassName: csi-hostpath-sc\n"
+                    "  dataSource:\n"
+                    "    apiGroup: snapshot.storage.k8s.io\n"
+                    "    kind: VolumeSnapshot\n"
+                    "    name: db-snap-01\n"
+                    "  resources:\n"
+                    "    requests: { storage: 2Gi }"
+                ),
+            ),
+            PracticeStep(
+                title="Inspect Pod `emptyDir.sizeLimit` and volume mount schema",
+                explanation="Verify `volumeDevices` (Block) vs `volumeMounts` (Filesystem) using offline `kubectl explain`.",
+                command="k explain pod.spec.volumes.emptyDir && k explain pod.spec.containers.volumeDevices",
+                verify_command="k explain pvc.spec.accessModes",
+                expected_output="Shows `emptyDir.medium`/`sizeLimit` and `volumeDevices.devicePath` fields",
+            ),
+        ),
+        debug_playbook=(
+            DebugRow("Restored PVC from `VolumeSnapshot` stays `Pending`", "Omitted `apiGroup: snapshot.storage.k8s.io` inside `dataSource`, OR mismatched `storageClassName` from original volume", "Include exact `apiGroup: snapshot.storage.k8s.io` and match the CSI `StorageClass`"),
+            DebugRow("Pod fails admission using `volumeMode: Block` PVC", "Mounted Block PVC under `containers[].volumeMounts` instead of `volumeDevices`", "Replace `volumeMounts` (`mountPath`) with `volumeDevices` (`devicePath: /dev/xvda`)"),
+            DebugRow("Pod using `emptyDir` (`medium: Memory`) killed with `OOMKilled`", "`medium: Memory` counts directly against container `limits.memory`", "Raise container `limits.memory` or set tight `emptyDir.sizeLimit` cleanly"),
+        ),
+        exam_trap=(
+            "Under `PVC.spec.dataSource`, omitting `apiGroup: snapshot.storage.k8s.io` makes Kubernetes treat the source silently or reject restoration! And NEVER mount `volumeMode: Block` with `volumeMounts:` — raw block PVCs require `volumeDevices[].devicePath`!"
+        ),
+        cheatsheet=(
+            CheatItem("List SnapshotClasses & Snapshots", "k get volumesnapshotclass,volumesnapshot -A", "Check `READYTOUSE: true` & `RESTORESIZE`"),
+            CheatItem("Explain snapshot restore fields", "k explain pvc.spec.dataSource", "Verify `apiGroup`, `kind`, `name`"),
+            CheatItem("Explain emptyDir limits", "k explain pod.spec.volumes.emptyDir", "Check `medium: Memory` & `sizeLimit`"),
+            CheatItem("Explain raw Block device mount", "k explain pod.spec.containers.volumeDevices", "Pairs with `volumeMode: Block`"),
+            CheatItem("Check RWOP PVCs", "k get pvc -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,MODES:.spec.accessModes", "Audit RWO vs RWOP vs RWX"),
+        ),
+        yaml_template=(
+            "# VolumeSnapshot + Cloned PVC (dataSource) + Bounded Memory emptyDir\n"
+            "apiVersion: snapshot.storage.k8s.io/v1\n"
+            "kind: VolumeSnapshot\n"
+            "metadata:\n"
+            "  name: data-snap\n"
+            "spec:\n"
+            "  volumeSnapshotClassName: csi-snapclass\n"
+            "  source:\n"
+            "    persistentVolumeClaimName: data-pvc\n"
+            "---\n"
+            "apiVersion: v1\n"
+            "kind: PersistentVolumeClaim\n"
+            "metadata:\n"
+            "  name: data-clone-pvc\n"
+            "spec:\n"
+            "  accessModes: [\"ReadWriteOncePod\"]\n"
+            "  storageClassName: csi-sc\n"
+            "  dataSource:\n"
+            "    apiGroup: snapshot.storage.k8s.io\n"
+            "    kind: VolumeSnapshot\n"
+            "    name: data-snap\n"
+            "  resources:\n"
+            "    requests: { storage: 2Gi }"
+        ),
+        quizzes=(
+            RecallQuiz(
+                tag="Architecture",
+                question="How does an `emptyDir` volume configured with `medium: Memory` affect container memory accounting on the node?",
+                choices=(
+                    "It bypasses container limits completely",
+                    "Files written to that `tmpfs` mount count toward the container's memory usage and trigger `OOMKilled` if exceeding `limits.memory`",
+                    "It writes synchronously to etcd",
+                    "It is backed by NFS",
+                ),
+                correct_index=1,
+                explanation="RAM-backed `tmpfs` (`medium: Memory`) is charged to the Pod/container's memory cgroup, so set `sizeLimit` <= container memory budget.",
+            ),
+            RecallQuiz(
+                tag="CLI & YAML",
+                question="Which exact `volume` and container field pair is required to consume a `PersistentVolumeClaim` created with `volumeMode: Block`?",
+                choices=(
+                    "`containers[].volumeMounts[].mountPath`",
+                    "`containers[].volumeDevices[].devicePath`",
+                    "`containers[].rawDisk.target`",
+                    "`spec.hostPath.blockDevice`",
+                ),
+                correct_index=1,
+                explanation="Raw block PVCs expose an unformatted block device into containers via `volumeDevices[].devicePath`, never `volumeMounts`.",
+            ),
+            RecallQuiz(
+                tag="Exam Trap",
+                question="A Pod fails `volumeSnapshot` restoration because the new `PVC` stays `Pending` indefinitely after referencing `kind: VolumeSnapshot` inside `spec.dataSource`. What field is most commonly forgotten?",
+                choices=(
+                    "`volumeBindingMode: Retain`",
+                    "`apiGroup: snapshot.storage.k8s.io` inside `spec.dataSource` (or matching `storageClassName`)",
+                    "`spec.nodeName`",
+                    "`hostPath: /snapshots`",
+                ),
+                correct_index=1,
+                explanation="Core `dataSource` for snapshots requires `apiGroup: snapshot.storage.k8s.io` alongside `kind: VolumeSnapshot` and matching `storageClassName`.",
+            ),
+        ),
+    ),
+    StudyTopic(
         id="ts-controlplane-failures",
-        order=30,
+        order=33,
         domain=TS_DOMAIN,
         title="Control Plane Failure Triage: `apiserver`, `scheduler` & `controller-manager`",
         subtitle="Diagnose `connection refused` API outages and stalled scheduling directly on `controlplane` via `crictl` & manifests.",
@@ -678,7 +838,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="ts-pod-crash-image",
-        order=31,
+        order=34,
         domain=TS_DOMAIN,
         title="Pod Failures: `CrashLoopBackOff`, `ImagePull` & `OOMKilled`",
         subtitle="Follow deterministic Pod triage (`get -> describe -> logs -p`) and fix exit codes `1`, `127`, and `137`.",
@@ -807,13 +967,13 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="ts-probes-config-init",
-        order=32,
+        order=35,
         domain=TS_DOMAIN,
         title="Readiness/Liveness/Startup Probes, ConfigMaps & `initContainers`",
         subtitle="Debug `0/1 Running` Pods, `CreateContainerConfigError`, and `Init:CrashLoopBackOff` blockages.",
         estimated_minutes=5,
         exam_frequency="Critical",
-        archetype_ids=("ts-readiness-probe", "ts-configmap-env-broken", "ts-initcontainer-blocking", "ts-pvc-pending-storageclass"),
+        archetype_ids=("ts-readiness-probe", "ts-configmap-env-broken", "ts-initcontainer-blocking"),
         summary=(
             "Pod startup traverses sequential gates: `initContainers` (must exit `0` cleanly) -> kubelet volume/env resolution "
             "(`CreateContainerConfigError` if ConfigMap/Secret missing) -> `startupProbe` -> continuous `readinessProbe` (gates Service traffic) + `livenessProbe` (triggers container restart)."
@@ -942,7 +1102,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="ts-sidecar-logging",
-        order=33,
+        order=36,
         domain=TS_DOMAIN,
         title="Multi-Container Sidecars, Shared Log Volumes & `kubectl debug`",
         subtitle="Attach/repair `emptyDir` streaming sidecars cleanly and debug minimal/distroless Pods via ephemeral containers.",
@@ -1093,7 +1253,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="ts-service-dns-debug",
-        order=34,
+        order=37,
         domain=TS_DOMAIN,
         title="End-to-End Service, CoreDNS, `ndots` & `dnsConfig` Debugging",
         subtitle="Trace connectivity hops methodically across Pod port, Endpoints, CoreDNS, `dnsPolicy`, and `ndots`.",
@@ -1227,7 +1387,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="ts-node-kubelet-systemd",
-        order=35,
+        order=38,
         domain=TS_DOMAIN,
         title="Node Troubleshooting: `NotReady` Kubelet, `systemd` & Pressures",
         subtitle="Bring broken worker/controlplane nodes back `Ready` via `systemctl`, `journalctl`, kubelet configs & certificates.",
@@ -1356,7 +1516,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="ts-staticpods-crictl",
-        order=36,
+        order=39,
         domain=TS_DOMAIN,
         title="Container Runtime (`crictl`/`containerd`), Static Pods & Node Logs",
         subtitle="Inspect CRI containers directly when the API is dead, check `staticPodPath`, and audit node artifacts.",
@@ -1483,6 +1643,151 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
                 ),
                 correct_index=1,
                 explanation="Static Pods are reconciled by `kubelet` from local node disk (`/etc/kubernetes/manifests`), so deleting the API mirror Pod never removes the manifest on disk.",
+            ),
+        ),
+    ),
+    StudyTopic(
+        id="ts-storage-node-pressure",
+        order=40,
+        domain=TS_DOMAIN,
+        title="Troubleshooting Storage (`PVC` / `Multi-Attach`) & Node Pressure Evictions",
+        subtitle="Fix `Pending` PVCs, `Multi-Attach` RWO rollout deadlocks, and `DiskPressure`/`MemoryPressure`/`PIDPressure`.",
+        estimated_minutes=6,
+        exam_frequency="Critical",
+        archetype_ids=("ts-pvc-pending-storageclass", "ts-node-pressure-eviction"),
+        summary=(
+            "Troubleshooting storage and node health accounts for major CKA points: diagnose `PVC Pending` mismatches (`storageClassName`, `WaitForFirstConsumer`), "
+            "resolve `Multi-Attach error` deadlocks on `ReadWriteOnce` Deployments (`RollingUpdate` vs `Recreate`), and remediate kubelet node pressure "
+            "conditions (`DiskPressure`, `MemoryPressure`, `PIDPressure`) before kubelet evicts critical Pods."
+        ),
+        architecture_flow=(
+            "Pod Pending/Evicted -> describe pod & node Conditions (Disk/Memory/PIDPressure | Multi-Attach) -> describe pvc & sc -> Clean Disk / Recreate Strategy / Fix SC"
+        ),
+        theory_points=(
+            "**`PVC Pending` 30s Triage**: run `k describe pvc <pvc>` immediately — check if `StorageClass` name exists (`k get sc`), if `accessModes` match PV, OR if `volumeBindingMode: WaitForFirstConsumer` is simply waiting for a Pod to be scheduled cleanly!",
+            "**`Multi-Attach error` on `ReadWriteOnce` (`RWO`) Volumes**: when a Deployment mounting an `RWO` PVC updates using default `RollingUpdate` (`maxSurge: 1`), the new Pod cannot attach the volume on another node while the old Pod still holds it! Fix by setting `spec.strategy.type: Recreate` (or pinning Pods to the same node).",
+            "If an `RWO` volume stays stuck `Multi-Attach` because its previous node died (`NotReady`), inspect `k get volumeattachment` and delete the stuck `Terminating` Pod (`k delete pod <p> --grace-period=0 --force` only after confirming node is unreachable).",
+            "**Node Pressure Taints & Evictions**: kubelet monitors `MemoryPressure` (`memory.available`), `DiskPressure` (`nodefs.available`, `imagefs.available`), and `PIDPressure` (`pid.available`), automatically tainting the node (`node.kubernetes.io/disk-pressure:NoSchedule`, etc.) and evicting Pods (`BestEffort` -> `Burstable` -> `Guaranteed`).",
+            "`PIDPressure` occurs when a fork-bomb or runaway container leaks processes/PIDs (`pid.available` drops below kubelet `evictionHard` threshold); recover by stopping the offending Pod/container or raising `podPidsLimit` cleanly.",
+            "Fast `DiskPressure` remediation on any node: inspect `df -h`, locate large logs/files in `/var/log` (`journalctl --vacuum-size=100M`), and prune unused CRI images (`sudo crictl rmi --prune`).",
+        ),
+        decision_matrix=(
+            ComparisonRow("`WaitForFirstConsumer` Pending PVC", "Expected while no Pod mounts the PVC; binds once Pod schedules", "Deploy Pod consuming PVC -> check `k describe pvc` events"),
+            ComparisonRow("`Multi-Attach error for volume`", "Old Pod on Node A still holds RWO disk while new Pod on Node B tries attaching", "Switch Deployment `strategy.type: Recreate` or delete stuck terminating Pod"),
+            ComparisonRow("`DiskPressure` / `MemoryPressure`", "Node free disk/inodes or RAM fell below kubelet `evictionHard`", "Run `df -h`, `sudo crictl rmi --prune`, `journalctl --vacuum-size=100M`, fix Pod limits"),
+            ComparisonRow("`PIDPressure`", "Node available Linux PIDs exhausted by Pod process leaks", "Inspect `k top` / `crictl ps` / `ps aux` on node; constrain via `podPidsLimit`"),
+        ),
+        docs_links=(
+            StudyDocLink(
+                label="Node-pressure Eviction",
+                url="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/",
+                exam_search_term="DiskPressure MemoryPressure PIDPressure evictionHard",
+            ),
+            StudyDocLink(
+                label="Troubleshooting Storage & Persistent Volumes",
+                url="https://kubernetes.io/docs/concepts/storage/persistent-volumes/",
+                exam_search_term="PersistentVolumeClaim Pending",
+            ),
+        ),
+        practice_steps=(
+            PracticeStep(
+                title="Audit node Pressure Conditions (`MemoryPressure`, `DiskPressure`, `PIDPressure`)",
+                explanation="Inspect live Node `.status.conditions` and any automatic kubelet pressure taints.",
+                command="k get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints[*].key",
+                verify_command="k describe nodes | grep -E 'Name:|MemoryPressure|DiskPressure|PIDPressure|Ready'",
+                expected_output="All three pressure conditions report `False` and `Ready` reports `True`",
+            ),
+            PracticeStep(
+                title="Diagnose Pending PVCs and stuck `VolumeAttachment` objects",
+                explanation="Compare PVC `storageClassName` against existing `StorageClass` objects and check Events.",
+                command="k get sc,pvc -A && k get volumeattachment",
+                verify_command="k get sc -o custom-columns=NAME:.metadata.name,PROVISIONER:.provisioner,BINDING:.volumeBindingMode",
+                expected_output="Displays available StorageClasses and any unbound/failed PVC events",
+            ),
+            PracticeStep(
+                title="Fix `Multi-Attach` on `RWO` Deployment using `strategy.type: Recreate`",
+                explanation="Replace `RollingUpdate` on single-writer RWO stateful Deployments so old Pod unmounts cleanly before new Pod schedules.",
+                command="k -n <ns> patch deploy <d> -p '{\"spec\":{\"strategy\":{\"type\":\"Recreate\"}}}'",
+                yaml_snippet=(
+                    "spec:\n"
+                    "  replicas: 1\n"
+                    "  strategy:\n"
+                    "    type: Recreate\n"
+                    "  template:\n"
+                    "    spec:\n"
+                    "      volumes:\n"
+                    "      - name: data\n"
+                    "        persistentVolumeClaim: { claimName: db-rwo-pvc }"
+                ),
+            ),
+        ),
+        debug_playbook=(
+            DebugRow("`0/3 nodes available: persistentvolumeclaim not bound`", "PVC requests nonexistent `StorageClass` or impossible `accessModes` (`RWX` on `local-path`)", "Compare `k get sc` vs `k describe pvc <pvc>` and recreate PVC cleanly"),
+            DebugRow("New rollout Pod stuck `ContainerCreating` with `Multi-Attach error`", "Deployment kept default `RollingUpdate` with an `RWO` PVC (new Pod starts on another node before old terminates)", "Patch Deployment `strategy.type: Recreate` and delete stalled new ReplicaSet Pod"),
+            DebugRow("Node rejects scheduling with `node.kubernetes.io/disk-pressure:NoSchedule`", "Node `/var/lib/containerd` or `/var/log` ran below `nodefs.available` / `imagefs.available`", "SSH to node, inspect `df -h`, clean orphaned files/logs, and run `sudo crictl rmi --prune`"),
+        ),
+        exam_trap=(
+            "A Deployment backed by a `ReadWriteOnce` (`RWO`) PVC with default `RollingUpdate` deadlocks with `Multi-Attach error` across two nodes during updates — fix it with `strategy.type: Recreate`! And remember `PVC.spec.storageClassName` is IMMUTABLE once created (delete & recreate the PVC cleanly!)."
+        ),
+        cheatsheet=(
+            CheatItem("Check Node Pressure Conditions", "k describe nodes | grep -E 'Name:|Pressure|Ready'", "Spots Disk/Memory/PIDPressure"),
+            CheatItem("Audit unbound PVCs fast", "k get pvc -A | grep -v Bound", "Finds every Pending/Lost claim"),
+            CheatItem("Check stuck VolumeAttachments", "k get volumeattachment", "Inspect CSI node attach state"),
+            CheatItem("Patch RWO Deploy to Recreate", "k -n <ns> patch deploy <d> -p '{\"spec\":{\"strategy\":{\"type\":\"Recreate\"}}}'", "Prevents RWO Multi-Attach lock"),
+            CheatItem("Prune unused CRI images", "sudo crictl rmi --prune", "Quick DiskPressure relief on node"),
+            CheatItem("Vacuum large systemd logs", "sudo journalctl --vacuum-size=100M", "Reclaims `/var/log/journal` disk space"),
+        ),
+        yaml_template=(
+            "# Kubelet evictionHard thresholds (/var/lib/kubelet/config.yaml) & RWO Recreate Deployment\n"
+            "evictionHard:\n"
+            "  memory.available: \"100Mi\"\n"
+            "  nodefs.available: \"10%\"\n"
+            "  imagefs.available: \"15%\"\n"
+            "  pid.available: \"5%\"\n"
+            "---\n"
+            "# Safe Deployment strategy for ReadWriteOnce PVCs (avoids Multi-Attach):\n"
+            "spec:\n"
+            "  replicas: 1\n"
+            "  strategy:\n"
+            "    type: Recreate\n"
+            "# DiskPressure triage: df -h && sudo crictl rmi --prune && sudo journalctl --vacuum-size=100M"
+        ),
+        quizzes=(
+            RecallQuiz(
+                tag="Architecture",
+                question="A 1-replica `Deployment` mounts an `RWO` cloud block PVC. You update its container image tag, and the new Pod hangs in `ContainerCreating` on `node02` logging `Multi-Attach error for volume`. Why?",
+                choices=(
+                    "The PVC requires `Retain` reclaim policy",
+                    "Default `RollingUpdate` (`maxSurge: 1`) spins up the new Pod on `node02` BEFORE terminating the old Pod holding the `RWO` volume on `node01`",
+                    "`StorageClass` lacks `allowVolumeExpansion`",
+                    "`kube-proxy` blocks block-volume mounts",
+                ),
+                correct_index=1,
+                explanation="An `RWO` block volume can attach to only one node at a time; changing the Deployment strategy to `Recreate` terminates the old Pod cleanly before creating the replacement.",
+            ),
+            RecallQuiz(
+                tag="CLI & YAML",
+                question="A node triggers `DiskPressure` due to dozens of leftover container images from failed builds. Which single command on that node safely removes unused cached images?",
+                choices=(
+                    "`kubectl drain <node> --delete-images`",
+                    "`sudo crictl rmi --prune`",
+                    "`sudo rm -rf /var/lib/kubelet`",
+                    "`kubectl delete pods --all`",
+                ),
+                correct_index=1,
+                explanation="`sudo crictl rmi --prune` removes container images not currently referenced by any running/created container on the node.",
+            ),
+            RecallQuiz(
+                tag="Exam Trap",
+                question="You notice a newly created `PersistentVolumeClaim` sitting in `STATUS: Pending` with Event `waiting for first consumer to be created before binding`. Should you change the PVC's `storageClassName`?",
+                choices=(
+                    "Yes, switch to `Immediate` immediately",
+                    "No — `WaitForFirstConsumer` intentionally waits until a Pod using that PVC is created & scheduled onto a node",
+                    "Yes, delete the `StorageClass`",
+                    "Run `etcdutl` to bind it manually",
+                ),
+                correct_index=1,
+                explanation="`WaitForFirstConsumer` prevents premature zone/node mismatch by delaying PV binding until a Pod consumes the claim cleanly.",
             ),
         ),
     ),

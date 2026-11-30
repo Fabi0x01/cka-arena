@@ -1,7 +1,8 @@
-// readiness.js — Orbital Threshold Scale Bar, 4 Criteria Grid, Drills & Filterable 59-Archetype Skill Tree
-import { api } from "./api.js";
-import { el, toast, confirmDialog } from "./ui.js";
-import { openExamReview } from "./review.js";
+// readiness.js — Orbital Threshold Scale Bar, 15-Min Daily FSRS Workout, Drills & Filterable 67-Archetype Skill Tree
+import { api } from "./api.js?v=5.0";
+import { el, toast, confirmDialog } from "./ui.js?v=5.0";
+import { openExamReview } from "./review.js?v=5.0";
+import { openFsrsDrillModal } from "./drills.js?v=5.0";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",
@@ -148,7 +149,8 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
 
         const sub = document.createElement("div");
         sub.className = "arch-sub";
-        sub.textContent = `${arch.subtopics.slice(0, 3).join(" · ")} · bank: ${arch.published_count}`;
+        const retrPart = arch.fsrs_retrievability != null ? ` · recall ${arch.fsrs_retrievability}%` : "";
+        sub.textContent = `${arch.subtopics.slice(0, 3).join(" · ")} · bank: ${arch.published_count}${retrPart}`;
 
         const acts = document.createElement("div");
         acts.className = "arch-acts";
@@ -266,6 +268,59 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
     }
   }
 
+  function triggerWorkoutBlock(block) {
+    if (!block) return;
+    if (block.action_type === "fsrs_drills") {
+      openFsrsDrillModal({
+        mode: block.mode || "mixed",
+        limit: block.limit || 6,
+        title: block.title || "FSRS Workout Block",
+        onFinished: refresh,
+      });
+    } else if (block.action_type === "practice_archetype" && block.archetype_id) {
+      launchArchetypePractice(block.archetype_id);
+    } else {
+      startPresetSession(block.variant || "study", block.count || 5);
+    }
+  }
+
+  function renderDailyWorkout(workout) {
+    const card = el("daily-workout-card");
+    if (!card || !workout) return;
+    card.innerHTML = "";
+    const head = document.createElement("div");
+    head.className = "workout-head";
+    const title = document.createElement("strong");
+    title.textContent = "Daily 15-Min Interleaved CKA Workout";
+    const meta = document.createElement("span");
+    meta.className = "drill-fsrs-meta";
+    const retrTxt = workout.avg_retrievability != null ? ` · avg recall ${workout.avg_retrievability}%` : "";
+    meta.textContent = `${workout.drills_due || 0} drill(s) due · ${workout.archetypes_due || 0} lab(s) due${retrTxt}`;
+    head.append(title, meta);
+    card.appendChild(head);
+
+    for (const block of workout.blocks || []) {
+      const row = document.createElement("div");
+      row.className = "workout-row";
+      const left = document.createElement("div");
+      left.className = "workout-row-meta";
+      const bt = document.createElement("div");
+      bt.className = "workout-row-title";
+      bt.textContent = `[${block.minutes}m] ${block.title}`;
+      const bd = document.createElement("div");
+      bd.className = "workout-row-detail";
+      bd.textContent = block.detail;
+      left.append(bt, bd);
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = block.block === 1 ? "btn sm primary" : "btn sm";
+      go.textContent = "Start";
+      go.onclick = () => triggerWorkoutBlock(block);
+      row.append(left, go);
+      card.appendChild(row);
+    }
+  }
+
   async function refresh() {
     const summaryEl = el("readiness-summary");
     const critEl = el("readiness-criteria");
@@ -273,10 +328,12 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
     if (!summaryEl || !critEl) return;
 
     try {
-      const [data, mission] = await Promise.all([
+      const [data, mission, workout] = await Promise.all([
         api("/api/readiness"),
         api("/api/study-plan/today").catch(() => null),
+        api("/api/readiness/workout").catch(() => null),
       ]);
+      if (workout) renderDailyWorkout(workout);
       if (mission) renderDailyMission(mission);
       cachedData = data;
       const badgeCls = data.verdict === "go" ? "pass" : data.verdict === "almost" ? "warn" : "bad";

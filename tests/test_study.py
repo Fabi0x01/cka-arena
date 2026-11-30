@@ -18,13 +18,13 @@ ALLOWED_DOC_PREFIXES = (
 
 def test_study_curriculum_invariants() -> None:
     topics = study.TOPICS
-    assert len(topics) == 36
-    assert [t.order for t in topics] == list(range(1, 37))
-    assert len({t.id for t in topics}) == 36
+    assert len(topics) == 40
+    assert [t.order for t in topics] == list(range(1, 41))
+    assert len({t.id for t in topics}) == 40
 
     covered_archetypes = {aid for t in topics for aid in t.archetype_ids}
     all_archetypes = set(curriculum.ARCHETYPES_BY_ID.keys())
-    assert len(all_archetypes) == 67
+    assert len(all_archetypes) == 71
     assert all_archetypes - covered_archetypes == set()
     assert covered_archetypes - all_archetypes == set()
 
@@ -54,7 +54,7 @@ def test_study_curriculum_invariants() -> None:
             assert 0 <= q.correct_index < len(q.choices)
             assert q.explanation.strip()
 
-    assert total_questions == 108
+    assert total_questions == 120
 
 
 def test_study_rank_and_streak_logic() -> None:
@@ -66,7 +66,7 @@ def test_study_rank_and_streak_logic() -> None:
     assert l2["level"] == "L2"
     assert l2["next_level"] == "L3"
 
-    l6 = study_service._rank_for_xp(4320)
+    l6 = study_service._rank_for_xp(4800)
     assert l6["level"] == "L6"
     assert l6["progress_ratio"] == 1.0
 
@@ -89,9 +89,9 @@ def test_study_api_gauntlet_progression_and_anti_cheat() -> None:
     r_over = client.get("/api/study/overview")
     assert r_over.status_code == 200
     over = r_over.json()
-    assert over["total_topics"] == 36
-    assert over["max_xp"] == 4320
-    assert over["total_questions"] == 108
+    assert over["total_topics"] == 40
+    assert over["max_xp"] == 4800
+    assert over["total_questions"] == 120
     assert over["passed_questions"] == 0
     assert over["total_xp"] == 0
     assert over["streak_days"] == 0

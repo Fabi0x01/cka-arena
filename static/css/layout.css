@@ -291,7 +291,27 @@
   }
 
   #view-study.view-panel.active {
-    grid-template-columns: clamp(280px, 27vw, 340px) minmax(0, 1fr);
+    grid-template-columns: clamp(270px, 25vw, 330px) minmax(0, 1fr);
+  }
+
+  #view-study.view-panel.active.terminal-docked {
+    grid-template-columns: clamp(220px, 19vw, 260px) minmax(340px, 1fr) minmax(380px, 44%);
+  }
+
+  .study-terminal-dock {
+    min-inline-size: 0;
+    min-block-size: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .study-terminal-dock[hidden] {
+    display: none;
+  }
+
+  .study-terminal-dock > #col-terminal {
+    flex: 1 1 auto;
+    min-block-size: 0;
   }
 
   .view-head {
@@ -330,7 +350,8 @@
   @media (max-width: 1020px) {
     .workspace,
     .view-panel.active,
-    #view-study.view-panel.active {
+    #view-study.view-panel.active,
+    #view-study.view-panel.active.terminal-docked {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     }

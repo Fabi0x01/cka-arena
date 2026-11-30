@@ -1,16 +1,17 @@
 // app.js — Orbital Control Console shell, rail navigation, View Transitions, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=4.2";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=4.2";
-import { iconEl } from "./icons.js?v=4.2";
-import { initPower } from "./power.js?v=4.2";
-import { initTerminal } from "./terminal.js?v=4.2";
-import { initWorkspace } from "./workspace.js?v=4.2";
-import { initStudio } from "./studio.js?v=4.2";
-import { initReadiness } from "./readiness.js?v=4.2";
-import { initStudy } from "./study.js?v=4.2";
-import { initSettings } from "./settings.js?v=4.2";
-import { initPalette } from "./palette.js?v=4.2";
-import { openExamReview } from "./review.js?v=4.2";
+import { api, createEventBus } from "./api.js?v=5.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=5.0";
+import { iconEl } from "./icons.js?v=5.0";
+import { initPower } from "./power.js?v=5.0";
+import { initTerminal } from "./terminal.js?v=5.0";
+import { initWorkspace } from "./workspace.js?v=5.0";
+import { initStudio } from "./studio.js?v=5.0";
+import { initReadiness } from "./readiness.js?v=5.0";
+import { initStudy } from "./study.js?v=5.0";
+import { initSettings } from "./settings.js?v=5.0";
+import { initPalette } from "./palette.js?v=5.0";
+import { openExamReview } from "./review.js?v=5.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=5.0";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: null };
@@ -69,6 +70,30 @@ const readiness = initReadiness({
   openStudio: () => showPanel("studio"),
   onOpenCodex: (topicId) => openCodexTopic(topicId),
 });
+function setStudyTerminalDocked(open) {
+  const studyView = el("view-study");
+  const dock = el("study-terminal-dock");
+  const termCol = el("col-terminal");
+  const content = el("content");
+  const btn = el("study-terminal-btn");
+  if (!studyView || !dock || !termCol || !content) return false;
+  const want = Boolean(open);
+  if (want) {
+    if (document.body.classList.contains("native-mode")) toggleNative(false);
+    dock.hidden = false;
+    studyView.classList.add("terminal-docked");
+    if (termCol.parentElement !== dock) dock.appendChild(termCol);
+    btn?.classList.add("primary");
+    requestAnimationFrame(() => terminal.fitActive?.());
+  } else {
+    dock.hidden = true;
+    studyView.classList.remove("terminal-docked");
+    if (termCol.parentElement !== content) content.appendChild(termCol);
+    btn?.classList.remove("primary");
+  }
+  return want;
+}
+
 const study = initStudy({
   onSessionStarted: (session) => {
     workspace.setSession(session);
@@ -80,7 +105,17 @@ const study = initStudy({
   onEndActiveSession: () => {
     if (state.session?.session?.status === "active") openEndModal(state.session, { early: true });
   },
+  isTerminalDocked: () => el("view-study")?.classList.contains("terminal-docked"),
+  toggleTerminalDock: (force) => {
+    const cur = el("view-study")?.classList.contains("terminal-docked");
+    return setStudyTerminalDocked(typeof force === "boolean" ? force : !cur);
+  },
   runInTerminal: (cmd) => {
+    if (state.panel === "study") {
+      setStudyTerminalDocked(true);
+      terminal.sendCommand(cmd);
+      return;
+    }
     showPanel(null);
     if (document.body.classList.contains("native-mode")) toggleNative(false);
     terminal.sendCommand(cmd);
@@ -110,6 +145,7 @@ const PANEL_TITLES = {
 
 function applyPanelDOM(name) {
   state.panel = name || null;
+  if (name !== "study") setStudyTerminalDocked(false);
   el("content").hidden = Boolean(name);
   el("view-readiness")?.classList.toggle("active", name === "readiness");
   el("view-studio").classList.toggle("active", name === "studio");
@@ -255,7 +291,8 @@ const palette = initPalette({
       { group: "Navigation", label: "Cluster Telemetry & Settings", icon: "sliders", shortcut: "⌘4", run: () => showPanel("settings") },
       { group: "Navigation", label: "CKA Study Codex & Cheat Sheets", icon: "bookOpen", shortcut: "⌘5", run: () => showPanel("study") },
       { group: "Navigation", label: "Continue Next Study Topic", icon: "award", run: () => { showPanel("study"); study.openRecommended(); } },
-      { group: "Navigation", label: "Study Speed Recall Blitz (10 Qs)", icon: "zap", run: () => { showPanel("study"); study.openSpeedRecall(); } },
+      { group: "Navigation", label: "FSRS Active Drills (CLI + Bug Hunt + Triage)", icon: "zap", run: () => { showPanel("study"); openFsrsDrillModal({ onFinished: () => study.refresh() }); } },
+      { group: "Navigation", label: "CKA Placement Diagnostic (10 Cards)", icon: "gauge", run: () => { showPanel("study"); openDiagnosticModal({ onFinished: () => study.refresh() }); } },
       { group: "Exam Actions", label: "Configure New Session…", icon: "play", run: () => studio.openPractice() },
       ...(hasActive
         ? [{ group: "Exam Actions", label: "End Active Session & Clean Cluster", icon: "square", run: () => openEndModal(state.session, { early: true }) }]

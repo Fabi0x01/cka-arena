@@ -7,7 +7,7 @@ import math
 import statistics
 import time
 
-from app import curriculum, db
+from app import curriculum, db, fsrs
 from app.models import DOMAINS, ScenarioEnvelope
 
 CNCF_WEIGHTS = {
@@ -47,21 +47,32 @@ def record_outcome(
             prev_ewma = row["ewma_solve_ratio"]
             ewma = solve_ratio if prev_ewma is None else (0.65 * float(prev_ewma) + 0.35 * solve_ratio)
             prev_interval = float(row["interval_days"] or 1.0)
+            prev_state = fsrs.FSRSState(
+                stability=float(row["fsrs_stability"] or prev_interval),
+                difficulty=float(row["fsrs_difficulty"] or 5.0),
+                reps=int(row["fsrs_reps"] or row["attempts"] or 0),
+                lapses=int(row["fsrs_lapses"] or 0),
+                last_reviewed_at=row["last_practiced_at"],
+            )
         else:
             attempts = 1
             passes = 1 if passed else 0
             ftp = 1 if (passed and first_try) else 0
             ewma = solve_ratio
-            prev_interval = 1.0
+            prev_state = None
 
-        if passed and solve_ratio <= 1.5:
-            interval = min(30.0, max(1.0, prev_interval * (2.2 if first_try else 1.5)))
-        elif passed:
-            interval = min(7.0, max(1.0, prev_interval * 1.1))
+        if not passed:
+            rating = 1
+        elif first_try and solve_ratio <= 1.15:
+            rating = 4
+        elif solve_ratio <= 1.5:
+            rating = 3
         else:
-            interval = 0.25  # due in 6 hours
+            rating = 2
 
-        next_review = now + interval * 86400.0
+        fsrs_res = fsrs.schedule(prev_state, rating, now=now)
+        interval = fsrs_res.interval_days
+        next_review = fsrs_res.next_review_at
         pass_component = (passes / attempts) * 70.0
         ftp_component = (ftp / attempts) * 15.0
         speed_component = max(0.0, min(15.0, (1.4 - ewma) * 25.0))
@@ -73,8 +84,9 @@ def record_outcome(
         conn.execute(
             "INSERT INTO archetype_mastery"
             " (archetype_id, domain, attempts, passes, first_try_passes,"
-            "  ewma_solve_ratio, mastery_score, last_practiced_at, next_review_at, interval_days)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "  ewma_solve_ratio, mastery_score, last_practiced_at, next_review_at, interval_days,"
+            "  fsrs_stability, fsrs_difficulty, fsrs_lapses, fsrs_reps)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(archetype_id) DO UPDATE SET"
             "  domain = excluded.domain,"
             "  attempts = excluded.attempts,"
@@ -84,7 +96,11 @@ def record_outcome(
             "  mastery_score = excluded.mastery_score,"
             "  last_practiced_at = excluded.last_practiced_at,"
             "  next_review_at = excluded.next_review_at,"
-            "  interval_days = excluded.interval_days",
+            "  interval_days = excluded.interval_days,"
+            "  fsrs_stability = excluded.fsrs_stability,"
+            "  fsrs_difficulty = excluded.fsrs_difficulty,"
+            "  fsrs_lapses = excluded.fsrs_lapses,"
+            "  fsrs_reps = excluded.fsrs_reps",
             (
                 archetype_id,
                 domain,
@@ -96,6 +112,10 @@ def record_outcome(
                 now,
                 next_review,
                 round(interval, 2),
+                fsrs_res.stability,
+                fsrs_res.difficulty,
+                fsrs_res.lapses,
+                fsrs_res.reps,
             ),
         )
 
@@ -132,12 +152,16 @@ def skill_tree() -> list[dict]:
                 passes = 0
                 ratio = None
                 next_review = None
+                retr_pct = None
             else:
                 score = float(m["mastery_score"] or 0.0)
                 attempts = int(m["attempts"])
                 passes = int(m["passes"])
                 ratio = m["ewma_solve_ratio"]
                 next_review = m["next_review_at"]
+                stab = float(m.get("fsrs_stability") or m.get("interval_days") or 1.0)
+                last_at = float(m.get("last_practiced_at") or now)
+                retr_pct = round(fsrs.retrievability(stab, max(0.0, (now - last_at) / 86400.0)) * 100.0, 1)
                 if score >= 75.0 and (next_review or 0) > now:
                     status = "mastered"
                 elif next_review is not None and next_review <= now:
@@ -158,6 +182,7 @@ def skill_tree() -> list[dict]:
                 "passes": passes,
                 "mastery_score": round(score, 1),
                 "ewma_solve_ratio": ratio,
+                "fsrs_retrievability": retr_pct,
                 "status": status,
                 "next_review_at": next_review,
             })
@@ -412,6 +437,113 @@ def daily_study_plan() -> dict:
         "reviews_due": len(due),
         "headline": headline,
         "items": items[:4],
+    }
+
+
+def daily_workout_plan() -> dict:
+    """Build a 15-minute interleaved FSRS workout (Micro-Drills + Priority Lab + Triage Reflex)."""
+    from app.study import drills as study_drills
+
+    now = time.time()
+    with db.connect() as conn:
+        mastery_rows = {
+            r["archetype_id"]: dict(r)
+            for r in conn.execute("SELECT * FROM archetype_mastery").fetchall()
+        }
+        pub_counts = {
+            r["archetype_id"]: int(r["n"])
+            for r in conn.execute(
+                "SELECT archetype_id, COUNT(*) AS n FROM bank_questions"
+                " WHERE state = 'published' AND archetype_id IS NOT NULL"
+                " GROUP BY archetype_id"
+            ).fetchall()
+        }
+        drill_rows = [dict(r) for r in conn.execute("SELECT * FROM drill_memory").fetchall()]
+
+    drills_due = sum(1 for r in drill_rows if r.get("next_review_at") is not None and float(r["next_review_at"]) <= now)
+    retr_values: list[float] = []
+    for r in mastery_rows.values():
+        if int(r.get("attempts") or 0) > 0:
+            stab = float(r.get("fsrs_stability") or r.get("interval_days") or 1.0)
+            last_at = float(r.get("last_practiced_at") or now)
+            retr_values.append(fsrs.retrievability(stab, max(0.0, (now - last_at) / 86400.0)) * 100.0)
+    for r in drill_rows:
+        stab = float(r.get("stability") or 1.0)
+        last_at = float(r.get("last_reviewed_at") or now)
+        retr_values.append(fsrs.retrievability(stab, max(0.0, (now - last_at) / 86400.0)) * 100.0)
+
+    avg_retrievability = round(sum(retr_values) / len(retr_values), 1) if retr_values else None
+    archetypes_due = sum(
+        1 for r in mastery_rows.values() if r.get("next_review_at") is not None and float(r["next_review_at"]) <= now
+    )
+
+    fsrs_deck = study_drills.get_fsrs_drill_deck(limit=6, mode="mixed")
+    triage_deck = study_drills.get_fsrs_drill_deck(limit=4, mode="triage")
+
+    # Priority lab: published non-destructive archetype due for FSRS review or weakest highest-weight
+    eligible = [a for a in curriculum.ARCHETYPES if not a.destructive and pub_counts.get(a.id, 0) > 0]
+
+    def _lab_priority(arch: curriculum.Archetype) -> tuple[int, float, int]:
+        m = mastery_rows.get(arch.id)
+        if m and m.get("next_review_at") is not None and float(m["next_review_at"]) <= now:
+            due_flag = 0
+        elif not m:
+            due_flag = 1
+        else:
+            due_flag = 2
+        score = float(m["mastery_score"]) if m else 0.0
+        return (due_flag, score, -CNCF_WEIGHTS.get(arch.domain, 0))
+
+    priority_arch = min(eligible, key=_lab_priority) if eligible else None
+
+    blocks = [
+        {
+            "block": 1,
+            "minutes": 4,
+            "kind": "fsrs_drills",
+            "title": "6 Interleaved FSRS Micro-Drills",
+            "detail": (
+                f"{fsrs_deck['due_count']} card(s) due across CLI, YAML Bug Hunt & Parsons ordering."
+                if fsrs_deck["due_count"]
+                else "Build automatic kubectl/YAML muscle memory across high-weight CKA domains."
+            ),
+            "action_type": "fsrs_drills",
+            "mode": "mixed",
+            "limit": 6,
+        },
+        {
+            "block": 2,
+            "minutes": 8,
+            "kind": "priority_lab",
+            "title": f"Live Cluster Lab: {priority_arch.id}" if priority_arch else "5-Question Study Session",
+            "detail": (
+                f"{priority_arch.domain} ({CNCF_WEIGHTS.get(priority_arch.domain, 0)}%) — {', '.join(priority_arch.subtopics[:2])}"
+                if priority_arch
+                else "Practice a mixed scenario set on the live cluster."
+            ),
+            "action_type": "practice_archetype" if priority_arch else "launch_variant",
+            "archetype_id": priority_arch.id if priority_arch else None,
+            "variant": None if priority_arch else "study",
+            "count": 1 if priority_arch else 5,
+        },
+        {
+            "block": 3,
+            "minutes": 3,
+            "kind": "triage_reflex",
+            "title": "4 Timed Triage Reflex Cards (15s)",
+            "detail": f"{triage_deck['count']} fast symptom -> root-cause drills targeting Troubleshooting (30%) & Networking.",
+            "action_type": "fsrs_drills",
+            "mode": "triage",
+            "limit": 4,
+        },
+    ]
+
+    return {
+        "total_minutes": 15,
+        "drills_due": drills_due,
+        "archetypes_due": archetypes_due,
+        "avg_retrievability": avg_retrievability,
+        "blocks": blocks,
     }
 
 

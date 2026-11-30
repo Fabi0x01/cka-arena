@@ -1,8 +1,8 @@
 // workspace.js — mission launcher, Markdown prompt, subtabs, Quick-Run context pills, checks, hints & postmortem
-import { api } from "./api.js";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js";
-import { iconEl } from "./icons.js";
-import { renderPrompt } from "./markdown.js";
+import { api } from "./api.js?v=5.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=5.0";
+import { iconEl } from "./icons.js?v=5.0";
+import { renderPrompt } from "./markdown.js?v=5.0";
 
 const failCounts = new Map();
 
@@ -619,8 +619,15 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         const lbl = document.createElement("div");
         lbl.className = "label";
         lbl.style.marginBlockEnd = "6px";
-        lbl.textContent = `Hint Level ${res.level}/3`;
+        const styleNames = { socratic: "Socratic Question", faded: "Faded Skeleton", canonical: "Fast Solution" };
+        const styleLbl = styleNames[res.style] || `Level ${res.level}/3`;
+        lbl.appendChild(document.createTextNode(`Hint Level ${res.level}/3`));
+        const sb = document.createElement("span");
+        sb.className = "hint-style-badge";
+        sb.textContent = res.llm_powered ? `${styleLbl} · AI` : styleLbl;
+        lbl.appendChild(sb);
         const txt = document.createElement("div");
+        txt.style.whiteSpace = "pre-wrap";
         txt.textContent = res.hint;
         card.append(lbl, txt);
         drawer.appendChild(card);

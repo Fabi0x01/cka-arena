@@ -1,4 +1,4 @@
-"""CKA Study Codex v2 — Domain 2: Workloads & Scheduling (Topics 10–17)."""
+"""CKA Study Codex v2 — Domain 2: Workloads & Scheduling (Topics 12–19)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ DOMAIN = "Workloads & Scheduling"
 WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     StudyTopic(
         id="wl-deployments-rollouts",
-        order=10,
+        order=12,
         domain=DOMAIN,
         title="Deployments: Strategies, Rollouts, Pausing & Rollbacks",
         subtitle="Control `maxSurge`/`maxUnavailable`, pause multi-step updates, and undo broken ReplicaSets.",
@@ -142,7 +142,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-taints-affinity",
-        order=11,
+        order=13,
         domain=DOMAIN,
         title="Taints, Tolerations, `nodeSelector` & `nodeAffinity`",
         subtitle="Master push-away taints (`NoSchedule`/`NoExecute`), tolerations, and hard/soft node attraction.",
@@ -291,7 +291,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-resources-quotas",
-        order=12,
+        order=14,
         domain=DOMAIN,
         title="Requests, Limits, `ResourceQuota` & `LimitRange`",
         subtitle="Size CPU/memory requests/limits, unblock ReplicaSet quota rejections, and set container defaults.",
@@ -438,7 +438,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-capacity-qos-monitoring",
-        order=13,
+        order=15,
         domain=DOMAIN,
         title="Node Capacity Math, QoS Eviction, `metrics-server` & HPA vs VPA",
         subtitle="Compute node headroom safely, predict OOM/eviction order, rank top consumers, and choose autoscalers.",
@@ -587,7 +587,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-hpa-autoscaling",
-        order=14,
+        order=16,
         domain=DOMAIN,
         title="HorizontalPodAutoscaler (`autoscaling/v2`) & Scaling Behavior",
         subtitle="Autoscale workloads on CPU/memory metrics and tune scale-up/scale-down stabilization windows.",
@@ -737,7 +737,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-daemonsets-jobs-cron",
-        order=15,
+        order=17,
         domain=DOMAIN,
         title="DaemonSets, Jobs & CronJobs",
         subtitle="Schedule per-node agents onto controlplane too, and master batch completions, parallelism & cron policies.",
@@ -881,7 +881,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-stateful-ha-pdb",
-        order=16,
+        order=18,
         domain=DOMAIN,
         title="StatefulSets, PDBs, `PriorityClass` & Anti-Affinity HA",
         subtitle="Protect HA services with ordered DNS/storage, voluntary disruption budgets, and node spread.",
@@ -1025,7 +1025,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="wl-sidecars-security",
-        order=17,
+        order=19,
         domain=DOMAIN,
         title="Native Sidecars & Pod/Container `securityContext`",
         subtitle="Build K8s 1.29+ native sidecars (`initContainers` + `restartPolicy: Always`) and harden least-privilege containers.",

@@ -1,4 +1,4 @@
-"""CKA Study Codex v2 — Domain 3: Services & Networking (Topics 18–25)."""
+"""CKA Study Codex v2 — Domain 3: Services & Networking (Topics 20–27)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ DOMAIN = "Services & Networking"
 NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     StudyTopic(
         id="sn-cni-kubeproxy",
-        order=18,
+        order=20,
         domain=DOMAIN,
         title="CNI Plugins (Calico/Flannel/Cilium), CIDRs & `kube-proxy`",
         subtitle="Install/troubleshoot cluster CNI networking, verify Pod/Service CIDRs, and audit `kube-proxy`.",
@@ -145,7 +145,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-services-endpoints",
-        order=19,
+        order=21,
         domain=DOMAIN,
         title="ClusterIP, NodePort, LoadBalancer, ExternalName & Endpoints",
         subtitle="Expose workloads cleanly and diagnose every Service hop (`selector` -> `Endpoints` -> `targetPort`).",
@@ -166,12 +166,14 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
             "`k expose deploy <d> --name=<svc> --port=80 --target-port=8080` copies the Deployment's exact selector labels safely; `k create svc nodeport` forces selector `app=<svc>` (watch out if labels say `tier=web`!).",
             "Service DNS resolves both `<svc>` (same namespace) and `<svc>.<ns>.svc.cluster.local` (cross-namespace); SRV records expose named ports too.",
             "`EndpointSlices` (`discovery.k8s.io/v1`) are the primary scalable backend API (`< 100` endpoints/slice), replacing the deprecated `v1 Endpoints` API (deprecated in Kubernetes v1.33+); Services with `publishNotReadyAddresses: true` expose Pod IPs even before Readiness passes (common in database quorum discovery).",
+            "**`externalTrafficPolicy` & `sessionAffinity`**: `externalTrafficPolicy: Local` (on NodePort/LB) routes strictly to Pods running on the receiving node, preserving true client source IP and avoiding extra cross-node SNAT hops (versus `Cluster` default); `sessionAffinity: ClientIP` (`sessionAffinityConfig.clientIP.timeoutSeconds`) pins a client IP to the same backend Pod.",
         ),
         decision_matrix=(
             ComparisonRow("`ClusterIP` (default)", "Internal cluster virtual IP reachable only inside cluster nodes/Pods", "East-west microservice communication"),
             ComparisonRow("`NodePort`", "Exposes Service on `<AnyNodeIP>:<30000-32767>` + internal ClusterIP", "Bare-metal / kubeadm external exposure without cloud LB"),
             ComparisonRow("`clusterIP: None` (Headless)", "No virtual VIP; DNS returns direct Pod A-records directly", "StatefulSets, client-side LB, peer discovery"),
             ComparisonRow("`ExternalName`", "Returns DNS CNAME (`externalName: db.corp.internal`) without proxy", "Aliasing external SaaS/RDS hostname cleanly in Pod config"),
+            ComparisonRow("`externalTrafficPolicy: Local`", "Preserves client source IP & skips inter-node hop (returns empty if no Pod on node)", "Client-IP logging or strict local-node NodePort/LB routing"),
         ),
         docs_links=(
             StudyDocLink(
@@ -229,6 +231,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
             CheatItem("NodePort template", "k -n <ns> expose deploy <d> --name=<svc> --port=80 --target-port=80 --type=NodePort $do > svc.yaml", "Then add specific `nodePort: 31xxx`"),
             CheatItem("Compare selector vs labels", "k -n <ns> get svc <svc> -o wide && k -n <ns> get pods --show-labels", "Spots selector typos immediately"),
             CheatItem("Verify Endpoints + Slices", "k -n <ns> get endpoints,endpointslices -l kubernetes.io/service-name=<svc>", "Confirms Ready Pod registration"),
+            CheatItem("Preserve Client IP / Affinity", "k -n <ns> patch svc <svc> -p '{\"spec\":{\"externalTrafficPolicy\":\"Local\",\"sessionAffinity\":\"ClientIP\"}}'", "Local node traffic + sticky client IP"),
             CheatItem("Quick internal curl", "k -n <ns> run tmp --rm -i --restart=Never --image=curlimages/curl:8.10.1 -- curl -fsS http://<svc>:<port>", "Tests end-to-end L4/L7 delivery"),
         ),
         yaml_template=(
@@ -286,7 +289,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-ingress-deep-dive",
-        order=20,
+        order=22,
         domain=DOMAIN,
         title="Ingress, `IngressClass`, PathTypes (`Prefix`/`Exact`) & TLS",
         subtitle="Create `networking.k8s.io/v1` Ingress rules fast via CLI and troubleshoot 404/502/503 responses.",
@@ -436,7 +439,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-gateway-api-core",
-        order=21,
+        order=23,
         domain=DOMAIN,
         title="Gateway API: `GatewayClass`, `Gateway`, `HTTPRoute` & `ReferenceGrant`",
         subtitle="Route HTTP hosts/paths natively using the modern CKA 2025/2026 Gateway API (`gateway.networking.k8s.io/v1`).",
@@ -457,12 +460,13 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
             "Always inspect `k describe httproute <name>` Conditions: **`Accepted: True`** confirms parent Gateway accepted the route (host/allowedRoutes OK); **`ResolvedRefs: True`** confirms backend Services/ReferenceGrants resolve!",
             "Cross-namespace routing (`HTTPRoute` in ns `A` -> `Service` in ns `B`) ALWAYS fails with `ResolvedRefs: False (RefNotPermitted)` unless ns `B` contains a `ReferenceGrant` (`gateway.networking.k8s.io/v1beta1`).",
             "Note on local kubeadm labs without cloud LoadBalancers, `Gateway` `Accepted=True` and `HTTPRoute` `Accepted=True` verify routing correctness even if `Programmed` waits on external LB IP.",
-            "**Gateway TLS Termination vs `TLSRoute` Passthrough**: Terminate HTTPS on the `Gateway` listener (`tls.mode: Terminate` + `certificateRefs` Secret) for L7 `HTTPRoute` routing, or use `tls.mode: Passthrough` paired with a `TLSRoute` (`gateway.networking.k8s.io/v1alpha2` / `v1alpha3`) to forward encrypted SNI connections straight to backend Pods.",
+            "**Gateway TLS Termination vs `TLSRoute` vs `GRPCRoute`**: Terminate HTTPS on the `Gateway` listener (`tls.mode: Terminate` + `certificateRefs` Secret) for L7 `HTTPRoute` / `GRPCRoute` routing, or use `tls.mode: Passthrough` paired with a `TLSRoute` (`gateway.networking.k8s.io/v1alpha2` / `v1alpha3`) to forward encrypted SNI connections straight to backend Pods.",
         ),
         decision_matrix=(
             ComparisonRow("`GatewayClass`", "Cluster-scoped controller driver (e.g., `eg`, `cilium`, `nginx`)", "Checking which Gateway controller runs in the cluster"),
             ComparisonRow("`Gateway`", "Opens listener ports (`80`/`443`), TLS certs (`Terminate`/`Passthrough`), and `allowedRoutes` policy", "Infra listener entrypoint bound by routes"),
             ComparisonRow("`HTTPRoute`", "Matches hostnames/paths/headers -> `backendRefs` services", "Application L7 HTTP/HTTPS routing rules"),
+            ComparisonRow("`GRPCRoute`", "Matches HTTP/2 `service` + `method` names cleanly (`v1`)", "Native gRPC RPC routing & splitting via Gateway"),
             ComparisonRow("`TLSRoute` (`Passthrough`)", "Matches SNI `hostnames` and proxies raw TLS directly to Pod", "End-to-end TLS where the backend app owns the cert"),
             ComparisonRow("`ReferenceGrant`", "Placed in TARGET Service namespace allowing cross-ns `HTTPRoute` refs", "Unlocking `RefNotPermitted` when route & Service live in separate namespaces"),
         ),
@@ -591,7 +595,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-ingress-to-gateway",
-        order=22,
+        order=24,
         domain=DOMAIN,
         title="Migrating Legacy Ingress to Gateway API",
         subtitle="Convert Ingress hosts, pathTypes, TLS secrets, and path rewrites onto Gateway + HTTPRoute.",
@@ -741,7 +745,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-gateway-traffic-split",
-        order=23,
+        order=25,
         domain=DOMAIN,
         title="Gateway API Canary Splitting, Headers & `URLRewrite`",
         subtitle="Split weighted canary traffic (`80/20`) safely and route by headers or query parameters.",
@@ -760,12 +764,13 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
             "**Golden traffic-splitting rule**: BOTH weighted backends (`v1` and `v2`) MUST live inside ONE rule's `backendRefs[]` list — putting them in two separate `rules[]` items gives 100% traffic to the first matching rule and 0% to the second!",
             "`weight` defaults to `1`; set explicit ratios (e.g., `weight: 80` and `weight: 20`, or `weight: 0` to drain a backend without deleting it).",
             "Rule precedence when multiple rules exist: `Exact` path beats `PathPrefix`; longest prefix beats shorter prefix; header/method/query matches win ties cleanly.",
-            "Header matching uses `matches[].headers[]` (`type: Exact | RegularExpression`, `name`, `value`); `RequestHeaderModifier` / `ResponseHeaderModifier` injects or strips headers natively.",
+            "Header matching uses `matches[].headers[]` (`type: Exact | RegularExpression`, `name`, `value`); filters support `RequestHeaderModifier`, `URLRewrite` (`ReplacePrefixMatch`), and **`RequestRedirect`** (e.g., HTTP->HTTPS 301 redirect via `requestRedirect: { scheme: https, statusCode: 301 }`).",
             "Always confirm BOTH `v1` and `v2` Services have healthy Endpoints (`k get endpoints`), otherwise weighted requests hit 503 gaps!",
         ),
         decision_matrix=(
             ComparisonRow("Multiple `backendRefs[]` in ONE rule", "Splits traffic proportionally by `weight` (`w / sum(w)`)", "Canary rollouts (`80/20`, `90/10`) and blue/green drains"),
             ComparisonRow("Separate `rules[]` with `matches[].headers`", "Routes 100% of header-matching requests (`X-Canary: true`) to `v2`", "Header-gated internal QA testing in production"),
+            ComparisonRow("`URLRewrite` vs `RequestRedirect`", "`URLRewrite` mutates path before backend; `RequestRedirect` returns 301/302 (e.g. `scheme: https`)", "API prefix stripping vs forcing HTTP -> HTTPS upgrades"),
             ComparisonRow("`weight: 0` on a backendRef", "Sends 0% traffic while keeping route reference resolved/valid", "Clean instant rollback/drain of canary v2"),
             ComparisonRow("`RequestMirror` filter", "Duplicates live requests asynchronously to mirror Service (fire-and-forget)", "Shadow traffic testing without impacting latency"),
         ),
@@ -885,7 +890,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-networkpolicies",
-        order=24,
+        order=26,
         domain=DOMAIN,
         title="NetworkPolicies: Zero-Trust, AND/OR Selectors, `ipBlock` & DNS",
         subtitle="Master Kubernetes Ingress/Egress isolation without breaking CoreDNS or tripping over YAML dash syntax.",
@@ -1040,7 +1045,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
     ),
     StudyTopic(
         id="sn-coredns-headless",
-        order=25,
+        order=27,
         domain=DOMAIN,
         title="Cluster DNS, CoreDNS Corefile & Headless Service DNS",
         subtitle="Trace Pod DNS queries (`<svc>.<ns>.svc.cluster.local`), repair `Corefile`, and configure `clusterIP: None`.",

@@ -9,6 +9,7 @@ from app.study.models import (
     StudyDocLink,
     StudyTopic,
 )
+from app.study import drills
 from app.study.service import (
     DAILY_TOPIC_GOAL,
     MAX_TOTAL_XP,
@@ -19,10 +20,14 @@ from app.study.service import (
     TOPICS_BY_ID,
     get_drill_deck,
     get_overview,
+    get_study_track,
     get_topic,
     set_stage,
+    set_study_track,
     submit_quiz,
+    test_out_topic,
     topic_id_for_archetype,
+    verify_practice_step,
 )
 
 __all__ = [
@@ -40,10 +45,15 @@ __all__ = [
     "TOPIC_MAX_XP",
     "TOPICS",
     "TOPICS_BY_ID",
+    "drills",
     "get_drill_deck",
     "get_overview",
+    "get_study_track",
     "get_topic",
     "set_stage",
+    "set_study_track",
     "submit_quiz",
+    "test_out_topic",
     "topic_id_for_archetype",
+    "verify_practice_step",
 ]

@@ -1,7 +1,7 @@
 // terminal.js — xterm.js + tabs + WebSocket PTY + native [popover="auto"] menu + scrollback find
-import { api } from "./api.js";
-import { el, toast } from "./ui.js";
-import { iconEl } from "./icons.js";
+import { api } from "./api.js?v=5.0";
+import { el, toast } from "./ui.js?v=5.0";
+import { iconEl } from "./icons.js?v=5.0";
 
 const THEME = {
   background: "#0A0D13",

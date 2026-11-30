@@ -885,6 +885,55 @@ ARCHETYPES: tuple[Archetype, ...] = (
             "Troubleshoot a Pending Pod whose PVC references a nonexistent `StorageClass`; recreate the PVC with `local-path` and verify Pod Bound + Running."
         ),
     ),
+    # ------------------------------------------------------------ Phase 5 Complete CKA 2025/2026 Coverage (+4 -> 71)
+    Archetype(
+        id="ca-cri-socket-sysctl",
+        domain="Cluster Architecture, Installation & Configuration",
+        subtopics=("CRI", "containerd", "cri-dockerd", "sysctl"),
+        difficulties=("exam_standard", "killer_hardcore"),
+        example_seed="ts-node-notready.json",
+        needs_node_ssh=True,
+        required_keywords=("containerd", "sysctl"),
+        guidance=(
+            "Inspect or repair node-level CRI/kernel prerequisites (`SystemdCgroup = true` in `/etc/containerd/config.toml`, `cri-dockerd` socket awareness, `br_netfilter`/`overlay`, or `sysctl` params) cleanly."
+        ),
+    ),
+    Archetype(
+        id="ca-podsecurity-admission",
+        domain="Cluster Architecture, Installation & Configuration",
+        subtopics=("PodSecurity", "Admission", "HA", "Encryption"),
+        difficulties=("exam_standard", "killer_hardcore"),
+        example_seed="ca-rbac-least-priv.json",
+        required_kinds=("Namespace", "Pod"),
+        required_keywords=("pod-security",),
+        guidance=(
+            "Enforce Pod Security Admission labels (`pod-security.kubernetes.io/enforce: restricted` or `baseline`) on a target namespace and deploy/fix compliant Pods cleanly."
+        ),
+    ),
+    Archetype(
+        id="st-csi-volume-snapshot",
+        domain="Storage",
+        subtopics=("VolumeSnapshot", "ReadWriteOncePod", "emptyDir", "CSI"),
+        difficulties=("exam_standard", "killer_hardcore"),
+        example_seed="st-pvc-local-path.json",
+        required_kinds=("PersistentVolumeClaim", "Pod"),
+        required_keywords=("pvc", "accessmodes"),
+        guidance=(
+            "Work with CSI volume snapshots or modern PVC/ephemeral modes (`ReadWriteOncePod`, `emptyDir.sizeLimit`, `medium: Memory`, `VolumeSnapshot` `dataSource`) cleanly."
+        ),
+    ),
+    Archetype(
+        id="ts-node-pressure-eviction",
+        domain="Troubleshooting",
+        subtopics=("DiskPressure", "MemoryPressure", "PIDPressure", "Multi-Attach"),
+        difficulties=("exam_standard", "killer_hardcore"),
+        example_seed="ts-node-notready.json",
+        needs_node_ssh=True,
+        required_keywords=("node", "pressure"),
+        guidance=(
+            "Diagnose node pressure taints/conditions (`DiskPressure`, `MemoryPressure`, `PIDPressure`) or RWO `Multi-Attach` rollout deadlocks and restore Pod scheduling cleanly."
+        ),
+    ),
 )
 
 ARCHETYPES_BY_ID: dict[str, Archetype] = {a.id: a for a in ARCHETYPES}

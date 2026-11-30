@@ -1,4 +1,4 @@
-"""CKA Study Codex v2 — Domain 1: Cluster Architecture, Installation & Configuration (Topics 1–9)."""
+"""CKA Study Codex v2 — Domain 1: Cluster Architecture, Installation & Configuration (Topics 1–11)."""
 
 from __future__ import annotations
 
@@ -1267,6 +1267,276 @@ ARCH_TOPICS: tuple[StudyTopic, ...] = (
                 ),
                 correct_index=0,
                 explanation="A multi-version CRD may serve multiple versions (`served: true`), yet etcd can persist only ONE canonical storage version (`storage: true`).",
+            ),
+        ),
+    ),
+    StudyTopic(
+        id="ca-cri-runtimes-prep",
+        order=10,
+        domain=DOMAIN,
+        title="CRI Runtimes (`containerd` & `cri-dockerd`), Cgroups v2 & Kernel Prep",
+        subtitle="Configure kernel modules, sysctl forwarding, systemd cgroup drivers, and CRI sockets for kubeadm nodes.",
+        estimated_minutes=6,
+        exam_frequency="Critical",
+        archetype_ids=("ca-cri-socket-sysctl",),
+        summary=(
+            "Modern Kubernetes communicates exclusively over the Container Runtime Interface (CRI). On CKA nodes, you must configure "
+            "kernel prerequisites (`overlay`, `br_netfilter`, `ip_forward=1`, `swapoff -a`), align `containerd` (`SystemdCgroup = true`) "
+            "with kubelet's `cgroupDriver: systemd`, and handle `cri-dockerd` (`unix:///var/run/cri-dockerd.sock`) when Docker Engine is used."
+        ),
+        architecture_flow=(
+            "Kernel (overlay + br_netfilter + sysctl) -> Swap OFF -> CRI Socket (/run/containerd/containerd.sock | /var/run/cri-dockerd.sock) -> kubelet (cgroupDriver: systemd)"
+        ),
+        theory_points=(
+            "Always persist kernel modules (`overlay`, `br_netfilter`) in `/etc/modules-load.d/k8s.conf` + `modprobe` and persist `net.bridge.bridge-nf-call-iptables=1`, `net.bridge.bridge-nf-call-ip6tables=1`, and `net.ipv4.ip_forward=1` in `/etc/sysctl.d/k8s.conf`, applying immediately with `sudo sysctl --system`.",
+            "Swap must be disabled (`sudo swapoff -a` + comment out swap in `/etc/fstab`) unless beta/explicit kubelet swap support is intentionally configured.",
+            "`containerd` (`unix:///run/containerd/containerd.sock`) MUST set `SystemdCgroup = true` inside `/etc/containerd/config.toml` under `[plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes.runc.options]` on systemd distros (`cgroup v2`) — mismatching `cgroupfs` vs `systemd` causes static Pods (`etcd`, `apiserver`) to crash-loop randomly!",
+            "**`cri-dockerd` Migration/Install Pattern**: install the `cri-dockerd` `.deb`/package, run `systemctl enable --now cri-docker.service cri-docker.socket`, and pass `--cri-socket=unix:///var/run/cri-dockerd.sock` to `kubeadm init`/`join`!",
+            "Whenever BOTH `containerd.sock` and `cri-dockerd.sock` exist on a node, `kubeadm` refuses with `Found multiple CRI endpoints on the host` until you pass `--cri-socket` explicitly (or set `containerRuntimeEndpoint` in `/etc/crictl.yaml`).",
+        ),
+        decision_matrix=(
+            ComparisonRow("`containerd`", "Lightweight CNCF default CRI at `unix:///run/containerd/containerd.sock`", "Default runtime on Ubuntu/Debian/kubeadm clusters"),
+            ComparisonRow("`cri-dockerd`", "CRI shim wrapping Docker Engine at `unix:///var/run/cri-dockerd.sock`", "CKA exam scenarios installing/fixing Docker-backed nodes"),
+            ComparisonRow("`CRI-O`", "OCI-native Kubernetes runtime at `unix:///var/run/crio/crio.sock`", "Red Hat/OpenShift or multi-CRI troubleshooting hosts"),
+            ComparisonRow("`SystemdCgroup = true`", "Aligns containerd cgroups with `kubelet` systemd driver", "Preventing static Pod restarts and cgroup v2 drift"),
+        ),
+        docs_links=(
+            StudyDocLink(
+                label="Container Runtimes",
+                url="https://kubernetes.io/docs/setup/production-environment/container-runtimes/",
+                exam_search_term="Container Runtimes SystemdCgroup",
+            ),
+            StudyDocLink(
+                label="Installing kubeadm",
+                url="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/",
+                exam_search_term="br_netfilter sysctl cri-dockerd",
+            ),
+        ),
+        practice_steps=(
+            PracticeStep(
+                title="Enable kernel modules & sysctl forwarding parameters",
+                explanation="Load `overlay` and `br_netfilter` now and persist across reboots, then apply `/etc/sysctl.d/k8s.conf`.",
+                command="sudo modprobe overlay && sudo modprobe br_netfilter && sudo sysctl --system",
+                verify_command="k get nodes -o custom-columns=NAME:.metadata.name,RUNTIME:.status.nodeInfo.containerRuntimeVersion",
+                expected_output="Lists active nodes alongside `containerd://...` runtime version",
+            ),
+            PracticeStep(
+                title="Verify `SystemdCgroup = true` in `/etc/containerd/config.toml` & CRI socket",
+                explanation="If regenerating defaults via `containerd config default`, always flip `SystemdCgroup = false` -> `true` and restart `containerd`.",
+                command="sudo grep -n SystemdCgroup /etc/containerd/config.toml && sudo crictl info | grep -i cgroup",
+                verify_command="k get nodes -o custom-columns=NAME:.metadata.name,OS:.status.nodeInfo.osImage,KERNEL:.status.nodeInfo.kernelVersion",
+                expected_output="Nodes show healthy cgroup v2 Linux kernel and `SystemdCgroup = true`",
+            ),
+            PracticeStep(
+                title="Pass explicit `--cri-socket` for `cri-dockerd` or dual-CRI hosts",
+                explanation="Use `unix:///var/run/cri-dockerd.sock` for cri-dockerd or `unix:///run/containerd/containerd.sock` for containerd.",
+                command="sudo kubeadm join <ip>:6443 --token <tok> --discovery-token-ca-cert-hash sha256:<hash> --cri-socket=unix:///var/run/cri-dockerd.sock",
+            ),
+        ),
+        debug_playbook=(
+            DebugRow("`kubeadm init` errors `Found multiple CRI endpoints on the host`", "Both `containerd.sock` and `cri-dockerd.sock` (or `crio.sock`) exist simultaneously", "Pass `--cri-socket=unix:///run/containerd/containerd.sock` (or `cri-dockerd.sock`) explicitly"),
+            DebugRow("Controlplane `kube-apiserver` / `etcd` crashes every 2–3 minutes", "Cgroup driver mismatch: `kubelet` uses `systemd`, `/etc/containerd/config.toml` has `SystemdCgroup = false`", "Set `SystemdCgroup = true`, then `systemctl restart containerd kubelet`"),
+            DebugRow("`kubeadm` preflight fails `FileContent--proc-sys-net-bridge-bridge-nf-call-iptables`", "`br_netfilter` kernel module isn't loaded or `/etc/sysctl.d/k8s.conf` wasn't applied", "Run `sudo modprobe br_netfilter && sudo sysctl --system`"),
+        ),
+        exam_trap=(
+            "Running `containerd config default > /etc/containerd/config.toml` sets `SystemdCgroup = false` by default! On modern Ubuntu/Debian systemd nodes, ALWAYS flip `SystemdCgroup = true` and run `sudo systemctl restart containerd` immediately!"
+        ),
+        cheatsheet=(
+            CheatItem("Verify kernel modules", "lsmod | grep -E 'overlay|br_netfilter'", "Both modules must be loaded"),
+            CheatItem("Check sysctl values", "sysctl net.bridge.bridge-nf-call-iptables net.ipv4.ip_forward", "All values must equal 1"),
+            CheatItem("Enable SystemdCgroup", "sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml && sudo systemctl restart containerd", "Fixes cgroup driver mismatch"),
+            CheatItem("Start cri-dockerd services", "sudo systemctl enable --now cri-docker.service cri-docker.socket", "Enables `unix:///var/run/cri-dockerd.sock`"),
+            CheatItem("Verify CRI endpoints", "sudo ls -la /run/containerd/containerd.sock /var/run/cri-dockerd.sock 2>/dev/null", "Pass exact `--cri-socket` to kubeadm"),
+            CheatItem("Inspect crictl runtime config", "cat /etc/crictl.yaml", "Sets default `runtime-endpoint`"),
+        ),
+        yaml_template=(
+            "# Complete CRI + Kernel node preparation (/etc/modules-load.d/k8s.conf & /etc/sysctl.d/k8s.conf)\n"
+            "overlay\n"
+            "br_netfilter\n\n"
+            "net.bridge.bridge-nf-call-iptables  = 1\n"
+            "net.bridge.bridge-nf-call-ip6tables = 1\n"
+            "net.ipv4.ip_forward                 = 1\n\n"
+            "# /etc/containerd/config.toml:\n"
+            "[plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes.runc.options]\n"
+            "  SystemdCgroup = true\n\n"
+            "# cri-dockerd socket flag (when asked to install/use cri-dockerd):\n"
+            "# sudo kubeadm init --cri-socket=unix:///var/run/cri-dockerd.sock"
+        ),
+        quizzes=(
+            RecallQuiz(
+                tag="Architecture",
+                question="What happens on a modern systemd Linux node if `kubelet` runs with `cgroupDriver: systemd` while `containerd` has `SystemdCgroup = false`?",
+                choices=(
+                    "Kubernetes upgrades containerd automatically",
+                    "Dual cgroup managers fight over slice limits, causing unstable static Pods (`etcd`, `kube-apiserver`) and random restarts",
+                    "Only `LoadBalancer` Services fail",
+                    "Swap is automatically re-enabled",
+                ),
+                correct_index=1,
+                explanation="The node's CRI runtime and `kubelet` must share the exact same cgroup driver (`systemd` on modern systemd hosts).",
+            ),
+            RecallQuiz(
+                tag="CLI & YAML",
+                question="After installing `cri-dockerd`, what `--cri-socket` value should you pass to `kubeadm init` or `kubeadm join`?",
+                choices=(
+                    "`unix:///var/run/docker.sock`",
+                    "`unix:///var/run/cri-dockerd.sock`",
+                    "`unix:///run/containerd/cri-docker.sock`",
+                    "`tcp://127.0.0.1:2375`",
+                ),
+                correct_index=1,
+                explanation="`cri-docker.socket` exposes its CRI gRPC socket at `unix:///var/run/cri-dockerd.sock` (not Docker's raw `/var/run/docker.sock`).",
+            ),
+            RecallQuiz(
+                tag="Exam Trap",
+                question="A node has both `containerd` and `cri-dockerd` running, and `kubeadm join` fails with `Found multiple CRI endpoints on the host`. What fixes it immediately?",
+                choices=(
+                    "Delete `/etc/kubernetes/kubelet.conf`",
+                    "Re-run `kubeadm join` with `--cri-socket=unix:///run/containerd/containerd.sock` (or the target runtime socket)",
+                    "Pass `--ignore-daemonsets` to `kubeadm join`",
+                    "Disable `br_netfilter`",
+                ),
+                correct_index=1,
+                explanation="`kubeadm` requires an explicit `--cri-socket` whenever more than one supported CRI socket is active on the host.",
+            ),
+        ),
+    ),
+    StudyTopic(
+        id="ca-ha-controlplane-security",
+        order=11,
+        domain=DOMAIN,
+        title="HA Control Plane Topologies, Encryption at Rest & PodSecurity",
+        subtitle="Design stacked vs external etcd HA clusters, encrypt etcd Secrets at rest, and enforce Pod Security Admission.",
+        estimated_minutes=6,
+        exam_frequency="High",
+        archetype_ids=("ca-podsecurity-admission",),
+        summary=(
+            "High-Availability control planes require an odd etcd quorum (`3` or `5` members behind a stable `--control-plane-endpoint` LB) "
+            "using either Stacked etcd or External etcd topologies. Cluster hardening pairs etcd Secrets encryption (`EncryptionConfiguration` + `aescbc`) "
+            "with namespace-scoped **Pod Security Admission** (`pod-security.kubernetes.io/enforce: restricted`)."
+        ),
+        architecture_flow=(
+            "VIP LB (--control-plane-endpoint) -> 3x kube-apiserver -> etcd Quorum (Stacked or External) | Namespace Labels -> PodSecurity Admission (baseline / restricted)"
+        ),
+        theory_points=(
+            "**Stacked vs External etcd HA**: Stacked puts `etcd` static Pod on each control-plane node (fewer VMs, coupled failure domain); External isolates etcd on 3+ separate nodes (more VMs, decoupled resilience).",
+            "Always run an **ODD number of etcd nodes** ($N = 3$ tolerates $1$ failure; $N = 5$ tolerates $2$ failures; $N = 4$ tolerates only $1$, NO better than $3$!).",
+            "HA `kubeadm init` passes `--control-plane-endpoint=<DNS_OR_VIP>:6443 --upload-certs`; extra control planes join with `--control-plane --certificate-key <key>` (keys expire after 2h — refresh via `kubeadm init phase upload-certs --upload-certs`).",
+            "**etcd Encryption at Rest**: pass `--encryption-provider-config=/etc/kubernetes/enc/enc.yaml` (and hostPath mount the file!) inside `kube-apiserver.yaml`; place `aescbc`/`secretbox` FIRST and `identity: {}` LAST so NEW Secrets encrypt while old Secrets remain readable.",
+            "After enabling etcd encryption, force re-encryption of existing Secrets with `k get secrets -A -o json | k replace -f -`!",
+            "**Pod Security Admission (PSA)** replaced PSPs natively: label namespaces with `pod-security.kubernetes.io/enforce`, `audit`, or `warn` set to `privileged`, `baseline`, or `restricted` (`restricted` requires `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`).",
+        ),
+        decision_matrix=(
+            ComparisonRow("Stacked etcd HA", "`etcd` runs as static Pod alongside `kube-apiserver` on 3 CPs", "Standard 3-node HA kubeadm setup without external etcd infra"),
+            ComparisonRow("External etcd HA", "Separate dedicated 3-node etcd cluster accessed over TLS", "Large production clusters isolating etcd I/O from API nodes"),
+            ComparisonRow("`EncryptionConfiguration`", "Encrypts `secrets` in etcd via `aescbc` + `identity: {}` fallback", "Security hardening & CKA encryption-at-rest tasks"),
+            ComparisonRow("`PodSecurity` (`restricted`)", "Namespace labels rejecting privileged/root Pods at admission", "Hardening multi-tenant namespaces cleanly without external webhooks"),
+        ),
+        docs_links=(
+            StudyDocLink(
+                label="Creating Highly Available Clusters with kubeadm",
+                url="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/",
+                exam_search_term="control-plane-endpoint upload-certs",
+            ),
+            StudyDocLink(
+                label="Encrypting Confidential Data at Rest",
+                url="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/",
+                exam_search_term="EncryptionConfiguration aescbc",
+            ),
+            StudyDocLink(
+                label="Pod Security Admission",
+                url="https://kubernetes.io/docs/concepts/security/pod-security-admission/",
+                exam_search_term="pod-security.kubernetes.io/enforce",
+            ),
+        ),
+        practice_steps=(
+            PracticeStep(
+                title="Enforce `restricted` Pod Security Admission on a namespace",
+                explanation="Apply both `enforce` (blocks non-compliant Pods) and `warn` labels using standard `kubectl label ns`.",
+                command="k create ns secure-apps && k label ns secure-apps pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=latest",
+                verify_command="k get ns secure-apps --show-labels",
+                expected_output="Displays `pod-security.kubernetes.io/enforce=restricted` on namespace",
+            ),
+            PracticeStep(
+                title="Configure `EncryptionConfiguration` on `kube-apiserver.yaml`",
+                explanation="Mount `/etc/kubernetes/enc` via `hostPath` + `volumeMounts` inside `kube-apiserver.yaml` so API server can read the file.",
+                command="sudo mkdir -p /etc/kubernetes/enc && head -c 32 /dev/urandom | base64",
+                verify_command="k get ns --show-labels | grep -E 'kube-system|default'",
+                expected_output="Generates 32-byte base64 key and verifies cluster API stays healthy",
+            ),
+            PracticeStep(
+                title="Re-encrypt all existing Secrets after activating `aescbc`",
+                explanation="Enabling `EncryptionConfiguration` only encrypts newly written Secrets unless existing ones are replaced.",
+                command="k get secrets -A -o json | k replace -f -",
+            ),
+        ),
+        debug_playbook=(
+            DebugRow("Joining 2nd controlplane fails: `error downloading certs`", "Initial `--upload-certs` Secret expires automatically after 2 hours", "On CP1 run `sudo kubeadm init phase upload-certs --upload-certs` to mint fresh key"),
+            DebugRow("New Secrets still stored as plaintext (`k8s:enc:...` missing) in etcd", "`identity: {}` was placed BEFORE `aescbc:` inside `providers:` list", "Place `aescbc:` FIRST and keep `identity: {}` LAST as read fallback"),
+            DebugRow("`kube-apiserver` won't start after adding `--encryption-provider-config`", "Created config file on host (`/etc/kubernetes/enc/enc.yaml`) without adding `volumeMounts` + `volumes` to `kube-apiserver.yaml`", "Add `volumeMount` + `hostPath` volume in `/etc/kubernetes/manifests/kube-apiserver.yaml`"),
+        ),
+        exam_trap=(
+            "Inside `EncryptionConfiguration`, Kubernetes uses the **FIRST** provider in `providers:` to encrypt new Secrets! Putting `identity: {}` first leaves every new Secret unencrypted in plaintext etcd — ALWAYS put `aescbc:` (or `secretbox:`) FIRST and `identity: {}` LAST!"
+        ),
+        cheatsheet=(
+            CheatItem("Label ns PodSecurity restricted", "k label ns <ns> pod-security.kubernetes.io/enforce=restricted", "Rejects root/privileged Pods immediately"),
+            CheatItem("Generate 32B encryption key", "head -c 32 /dev/urandom | base64", "Key length MUST be 16, 24, or 32 bytes"),
+            CheatItem("Re-encrypt existing Secrets", "k get secrets -A -o json | k replace -f -", "Applies aescbc to pre-existing Secrets"),
+            CheatItem("Upload HA controlplane certs", "sudo kubeadm init phase upload-certs --upload-certs", "Prints fresh `--certificate-key`"),
+            CheatItem("Join additional controlplane", "sudo kubeadm join <vip>:6443 --token <t> --discovery-token-ca-cert-hash sha256:<h> --control-plane --certificate-key <k>", "Builds stacked HA CP member"),
+            CheatItem("Verify etcd encrypted Secret", "sudo ETCDCTL_API=3 etcdctl ... get /registry/secrets/default/<name> | hexdump -C | head", "Prefix starts with `k8s:enc:aescbc:v1`"),
+        ),
+        yaml_template=(
+            "# /etc/kubernetes/enc/enc.yaml (EncryptionConfiguration — aescbc MUST be first!)\n"
+            "apiVersion: apiserver.config.k8s.io/v1\n"
+            "kind: EncryptionConfiguration\n"
+            "resources:\n"
+            "- resources: [\"secrets\"]\n"
+            "  providers:\n"
+            "  - aescbc:\n"
+            "      keys:\n"
+            "      - name: key1\n"
+            "        secret: <32-byte-base64-secret>\n"
+            "  - identity: {}\n"
+            "# PodSecurity restricted Namespace:\n"
+            "# labels: { pod-security.kubernetes.io/enforce: restricted }"
+        ),
+        quizzes=(
+            RecallQuiz(
+                tag="Architecture",
+                question="You are designing an HA Kubernetes cluster with stacked etcd. Between 3, 4, or 5 control-plane nodes, which pair has IDENTICAL fault tolerance for etcd quorum?",
+                choices=(
+                    "3 nodes and 4 nodes both tolerate at most 1 node failure",
+                    "4 nodes and 5 nodes both tolerate at most 2 failures",
+                    "3 nodes tolerate 2 failures cleanly",
+                    "Even numbers increase quorum fault tolerance",
+                ),
+                correct_index=0,
+                explanation="Raft quorum requires `floor(N/2) + 1` members: in a 3-node cluster quorum is 2 (tolerates 1 loss); in a 4-node cluster quorum is 3 (still tolerates only 1 loss).",
+            ),
+            RecallQuiz(
+                tag="CLI & YAML",
+                question="After adding `EncryptionConfiguration` (`aescbc` first, `identity` second) to `kube-apiserver.yaml`, existing Secrets in etcd remain unencrypted. Which one-liner encrypts all existing Secrets?",
+                choices=(
+                    "kubectl rollout restart deploy -n kube-system",
+                    "kubectl get secrets -A -o json | kubectl replace -f -",
+                    "etcdutl snapshot save --encrypt",
+                    "kubectl label secrets --all encrypted=true",
+                ),
+                correct_index=1,
+                explanation="Re-writing existing Secrets (`get -o json | replace -f -`) causes `kube-apiserver` to pass them through the primary `aescbc` write provider.",
+            ),
+            RecallQuiz(
+                tag="Exam Trap",
+                question="You edit `/etc/kubernetes/manifests/kube-apiserver.yaml` adding `--encryption-provider-config=/etc/kubernetes/enc/enc.yaml`, and `kube-apiserver` enters `CrashLoopBackOff` complaining `no such file or directory`. Why?",
+                choices=(
+                    "Secrets must be base64-decoded first",
+                    "`kube-apiserver` runs inside an isolated container and cannot see `/etc/kubernetes/enc/enc.yaml` until you add a `hostPath` `volume` and `volumeMount` to `kube-apiserver.yaml`",
+                    "You must put `enc.yaml` inside `/etc/kubernetes/manifests/`",
+                    "`aescbc` only works on `ConfigMaps`",
+                ),
+                correct_index=1,
+                explanation="Static Pods run in containers — any config directory outside already-mounted `/etc/kubernetes/pki` needs an explicit `volume` + `volumeMount` inside the static Pod YAML.",
             ),
         ),
     ),

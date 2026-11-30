@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
 import uuid
 
-from app import bank, cluster, config, curriculum, db, mastery
+from app import bank, cluster, config, curriculum, db, llm_client, mastery
 from app.doctor import ClusterDoctor
 from app.models import ScenarioEnvelope
 from app.scenario_engine import ScenarioEngine
-from app.study import service as study_svc
+from app.study import drills as study_drills, service as study_svc
 from app.teardown import Teardown
 
 VALID_MODES = ("study", "mock_exam")
@@ -530,6 +531,30 @@ class SessionService:
                 estimated_minutes=envelope.estimated_minutes,
                 pass_ratio=1.0,
             )
+            target_s = max(60.0, float(envelope.estimated_minutes or 5.0) * 60.0)
+            if solve_s > target_s * 1.25:
+                try:
+                    topic_id = study_svc.topic_id_for_archetype(arch_id)
+                    study_drills.create_mistake_drill_card(
+                        envelope,
+                        [r for r in (report.get("results") or []) if r.get("status") == "FAIL"],
+                        self._command_history_for_item(active["id"]),
+                        topic_id=topic_id,
+                    )
+                except Exception:
+                    pass
+        elif not report.get("infra_error") and new_attempts >= 2:
+            try:
+                arch_id = envelope.archetype_id or active.get("archetype_id")
+                topic_id = study_svc.topic_id_for_archetype(arch_id)
+                study_drills.create_mistake_drill_card(
+                    envelope,
+                    [r for r in (report.get("results") or []) if r.get("status") == "FAIL"],
+                    self._command_history_for_item(active["id"]),
+                    topic_id=topic_id,
+                )
+            except Exception:
+                pass
         session_payload = await self.get(session_id)
         return {"report": report, "session": session_payload}
 
@@ -560,6 +585,16 @@ class SessionService:
             estimated_minutes=envelope.estimated_minutes,
             pass_ratio=float(active.get("check_pass_ratio") or 0.0),
         )
+        try:
+            topic_id = study_svc.topic_id_for_archetype(arch_id)
+            study_drills.create_mistake_drill_card(
+                envelope,
+                [],
+                self._command_history_for_item(active["id"]),
+                topic_id=topic_id,
+            )
+        except Exception:
+            pass
         with db.connect() as conn:
             conn.execute("UPDATE session_items SET state = 'skipped' WHERE id = ?", (active["id"],))
         return await self.get(session_id)
@@ -645,6 +680,16 @@ class SessionService:
                 )
         return {"ok": True}
 
+    def _failed_checks_for_item(self, active: dict) -> list[dict]:
+        raw = active.get("last_check_json")
+        if not raw:
+            return []
+        try:
+            report = json.loads(raw) or {}
+        except ValueError:
+            return []
+        return [r for r in (report.get("results") or []) if r.get("status") == "FAIL"]
+
     def get_hint(self, session_id: str, level: int = 1) -> dict:
         session = self._session_row(session_id)
         if session.get("variant") == "blind_exam":
@@ -652,10 +697,19 @@ class SessionService:
         active = self._active_item(session_id)
         if not active:
             raise SessionError("no_active_item", "no active question in this session", 409)
+        self._collect_terminal_commands(session_id, active["id"])
+        recent_cmds = self._command_history_for_item(active["id"])[-8:]
+        failed_checks = self._failed_checks_for_item(active)
         envelope = self._envelope(active["bank_question_id"])
         lvl = max(1, min(3, int(level)))
+        failed_summary = [
+            f"{c.get('description', 'Check')}: {json.dumps(c.get('evidence', {}))[:120]}"
+            for c in failed_checks[:2]
+        ]
+
         if lvl == 1:
-            text = (
+            style = "socratic"
+            base = (
                 envelope.hints[0]
                 if len(envelope.hints) >= 1 and envelope.hints[0]
                 else (
@@ -663,25 +717,101 @@ class SessionService:
                     "using `k get all`, `k describe`, and check Pod events."
                 )
             )
+            obs_parts: list[str] = []
+            if failed_checks:
+                fc = failed_checks[0]
+                obs_parts.append(f"Failing check right now: {fc.get('description', 'resource state')}.")
+            if recent_cmds:
+                if not any("describe" in c or "logs" in c or "events" in c for c in recent_cmds):
+                    obs_parts.append(
+                        "You have not run `k describe` or `k logs` yet — what event or condition explains the current state?"
+                    )
+            else:
+                obs_parts.append("Before changing anything, which inspection command (`get`/`describe`) verifies the current cluster state?")
+            text = f"{base}\n" + " ".join(obs_parts) if obs_parts else base
         elif lvl == 2:
+            style = "faded"
             if len(envelope.hints) >= 2 and envelope.hints[1]:
-                text = envelope.hints[1]
+                base2 = envelope.hints[1]
             else:
                 doc_hint = envelope.docs_links[0].url if envelope.docs_links else "https://kubernetes.io/docs/"
-                first_check_hint = next((c.failure_hint for c in envelope.checks if c.failure_hint), "")
-                text = first_check_hint or f"Review official docs ({doc_hint}) for subtopics: {', '.join(envelope.subtopics)}."
+                first_check_hint = next((c.get("hint") for c in failed_checks if c.get("hint")), "") or next(
+                    (c.failure_hint for c in envelope.checks if c.failure_hint), ""
+                )
+                base2 = first_check_hint or f"Review official docs ({doc_hint}) for subtopics: {', '.join(envelope.subtopics)}."
+            faded_lines: list[str] = []
+            for cmd in (envelope.fast_solution_commands or [])[:2]:
+                faded = study_drills.make_faded_command(cmd)
+                faded_lines.append(faded["template"])
+            text = base2 + ("\nFaded skeleton: " + " | ".join(faded_lines) if faded_lines else "")
         else:
+            style = "canonical"
             fast = (
                 "\nFast CLI: " + " && ".join(envelope.fast_solution_commands)
                 if envelope.fast_solution_commands
                 else ""
             )
-            text = (envelope.reference_solution or "Check solution manifests/commands.") + fast
+            coach = mastery.analyze_command_efficiency(recent_cmds, envelope, float(active.get("active_seconds") or 0.0))
+            tip = f"\nSpeed note: {coach['tips'][0]}" if coach.get("tips") else ""
+            text = (envelope.reference_solution or "Check solution manifests/commands.") + fast + tip
 
         new_used = max(int(active.get("hints_used") or 0), lvl)
         with db.connect() as conn:
             conn.execute("UPDATE session_items SET hints_used = ? WHERE id = ?", (new_used, active["id"]))
-        return {"level": lvl, "hint": text, "hints_used": new_used}
+        return {
+            "level": lvl,
+            "style": style,
+            "hint": text,
+            "hints_used": new_used,
+            "failed_checks_summary": failed_summary,
+            "llm_powered": False,
+        }
+
+    async def get_hint_async(self, session_id: str, level: int = 1) -> dict:
+        """Async wrapper that optionally sharpens Level-1 Socratic guidance using configured LLM."""
+        payload = self.get_hint(session_id, level=level)
+        if int(payload["level"]) != 1:
+            return payload
+        client = llm_client.LLMClient()
+        if not client.is_configured():
+            return payload
+        active = self._active_item(session_id)
+        if not active:
+            return payload
+        envelope = self._envelope(active["bank_question_id"])
+        recent_cmds = self._command_history_for_item(active["id"])[-6:]
+        failed = self._failed_checks_for_item(active)
+        if not recent_cmds and not failed:
+            return payload
+        try:
+            prompt_msg = (
+                f"Task: {envelope.title}\n"
+                f"Subtopics: {', '.join(envelope.subtopics)}\n"
+                f"Recent commands typed by candidate: {recent_cmds}\n"
+                f"Failed check descriptions/evidence: {[{k: c.get(k) for k in ('description', 'evidence')} for c in failed[:2]]}\n\n"
+                "Write ONE concise Socratic guiding question (max 2 short sentences) helping the candidate spot what to inspect or verify next. "
+                "NEVER reveal YAML blocks, final commands, or the answer."
+            )
+            reply, _meta = await asyncio.wait_for(
+                client.complete(
+                    [
+                        {"role": "system", "content": "You are a Socratic Kubernetes CKA coach. Ask focused diagnostic questions without spoiling answers."},
+                        {"role": "user", "content": prompt_msg},
+                    ],
+                    role="flash",
+                    max_tokens=160,
+                ),
+                timeout=5.0,
+            )
+            cleaned = reply.strip()
+            if cleaned:
+                payload["hint"] = f"{payload['hint']}\nSocratic coach: {cleaned}"
+                payload["llm_powered"] = True
+        except Exception:
+            pass
+        finally:
+            await client.aclose()
+        return payload
 
     def get_postmortem(self, session_id: str, item_id: str) -> dict:
         session = self._session_row(session_id)
@@ -697,6 +827,11 @@ class SessionService:
         ref_end = float(item.get("passed_at") or session.get("finished_at") or time.time())
         solve_s = self._effective_solve_seconds(item, ref_end)
         coach = mastery.analyze_command_efficiency(cmds, envelope, solve_s)
+        with db.connect() as conn:
+            auto_card = conn.execute(
+                "SELECT id FROM custom_drill_cards WHERE id = ?",
+                (f"custom:{envelope.id}",),
+            ).fetchone()
         return {
             "item_id": item_id,
             "title": envelope.title,
@@ -706,6 +841,7 @@ class SessionService:
             "solution_manifests": envelope.solution.manifests,
             "solution_commands": envelope.solution.commands,
             "coach": coach,
+            "auto_drill_queued": bool(auto_card),
         }
 
     async def reset(self, session_id: str) -> dict:

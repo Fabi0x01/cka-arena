@@ -1,7 +1,7 @@
 // power.js — Left Rail Cluster Power indicator + native [popover="auto"] control menu
-import { api } from "./api.js";
-import { el, toast } from "./ui.js";
-import { iconEl } from "./icons.js";
+import { api } from "./api.js?v=5.0";
+import { el, toast } from "./ui.js?v=5.0";
+import { iconEl } from "./icons.js?v=5.0";
 
 const LABELS = {
   ready: "Cluster Ready (3/3)",

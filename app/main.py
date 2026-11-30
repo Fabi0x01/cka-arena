@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -111,6 +111,29 @@ class StudyStageRequest(BaseModel):
 class StudyQuizRequest(BaseModel):
     choice_index: int
     question_index: int = 0
+
+
+class StudyDrillSubmitRequest(BaseModel):
+    card_id: str
+    answer: dict[str, Any]
+    elapsed_ms: int = 0
+    used_hint: bool = False
+
+
+class StudyVerifyStepRequest(BaseModel):
+    step_index: int
+
+
+class StudyDiagnosticSubmitRequest(BaseModel):
+    answers: list[dict[str, Any]]
+
+
+class StudyTestOutRequest(BaseModel):
+    tested_out: bool = True
+
+
+class StudyTrackRequest(BaseModel):
+    track: Literal["pareto", "full"]
 
 
 class LlmConfigRequest(BaseModel):
@@ -616,6 +639,75 @@ async def submit_study_quiz(topic_id: str, body: StudyQuizRequest):
         return JSONResponse(err_body("invalid_choice", str(exc)), status_code=422)
 
 
+@app.get("/api/study/topics/{topic_id}/drills")
+async def get_study_topic_drills(topic_id: str):
+    res = study.drills.get_topic_drills(topic_id)
+    if not res:
+        return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
+    return res
+
+
+@app.post("/api/study/drills/submit")
+async def submit_study_drill(body: StudyDrillSubmitRequest):
+    try:
+        return study.drills.submit_drill_answer(
+            body.card_id,
+            body.answer,
+            elapsed_ms=body.elapsed_ms,
+            used_hint=body.used_hint,
+        )
+    except KeyError:
+        return JSONResponse(err_body("not_found", f"drill card {body.card_id} not found"), status_code=404)
+    except ValueError as exc:
+        return JSONResponse(err_body("invalid_answer", str(exc)), status_code=422)
+
+
+@app.get("/api/study/drills/fsrs")
+async def get_study_fsrs_drills(domain: str | None = None, limit: int = 10, mode: str = "mixed"):
+    return study.drills.get_fsrs_drill_deck(domain=domain, limit=limit, mode=mode)
+
+
+@app.post("/api/study/topics/{topic_id}/verify-step")
+async def verify_study_practice_step(topic_id: str, body: StudyVerifyStepRequest):
+    try:
+        return study.verify_practice_step(topic_id, body.step_index)
+    except KeyError:
+        return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
+    except ValueError as exc:
+        return JSONResponse(err_body("invalid_step", str(exc)), status_code=422)
+
+
+@app.get("/api/study/diagnostic")
+async def get_study_diagnostic():
+    return study.drills.get_placement_diagnostic()
+
+
+@app.post("/api/study/diagnostic/submit")
+async def submit_study_diagnostic(body: StudyDiagnosticSubmitRequest):
+    return study.drills.submit_placement_diagnostic(body.answers)
+
+
+@app.post("/api/study/topics/{topic_id}/test-out")
+async def post_study_test_out(topic_id: str, body: StudyTestOutRequest):
+    try:
+        return study.test_out_topic(topic_id, body.tested_out)
+    except KeyError:
+        return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
+
+
+@app.put("/api/study/track")
+async def update_study_track(body: StudyTrackRequest):
+    try:
+        return study.set_study_track(body.track)
+    except ValueError as exc:
+        return JSONResponse(err_body("invalid_track", str(exc)), status_code=422)
+
+
+@app.get("/api/readiness/workout")
+async def get_readiness_workout():
+    return mastery.daily_workout_plan()
+
+
 # ------------------------------------------------------------ sessions
 
 @app.get("/api/sessions/active")
@@ -691,7 +783,7 @@ async def update_session_item_state(session_id: str, item_id: str, body: ItemSta
 @app.post("/api/sessions/{session_id}/hint")
 async def session_hint(session_id: str, body: HintRequest | None = None):
     try:
-        return sessions.get_hint(session_id, level=(body.level if body else 1))
+        return await sessions.get_hint_async(session_id, level=(body.level if body else 1))
     except SessionError as exc:
         return JSONResponse(err_body(exc.code, exc.message), status_code=exc.status)
 

@@ -189,11 +189,40 @@ CREATE TABLE IF NOT EXISTS question_feedback (
     created_at REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS drill_memory (
+    card_id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    stability REAL NOT NULL DEFAULT 1.0,
+    difficulty REAL NOT NULL DEFAULT 5.0,
+    reps INTEGER NOT NULL DEFAULT 0,
+    lapses INTEGER NOT NULL DEFAULT 0,
+    last_reviewed_at REAL,
+    next_review_at REAL,
+    last_rating INTEGER,
+    payload_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS custom_drill_cards (
+    id TEXT PRIMARY KEY,
+    topic_id TEXT,
+    archetype_id TEXT,
+    domain TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_session_items_session ON session_items(session_id, order_index);
 CREATE INDEX IF NOT EXISTS idx_bank_cell ON bank_questions(domain, difficulty, state);
 CREATE INDEX IF NOT EXISTS idx_check_runs_item ON check_runs(session_item_id, ran_at);
 CREATE INDEX IF NOT EXISTS idx_command_audit_item ON command_audit(session_item_id, ran_at);
 CREATE INDEX IF NOT EXISTS idx_question_feedback_arch ON question_feedback(archetype_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_drill_memory_due ON drill_memory(next_review_at, domain);
+CREATE INDEX IF NOT EXISTS idx_custom_drills_domain ON custom_drill_cards(domain, created_at);
 """
 
 _MIGRATIONS: tuple[str, ...] = (
@@ -224,9 +253,18 @@ _MIGRATIONS: tuple[str, ...] = (
     "ALTER TABLE llm_generations ADD COLUMN completion_tokens INTEGER",
     "ALTER TABLE llm_generations ADD COLUMN reasoning_tokens INTEGER",
     "ALTER TABLE study_progress ADD COLUMN quiz_passed_mask INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE archetype_mastery ADD COLUMN fsrs_stability REAL",
+    "ALTER TABLE archetype_mastery ADD COLUMN fsrs_difficulty REAL",
+    "ALTER TABLE archetype_mastery ADD COLUMN fsrs_lapses INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE archetype_mastery ADD COLUMN fsrs_reps INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE study_progress ADD COLUMN tested_out INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE study_progress ADD COLUMN micro_drills_passed INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE study_progress ADD COLUMN practice_verified_mask INTEGER NOT NULL DEFAULT 0",
     "CREATE INDEX IF NOT EXISTS idx_bank_fingerprint ON bank_questions(fingerprint, state)",
     "CREATE INDEX IF NOT EXISTS idx_command_audit_item ON command_audit(session_item_id, ran_at)",
     "CREATE INDEX IF NOT EXISTS idx_question_feedback_arch ON question_feedback(archetype_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_drill_memory_due ON drill_memory(next_review_at, domain)",
+    "CREATE INDEX IF NOT EXISTS idx_custom_drills_domain ON custom_drill_cards(domain, created_at)",
 )
 
 _WAL_INITIALIZED: set[Path] = set()
