@@ -1,8 +1,9 @@
-// study.js — CKA Study Path v5.0: Express/Full Density, Problem-First Hook, Interactive Flow, Active Micro-Drills, Practice Fading/Verify, Pareto 80/20 & Test-Out
-import { api } from "./api.js?v=5.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
-import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=5.0";
+// study.js — Study Path 3.0: Guided 6-Module Course, Visual SVG Diagrams, Annotated Worked Examples & 1-Click Live Sandbox Labs
+import { api } from "./api.js?v=7.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
+import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=7.0";
+import { renderVisualDiagram } from "./diagrams.js?v=7.0";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
@@ -13,17 +14,17 @@ const DOMAIN_LABEL = {
 };
 
 const STAGE_LIST = [
-  { id: "theory", label: "Concept" },
+  { id: "theory", label: "Learn" },
+  { id: "practice", label: "Guided Lab" },
   { id: "drills", label: "Drills" },
-  { id: "practice", label: "Practice" },
   { id: "cheatsheet", label: "Cheat sheet" },
   { id: "quiz", label: "Quiz" },
 ];
 
 const STAGE_DONE_FLAG = {
   theory: "theory_done",
-  drills: "drills_done",
   practice: "practice_done",
+  drills: "drills_done",
   cheatsheet: "cheatsheet_done",
   quiz: "quiz_passed",
 };
@@ -45,12 +46,14 @@ export function initStudy({
   let activeQuizIdx = 0;
   let statusFilter = "all";
   let studyTrack = "full";
+  let studyGrouping = localStorage.getItem("cka_study_grouping") === "domain" ? "domain" : "guided";
   let expressMode = (localStorage.getItem("cka_study_density") || "express") !== "full";
   let hidePracticeCmds = false;
   let activeFlowIdx = 0;
   let hookAnswered = new Map();
   let topicDrillsCache = new Map();
   let stepVerifyResults = new Map();
+  let sandboxStates = new Map();
   let searchTimer = null;
   let sprintTimer = null;
   let sprintSecLeft = 0;
@@ -364,6 +367,8 @@ export function initStudy({
     studyTrack = overview.study_track || studyTrack || "full";
     el("study-track-pareto")?.classList.toggle("on", studyTrack === "pareto");
     el("study-track-full")?.classList.toggle("on", studyTrack === "full");
+    el("study-group-guided")?.classList.toggle("on", studyGrouping === "guided");
+    el("study-group-domain")?.classList.toggle("on", studyGrouping === "domain");
 
     const count = el("study-path-count");
     if (count) count.textContent = `${overview.completed_topics} / ${overview.total_topics}`;
@@ -381,6 +386,33 @@ export function initStudy({
     status.title = `${overview.rank.level} ${overview.rank.title} · ${overview.total_xp} XP · ${overview.passed_questions}/${overview.total_questions} quizzes`;
   }
 
+  function orderedOverviewTopics() {
+    if (!overview?.topics?.length) return [];
+    const list = [...overview.topics];
+    if (studyGrouping === "guided") {
+      list.sort((a, b) => (a.learning_order || a.order) - (b.learning_order || b.order));
+    } else {
+      list.sort((a, b) => a.order - b.order);
+    }
+    return list;
+  }
+
+  function nextRecommendedForGrouping() {
+    const ordered = orderedOverviewTopics();
+    const first = ordered.find((t) => !t.progress.completed && !t.progress.tested_out);
+    return first?.id || overview?.recommended_topic_id || ordered[0]?.id || null;
+  }
+
+  function prevNextForActive() {
+    const ordered = orderedOverviewTopics();
+    const idx = ordered.findIndex((t) => t.id === activeTopicId);
+    if (idx === -1) return { prevId: activeTopic?.prev_topic_id || null, nextId: activeTopic?.next_topic_id || null };
+    return {
+      prevId: idx > 0 ? ordered[idx - 1].id : null,
+      nextId: idx + 1 < ordered.length ? ordered[idx + 1].id : null,
+    };
+  }
+
   function renderTopicList() {
     const container = el("study-topic-list");
     if (!container || !overview) return;
@@ -388,7 +420,7 @@ export function initStudy({
     const isFiltering = Boolean(query) || statusFilter !== "all" || studyTrack === "pareto";
 
     container.innerHTML = "";
-    const filtered = overview.topics.filter((t) => {
+    const filtered = orderedOverviewTopics().filter((t) => {
       if (studyTrack === "pareto" && !t.pareto_critical && t.id !== activeTopicId) return false;
       if (statusFilter === "cleared" && !t.progress.completed && !t.progress.tested_out) return false;
       if (statusFilter === "remaining" && (t.progress.completed || t.progress.tested_out)) return false;
@@ -404,25 +436,39 @@ export function initStudy({
       return;
     }
 
-    const byDomain = new Map();
+    const byGroup = new Map();
     for (const t of filtered) {
-      if (!byDomain.has(t.domain)) byDomain.set(t.domain, []);
-      byDomain.get(t.domain).push(t);
+      const gKey = studyGrouping === "guided" ? `mod:${t.learning_module_index}:${t.learning_module}` : `dom:${t.domain}`;
+      if (!byGroup.has(gKey)) byGroup.set(gKey, { key: gKey, topic: t, items: [] });
+      byGroup.get(gKey).items.push(t);
     }
 
-    if (!openDomains.size && activeTopic?.domain) {
-      openDomains.add(activeTopic.domain);
+    if (!openDomains.size && activeTopic) {
+      const defKey = studyGrouping === "guided"
+        ? `mod:${activeTopic.learning_module_index}:${activeTopic.learning_module}`
+        : `dom:${activeTopic.domain}`;
+      openDomains.add(defKey);
     }
 
-    for (const [domain, items] of byDomain.entries()) {
-      const shield = overview.domain_shields.find((s) => s.domain === domain);
+    const nextTargetId = nextRecommendedForGrouping();
+
+    for (const grp of byGroup.values()) {
+      const gKey = grp.key;
+      const items = grp.items;
+      const firstT = grp.topic;
+      const shield = overview.domain_shields.find((s) => s.domain === firstT.domain);
+      const doneInGroup = items.filter((i) => i.progress.completed || i.progress.tested_out).length;
+      const totalInGroup = studyGrouping === "guided"
+        ? (overview.topics.filter((x) => x.learning_module === firstT.learning_module).length || items.length)
+        : (shield ? shield.total : items.length);
+
       const group = document.createElement("details");
       group.className = "study-domain-group";
-      group.open = isFiltering || openDomains.has(domain);
+      group.open = isFiltering || openDomains.has(gKey);
       group.addEventListener("toggle", () => {
         if (isFiltering) return;
-        if (group.open) openDomains.add(domain);
-        else openDomains.delete(domain);
+        if (group.open) openDomains.add(gKey);
+        else openDomains.delete(gKey);
       });
 
       const summary = document.createElement("summary");
@@ -430,15 +476,19 @@ export function initStudy({
 
       const dName = document.createElement("span");
       dName.className = "study-domain-name";
-      dName.textContent = DOMAIN_LABEL[domain] || domain;
+      dName.textContent = studyGrouping === "guided"
+        ? `${firstT.learning_module_index}. ${firstT.learning_module}`
+        : (DOMAIN_LABEL[firstT.domain] || firstT.domain);
 
       const dWeight = document.createElement("span");
       dWeight.className = "study-domain-weight";
-      if (shield) dWeight.textContent = `${shield.weight_pct}%`;
+      if (studyGrouping === "domain" && shield) dWeight.textContent = `${shield.weight_pct}%`;
 
       const dCount = document.createElement("span");
       dCount.className = "study-domain-count";
-      dCount.textContent = shield ? `${shield.completed}/${shield.total}` : String(items.length);
+      dCount.textContent = studyGrouping === "guided"
+        ? `${doneInGroup}/${totalInGroup}`
+        : (shield ? `${shield.completed}/${shield.total}` : String(items.length));
 
       summary.append(dName, dWeight, dCount);
       group.appendChild(summary);
@@ -457,7 +507,8 @@ export function initStudy({
 
         const num = document.createElement("span");
         num.className = "study-topic-num";
-        num.textContent = String(topic.order).padStart(2, "0");
+        const displayNum = studyGrouping === "guided" ? (topic.learning_order || topic.order) : topic.order;
+        num.textContent = String(displayNum).padStart(2, "0");
 
         const cleanTitle = topic.title.replace(/`/g, "");
         const title = document.createElement("span");
@@ -477,7 +528,7 @@ export function initStudy({
           tested.className = "study-topic-badge tested";
           tested.textContent = "Tested";
           row.appendChild(tested);
-        } else if (topic.id === overview.recommended_topic_id) {
+        } else if (topic.id === nextTargetId) {
           const next = document.createElement("span");
           next.className = "study-topic-badge next";
           next.textContent = "Next";
@@ -754,19 +805,109 @@ export function initStudy({
   }
 
   function renderConcept(body, t) {
-    renderProblemHook(body, t);
+    const lesson = t.lesson;
+    if (lesson?.why_it_exists) {
+      const introSec = makeSection("Why this exists & mental model");
+      const why = document.createElement("p");
+      why.className = "study-lead";
+      appendRichText(why, lesson.why_it_exists, { copyable: true });
+      introSec.appendChild(why);
 
-    const lead = document.createElement("p");
-    lead.className = "study-lead";
-    appendRichText(lead, t.summary, { copyable: true });
-    body.appendChild(lead);
+      if (lesson.mental_model) {
+        const mm = document.createElement("aside");
+        mm.className = "lesson-mental-model";
+        const lbl = document.createElement("strong");
+        lbl.textContent = "Mental model: ";
+        mm.appendChild(lbl);
+        appendRichText(mm, lesson.mental_model, { copyable: true });
+        introSec.appendChild(mm);
+      }
+      body.appendChild(introSec);
+    } else {
+      const lead = document.createElement("p");
+      lead.className = "study-lead";
+      appendRichText(lead, t.summary, { copyable: true });
+      body.appendChild(lead);
+    }
 
-    if (t.flow_nodes?.length) {
+    if (lesson?.building_blocks?.length) {
+      const bbSec = makeSection("Building blocks");
+      const grid = document.createElement("div");
+      grid.className = "lesson-blocks-grid";
+      for (const b of lesson.building_blocks) {
+        const item = document.createElement("div");
+        item.className = "lesson-block";
+        const term = document.createElement("div");
+        term.className = "lesson-block-term";
+        appendRichText(term, b.term);
+        const role = document.createElement("p");
+        role.className = "lesson-block-role";
+        appendRichText(role, b.role, { copyable: true });
+        item.append(term, role);
+        if (b.example) {
+          const ex = document.createElement("div");
+          ex.className = "lesson-block-ex";
+          appendRichText(ex, b.example, { copyable: true });
+          item.appendChild(ex);
+        }
+        grid.appendChild(item);
+      }
+      bbSec.appendChild(grid);
+      body.appendChild(bbSec);
+    }
+
+    if (lesson?.diagram) {
+      const dgSec = makeSection("Interactive visual walkthrough");
+      const slot = document.createElement("div");
+      renderVisualDiagram(slot, lesson.diagram);
+      dgSec.appendChild(slot);
+      body.appendChild(dgSec);
+    } else if (t.flow_nodes?.length) {
       renderInteractiveFlow(body, t);
     }
 
+    if (lesson?.worked_example?.snippets?.length) {
+      const we = lesson.worked_example;
+      const weSec = makeSection(`Worked example: ${we.title}`);
+      if (we.scenario) {
+        const sc = document.createElement("p");
+        sc.className = "study-text";
+        appendRichText(sc, we.scenario, { copyable: true });
+        weSec.appendChild(sc);
+      }
+      for (const snip of we.snippets) {
+        const card = document.createElement("div");
+        card.className = "worked-snippet";
+        if (snip.label) {
+          const lbl = document.createElement("div");
+          lbl.className = "worked-snippet-label";
+          appendRichText(lbl, snip.label);
+          card.appendChild(lbl);
+        }
+        card.appendChild(makePre(snip.code));
+        if (snip.annotations?.length) {
+          const ol = document.createElement("ol");
+          ol.className = "worked-annotations";
+          for (const ann of snip.annotations) {
+            const li = document.createElement("li");
+            const hint = document.createElement("code");
+            hint.className = "study-inline-code";
+            hint.textContent = ann.line_hint;
+            const sep = document.createTextNode(" — ");
+            const exp = document.createElement("span");
+            appendRichText(exp, ann.explanation, { copyable: true });
+            li.append(hint, sep, exp);
+            ol.appendChild(li);
+          }
+          card.appendChild(ol);
+        }
+        weSec.appendChild(card);
+      }
+      body.appendChild(weSec);
+    }
+
     if (t.theory_points?.length) {
-      const sec = makeSection(expressMode ? "Core exam rules (Express)" : "Key mechanics");
+      const sec = makeSection(expressMode ? "Core exam rules (Express)" : "Key exam rules");
       const pts = t.theory_points;
       const visiblePts = expressMode ? pts.slice(0, 3) : pts;
       const ul = document.createElement("ul");
@@ -785,7 +926,7 @@ export function initStudy({
           appendBulletText(li, point);
           extraUl.appendChild(li);
         }
-        sec.appendChild(makeFold("Deep-dive mechanics", `${pts.length - 3} more`, extraUl));
+        sec.appendChild(makeFold("Deep-dive exam details", `${pts.length - 3} more`, extraUl));
       }
       body.appendChild(sec);
     }
@@ -814,6 +955,16 @@ export function initStudy({
         ),
         { defaultOpen: !expressMode },
       ));
+    }
+
+    if (t.problem_hook) {
+      const hookHost = document.createElement("div");
+      renderProblemHook(hookHost, t);
+      if (hookHost.firstElementChild) {
+        body.appendChild(makeFold("Quick diagnostic check (test intuition)", "30s", hookHost.firstElementChild, {
+          defaultOpen: hookAnswered.has(t.id),
+        }));
+      }
     }
 
     if (t.docs_links?.length) {
@@ -885,35 +1036,112 @@ export function initStudy({
   }
 
   function renderPractice(body, t) {
-    const toolbar = document.createElement("div");
-    toolbar.className = "study-practice-toolbar";
+    const sb = t.sandbox;
+    const sbState = sandboxStates.get(t.id) || null;
 
-    const dockBtn = document.createElement("button");
-    dockBtn.type = "button";
-    dockBtn.className = isTerminalDocked?.() ? "btn sm primary" : "btn sm";
-    dockBtn.append(iconEl("terminal", 13), document.createTextNode(isTerminalDocked?.() ? "Hide Docked Terminal" : "Open Live Terminal Here"));
-    dockBtn.onclick = () => {
-      toggleTerminalDock?.();
-      renderStageBody();
-    };
+    if (sb?.tasks?.length) {
+      const box = document.createElement("div");
+      box.className = "sandbox-bar";
 
-    const fadeBtn = document.createElement("button");
-    fadeBtn.type = "button";
-    fadeBtn.className = hidePracticeCmds ? "btn sm primary" : "btn sm ghost";
-    fadeBtn.textContent = hidePracticeCmds ? "Show Commands" : "Hide Commands (Test Myself)";
-    fadeBtn.onclick = () => {
-      hidePracticeCmds = !hidePracticeCmds;
-      renderStageBody();
-    };
+      const top = document.createElement("div");
+      top.className = "sandbox-bar-top";
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "sandbox-title-wrap";
+      const h = document.createElement("strong");
+      h.textContent = sb.mode === "inspect" ? "Live Cluster Inspection Lab" : "Isolated Cluster Sandbox Lab";
+      const meta = document.createElement("span");
+      meta.className = "sandbox-meta";
+      meta.textContent = sb.namespace ? `ns: ${sb.namespace}` : `workdir: ${sb.workdir}`;
+      titleWrap.append(h, meta);
 
-    toolbar.append(dockBtn, fadeBtn);
-    body.appendChild(toolbar);
+      const statusBadge = document.createElement("span");
+      statusBadge.className = "pill" + (sbState?.ok ? " pass" : sbState && sbState.ok === false ? " bad" : "");
+      statusBadge.textContent = sbState?.ok ? "Sandbox Ready" : (sbState?.error ? "Cluster Required" : "Not Started");
+      top.append(titleWrap, statusBadge);
+
+      const desc = document.createElement("p");
+      desc.className = "study-text";
+      appendRichText(desc, sb.summary, { copyable: true });
+
+      const actions = document.createElement("div");
+      actions.className = "sandbox-actions";
+
+      const startBtn = document.createElement("button");
+      startBtn.type = "button";
+      startBtn.className = "btn sm primary";
+      startBtn.append(iconEl("play", 13), document.createTextNode(sbState?.ok ? "Reset Sandbox" : "Start Guided Lab"));
+      startBtn.onclick = async () => {
+        startBtn.disabled = true;
+        startBtn.textContent = "Preparing lab…";
+        try {
+          const res = await api(`/api/study/topics/${encodeURIComponent(t.id)}/sandbox/start`, { method: "POST" });
+          if (res.ok) {
+            sandboxStates.set(t.id, { ok: true, message: res.message, workdir: res.workdir });
+            toggleTerminalDock?.(true);
+            runInTerminal?.(`cd ${res.workdir}`);
+            toast(res.message, "success");
+          } else {
+            sandboxStates.set(t.id, { ok: false, error: res.message });
+            toast(res.message, "error", 4500);
+          }
+        } catch (err) {
+          sandboxStates.set(t.id, { ok: false, error: err.message });
+          toast(err.message, "error");
+        }
+        renderReader();
+      };
+
+      const dockBtn = document.createElement("button");
+      dockBtn.type = "button";
+      dockBtn.className = isTerminalDocked?.() ? "btn sm primary" : "btn sm";
+      dockBtn.append(iconEl("terminal", 13), document.createTextNode(isTerminalDocked?.() ? "Hide Terminal" : "Open Terminal"));
+      dockBtn.onclick = () => {
+        toggleTerminalDock?.();
+        renderReader();
+      };
+
+      const fadeBtn = document.createElement("button");
+      fadeBtn.type = "button";
+      fadeBtn.className = hidePracticeCmds ? "btn sm primary" : "btn sm ghost";
+      fadeBtn.textContent = hidePracticeCmds ? "Show Commands" : "Hide Commands";
+      fadeBtn.onclick = () => {
+        hidePracticeCmds = !hidePracticeCmds;
+        renderReader();
+      };
+
+      const cleanBtn = document.createElement("button");
+      cleanBtn.type = "button";
+      cleanBtn.className = "btn sm danger";
+      cleanBtn.textContent = "Clean Up Lab";
+      cleanBtn.onclick = async () => {
+        cleanBtn.disabled = true;
+        cleanBtn.textContent = "Cleaning…";
+        try {
+          const res = await api(`/api/study/topics/${encodeURIComponent(t.id)}/sandbox/cleanup`, { method: "POST" });
+          sandboxStates.delete(t.id);
+          toast(res.message || "Sandbox cleaned up", "success");
+        } catch (err) {
+          toast(err.message, "error");
+        }
+        renderReader();
+      };
+
+      actions.append(startBtn, dockBtn, fadeBtn, cleanBtn);
+      box.append(top, desc, actions);
+      if (sbState?.error) {
+        box.appendChild(makeVerdict(false, sbState.error, "Cluster needed"));
+      }
+      body.appendChild(box);
+    }
 
     const verifiedSet = new Set(t.progress?.practice_verified_steps || []);
     const timeline = document.createElement("div");
     timeline.className = "study-timeline";
 
-    t.practice_steps.forEach((step, idx) => {
+    const tasks = sb?.tasks?.length ? sb.tasks : t.practice_steps;
+    const isSandboxMode = Boolean(sb?.tasks?.length);
+
+    tasks.forEach((step, idx) => {
       const sec = document.createElement("section");
       sec.className = "study-step";
 
@@ -932,77 +1160,95 @@ export function initStudy({
       }
       sec.appendChild(head);
 
+      if (step.goal) {
+        const gl = document.createElement("p");
+        gl.className = "study-text";
+        const strong = document.createElement("strong");
+        strong.textContent = "Goal: ";
+        gl.appendChild(strong);
+        appendRichText(gl, step.goal, { copyable: true });
+        sec.appendChild(gl);
+      }
+
       const exp = document.createElement("p");
-      exp.className = "study-text";
+      exp.className = "study-expected";
       appendRichText(exp, step.explanation, { copyable: true });
       sec.appendChild(exp);
 
       if (hidePracticeCmds) {
         const hiddenHint = document.createElement("p");
         hiddenHint.className = "study-expected";
-        hiddenHint.textContent = "Command hidden for recall — run from memory in the docked terminal, then verify below.";
+        hiddenHint.textContent = "Command hidden for recall — run from memory in the docked terminal, then click Verify Step.";
         sec.appendChild(hiddenHint);
       } else {
         sec.appendChild(makeCmdRow(step.command, { allowRun: true }));
       }
       if (step.yaml_snippet) sec.appendChild(makeFold("YAML equivalent", "", makePre(step.yaml_snippet)));
 
-      if (step.verify_command || step.expected_output) {
-        const verify = document.createElement("div");
-        verify.className = "study-verify";
-        const vhWrap = document.createElement("div");
-        vhWrap.className = "study-verify-bar";
-        const vh = document.createElement("div");
-        vh.className = "study-verify-head";
-        vh.append(iconEl("checkCircle", 13), document.createTextNode("Verify"));
-        vhWrap.appendChild(vh);
+      const verify = document.createElement("div");
+      verify.className = "study-verify";
+      const vhWrap = document.createElement("div");
+      vhWrap.className = "study-verify-bar";
+      const vh = document.createElement("div");
+      vh.className = "study-verify-head";
+      vh.append(iconEl("checkCircle", 13), document.createTextNode("Verification"));
+      vhWrap.appendChild(vh);
 
-        if (step.verify_command) {
-          const vBtn = document.createElement("button");
-          vBtn.type = "button";
-          vBtn.className = "btn sm";
-          vBtn.textContent = "Verify on Cluster";
-          vBtn.onclick = async () => {
-            vBtn.disabled = true;
-            vBtn.textContent = "Checking…";
-            try {
-              const res = await api(`/api/study/topics/${encodeURIComponent(t.id)}/verify-step`, {
-                method: "POST",
-                body: { step_index: idx },
-              });
-              stepVerifyResults.set(`${t.id}:${idx}`, res);
-              if (res.ok && activeTopic?.progress) {
-                activeTopic.progress.practice_verified_steps = res.verified_steps;
-                toast("Practice step verified on live cluster", "success");
-              }
-              renderStageBody();
-            } catch (err) {
-              toast(err.message, "error");
-              vBtn.disabled = false;
-              vBtn.textContent = "Verify on Cluster";
-            }
-          };
-          vhWrap.appendChild(vBtn);
+      const vBtn = document.createElement("button");
+      vBtn.type = "button";
+      vBtn.className = "btn sm";
+      vBtn.textContent = isSandboxMode ? "Verify Step" : "Verify on Cluster";
+      vBtn.onclick = async () => {
+        vBtn.disabled = true;
+        vBtn.textContent = "Checking…";
+        try {
+          const endpoint = isSandboxMode
+            ? `/api/study/topics/${encodeURIComponent(t.id)}/sandbox/verify`
+            : `/api/study/topics/${encodeURIComponent(t.id)}/verify-step`;
+          const payload = isSandboxMode ? { task_index: idx } : { step_index: idx };
+          const res = await api(endpoint, { method: "POST", body: payload });
+          stepVerifyResults.set(`${t.id}:${idx}`, res);
+          if (res.ok) {
+            if (res.overview) overview = res.overview;
+            if (res.topic) activeTopic = res.topic;
+            else if (activeTopic?.progress) activeTopic.progress.practice_verified_steps = res.verified_steps;
+            toast("Step verified live!", "success");
+            renderPath();
+            renderTopicList();
+          }
+          renderReader();
+        } catch (err) {
+          toast(err.message, "error");
+          vBtn.disabled = false;
+          vBtn.textContent = isSandboxMode ? "Verify Step" : "Verify on Cluster";
         }
-        verify.appendChild(vhWrap);
+      };
+      vhWrap.appendChild(vBtn);
+      verify.appendChild(vhWrap);
 
-        if (step.verify_command && !hidePracticeCmds) verify.appendChild(makeCmdRow(step.verify_command, { allowRun: true }));
-        if (step.expected_output) {
-          const ve = document.createElement("p");
-          ve.className = "study-expected";
-          const strong = document.createElement("strong");
-          strong.textContent = "Expected: ";
-          ve.appendChild(strong);
-          appendRichText(ve, step.expected_output, { copyable: true });
-          verify.appendChild(ve);
+      const vRes = stepVerifyResults.get(`${t.id}:${idx}`);
+      if (vRes) {
+        const line = vRes.stdout ? `${vRes.message}\n${vRes.stdout}` : vRes.message;
+        verify.appendChild(makeVerdict(Boolean(vRes.ok), line, vRes.ok ? "PASS" : "INFO"));
+        if (vRes.ok && vRes.takeaway) {
+          const tk = document.createElement("p");
+          tk.className = "study-expected";
+          const st = document.createElement("strong");
+          st.textContent = "Takeaway: ";
+          tk.appendChild(st);
+          appendRichText(tk, vRes.takeaway);
+          verify.appendChild(tk);
         }
-        const vRes = stepVerifyResults.get(`${t.id}:${idx}`);
-        if (vRes) {
-          verify.appendChild(makeVerdict(Boolean(vRes.ok), vRes.stdout ? `${vRes.message} — ${vRes.stdout.split("\n")[0]}` : vRes.message, vRes.ok ? "PASS" : "INFO"));
-        }
-        sec.appendChild(verify);
+      } else if (verifiedSet.has(idx) && step.takeaway) {
+        const tk = document.createElement("p");
+        tk.className = "study-expected";
+        const st = document.createElement("strong");
+        st.textContent = "Takeaway: ";
+        tk.appendChild(st);
+        appendRichText(tk, step.takeaway);
+        verify.appendChild(tk);
       }
-
+      sec.appendChild(verify);
       timeline.appendChild(sec);
     });
     body.appendChild(timeline);
@@ -1020,7 +1266,7 @@ export function initStudy({
     }
 
     if (t.archetypes?.length) {
-      const sec = makeSection("Cluster labs");
+      const sec = makeSection("Prove it blind in Arena");
       const list = document.createElement("ul");
       list.className = "study-labs";
       for (const arch of t.archetypes) {
@@ -1048,12 +1294,12 @@ export function initStudy({
         const action = document.createElement("button");
         action.type = "button";
         if (arch.bank_count > 0) {
-          meta.textContent = `${stText}${arch.bank_count} lab${arch.bank_count === 1 ? "" : "s"}`;
+          meta.textContent = `${stText}${arch.bank_count} scenario${arch.bank_count === 1 ? "" : "s"}`;
           action.className = "btn sm";
-          action.textContent = "Start lab";
+          action.textContent = "Launch Blind";
           action.onclick = () => launchPracticeLab(arch.id);
         } else {
-          meta.textContent = `${stText}0 labs`;
+          meta.textContent = `${stText}0 scenarios`;
           action.className = "btn sm ghost";
           action.textContent = "Generate";
           action.title = "Generate a lab with AI in Scenario Studio";
@@ -1225,7 +1471,11 @@ export function initStudy({
       tabsEl.appendChild(btn);
       if (isSelected && bodyEl) bodyEl.setAttribute("aria-labelledby", btn.id);
     });
-    el(`study-tab-${activeStage}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const activeTab = el(`study-tab-${activeStage}`);
+    if (activeTab && tabsEl.scrollWidth > tabsEl.clientWidth) {
+      const left = activeTab.offsetLeft - tabsEl.clientWidth / 2 + activeTab.offsetWidth / 2;
+      tabsEl.scrollLeft = Math.max(0, left);
+    }
   }
 
   function renderStageBody() {
@@ -1290,10 +1540,11 @@ export function initStudy({
       return;
     }
     const nextUnpassed = quizzes.findIndex((item) => !item.passed);
+    const navPn = prevNextForActive();
     if (nextUnpassed !== -1) {
       cta.appendChild(makeCta("Next question →", () => setQuestion(nextUnpassed)));
-    } else if (t.next_topic_id) {
-      cta.appendChild(makeCta("Next topic →", () => selectTopic(t.next_topic_id)));
+    } else if (navPn.nextId) {
+      cta.appendChild(makeCta("Next topic →", () => selectTopic(navPn.nextId)));
     } else {
       const done = document.createElement("span");
       done.className = "pill pass";
@@ -1317,6 +1568,8 @@ export function initStudy({
   }
 
   function renderReader() {
+    const scroller = el("study-reader-scroll");
+    const prevTop = scroller ? scroller.scrollTop : 0;
     const t = activeTopic;
     const metaEl = el("study-topic-meta");
     const titleEl = el("study-topic-title");
@@ -1324,9 +1577,12 @@ export function initStudy({
     if (metaEl) metaEl.innerHTML = "";
     if (t && metaEl) {
       const shield = overview?.domain_shields?.find((s) => s.domain === t.domain);
+      const displayNum = studyGrouping === "guided" ? (t.learning_order || t.order) : t.order;
       const parts = [
-        `${DOMAIN_LABEL[t.domain] || t.domain}${shield ? ` (${shield.weight_pct}%)` : ""}`,
-        `#${String(t.order).padStart(2, "0")}`,
+        studyGrouping === "guided" && t.learning_module
+          ? `Module ${t.learning_module_index}: ${t.learning_module}`
+          : `${DOMAIN_LABEL[t.domain] || t.domain}${shield ? ` (${shield.weight_pct}%)` : ""}`,
+        `#${String(displayNum).padStart(2, "0")}`,
         t.pareto_critical ? "Pareto 80/20" : t.exam_frequency,
         `~${t.estimated_minutes}m`,
       ];
@@ -1359,12 +1615,14 @@ export function initStudy({
         appendRichText(subEl, t.subtitle);
       }
     }
-    el("study-prev").disabled = !t?.prev_topic_id;
-    el("study-next").disabled = !t?.next_topic_id;
+    const navPn = prevNextForActive();
+    el("study-prev").disabled = !navPn.prevId;
+    el("study-next").disabled = !navPn.nextId;
     renderHeaderControls(t);
     renderTabs();
     renderStageBody();
     renderFoot();
+    if (scroller) scroller.scrollTop = prevTop;
   }
 
   async function selectTopic(topicId) {
@@ -1374,7 +1632,10 @@ export function initStudy({
       const topic = await api(`/api/study/topics/${encodeURIComponent(topicId)}`);
       if (activeTopicId !== topicId) return;
       activeTopic = topic;
-      if (topic?.domain) openDomains.add(topic.domain);
+      if (topic?.learning_module_index && topic?.learning_module) {
+        openDomains.add(`mod:${topic.learning_module_index}:${topic.learning_module}`);
+      }
+      if (topic?.domain) openDomains.add(`dom:${topic.domain}`);
       const qList = topic?.quizzes || [];
       const firstUnpassedQ = qList.findIndex((item) => !item.passed);
       activeQuizIdx = firstUnpassedQ >= 0 ? firstUnpassedQ : 0;
@@ -1382,10 +1643,10 @@ export function initStudy({
       if (p && !p.completed) {
         activeStage = !p.theory_done
           ? "theory"
-          : (p.micro_drills_passed || 0) === 0
-            ? "drills"
-            : !p.practice_done
-              ? "practice"
+          : !p.practice_done
+            ? "practice"
+            : (p.micro_drills_passed || 0) === 0
+              ? "drills"
               : !p.cheatsheet_done
                 ? "cheatsheet"
                 : "quiz";
@@ -1407,7 +1668,7 @@ export function initStudy({
     try {
       overview = await api("/api/study/overview");
       renderPath();
-      const targetId = activeTopicId || overview.recommended_topic_id || overview.topics[0]?.id;
+      const targetId = activeTopicId || nextRecommendedForGrouping() || overview.recommended_topic_id || overview.topics[0]?.id;
       if (targetId) {
         await selectTopic(targetId);
       } else {
@@ -1455,6 +1716,28 @@ export function initStudy({
     }
   }
 
+  el("study-group-guided")?.addEventListener("click", () => {
+    studyGrouping = "guided";
+    localStorage.setItem("cka_study_grouping", "guided");
+    openDomains.clear();
+    if (activeTopic?.learning_module_index && activeTopic?.learning_module) {
+      openDomains.add(`mod:${activeTopic.learning_module_index}:${activeTopic.learning_module}`);
+    }
+    renderPath();
+    renderTopicList();
+    renderReader();
+    toast("Guided Learning Path order active");
+  });
+  el("study-group-domain")?.addEventListener("click", () => {
+    studyGrouping = "domain";
+    localStorage.setItem("cka_study_grouping", "domain");
+    openDomains.clear();
+    if (activeTopic?.domain) openDomains.add(`dom:${activeTopic.domain}`);
+    renderPath();
+    renderTopicList();
+    renderReader();
+    toast("Grouped by CNCF Exam Domains");
+  });
   el("study-track-pareto")?.addEventListener("click", () => switchTrack("pareto"));
   el("study-track-full")?.addEventListener("click", () => switchTrack("full"));
   el("study-diag-btn")?.addEventListener("click", () => openDiagnosticModal({ onFinished: () => refresh() }));
@@ -1498,8 +1781,14 @@ export function initStudy({
     clearTimeout(searchTimer);
     searchTimer = setTimeout(renderTopicList, 120);
   });
-  el("study-prev").onclick = () => activeTopic?.prev_topic_id && selectTopic(activeTopic.prev_topic_id);
-  el("study-next").onclick = () => activeTopic?.next_topic_id && selectTopic(activeTopic.next_topic_id);
+  el("study-prev").onclick = () => {
+    const { prevId } = prevNextForActive();
+    if (prevId) selectTopic(prevId);
+  };
+  el("study-next").onclick = () => {
+    const { nextId } = prevNextForActive();
+    if (nextId) selectTopic(nextId);
+  };
 
   const drillBtn = el("study-drill-btn");
   if (drillBtn) {
@@ -1513,12 +1802,13 @@ export function initStudy({
     if (!el("view-study")?.classList.contains("active")) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.target?.closest?.("input, textarea, select, [contenteditable]")) return;
-    if (ev.key === "[" && activeTopic?.prev_topic_id) {
+    const { prevId, nextId } = prevNextForActive();
+    if (ev.key === "[" && prevId) {
       ev.preventDefault();
-      selectTopic(activeTopic.prev_topic_id);
-    } else if (ev.key === "]" && activeTopic?.next_topic_id) {
+      selectTopic(prevId);
+    } else if (ev.key === "]" && nextId) {
       ev.preventDefault();
-      selectTopic(activeTopic.next_topic_id);
+      selectTopic(nextId);
     } else if (["1", "2", "3", "4", "5"].includes(ev.key) && activeTopic) {
       const idx = Number(ev.key) - 1;
       if (STAGE_LIST[idx]) {

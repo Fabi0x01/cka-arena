@@ -1,8 +1,8 @@
 // workspace.js — mission launcher, Markdown prompt, subtabs, Quick-Run context pills, checks, hints & postmortem
-import { api } from "./api.js?v=5.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
-import { renderPrompt } from "./markdown.js?v=5.0";
+import { api } from "./api.js?v=7.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
+import { renderPrompt } from "./markdown.js?v=7.0";
 
 const failCounts = new Map();
 
@@ -114,8 +114,11 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
 
   function setSession(payload) {
     const prevItem = session?.active?.item_id;
+    const isNewItem = prevItem !== payload?.active?.item_id;
+    const qScroll = el("q-scroll");
+    const savedScroll = isNewItem ? 0 : (qScroll?.scrollTop || 0);
     session = payload;
-    if (prevItem !== payload?.active?.item_id) {
+    if (isNewItem) {
       failCounts.clear();
       const hintDrawer = el("hint-drawer");
       if (hintDrawer) {
@@ -125,6 +128,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       setSubtab("task");
     }
     render();
+    if (qScroll) qScroll.scrollTop = isNewItem ? 0 : savedScroll;
     onSessionChanged?.(payload);
   }
 
@@ -371,7 +375,6 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
 
     empty.hidden = true;
     body.hidden = false;
-    el("q-scroll").scrollTop = 0;
     const envelope = active.envelope;
 
     el("q-domain").textContent = envelope.domain;
@@ -577,6 +580,10 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       if (!result.session?.active?.last_check && result.report) {
         renderReport(result.report);
       }
+      requestAnimationFrame(() => {
+        const dr = el("check-drawer");
+        if (dr && !dr.hidden) dr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
       if (result.report.all_passed && !result.report.infra_error) {
         toast("All checks passed — Next unlocked", "success");
       } else if (result.report.infra_error) {

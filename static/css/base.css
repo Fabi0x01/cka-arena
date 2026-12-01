@@ -48,22 +48,22 @@
     text-align: start;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    caret-color: var(--accent);
+    caret-color: var(--ink);
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--accent) 28%, transparent);
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
     color: var(--ink);
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
     border-radius: var(--r-xs);
   }
 
   a {
-    color: var(--accent);
+    color: var(--link);
     text-decoration: none;
     text-underline-offset: 3px;
   }

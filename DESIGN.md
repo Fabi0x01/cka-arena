@@ -1,62 +1,49 @@
-# CKA Arena — Design System "Orbital Control Console"
+# CKA Arena — Design System "SRE Runbook Workbench"
 
-> Visual system authority for **CKA Arena**. Mode: **Operate** (high-focus technical mission control for Kubernetes CKA preparation). Product truth lives in [`PRODUCT.md`](./PRODUCT.md).
+> Visual system authority for **CKA Arena**. Mode: **Operate** (high-focus local Kubernetes CKA exam workbench). Product truth lives in [`PRODUCT.md`](./PRODUCT.md).
 
 ---
 
 ## 1. Visual World & Principles
 
-**CKA Arena** is built as a recessed anodized-obsidian mission console (`oklch` hue `252`). Rather than decorative translucent chrome across primary panels, hierarchy comes from calibrated luminance steps (`--canvas` → `--bay` → `--surface` → `--surface-raised`), crisp `1px` structural hairline seams, and restrained semantic telemetry colors.
+**CKA Arena** uses an **SRE Runbook Workbench** aesthetic inspired by technical engineering documentation (`kubernetes.io`, Stripe Docs), developer tools (`Linear`, `Vercel Geist`, `OrbStack`), and native terminals (`Ghostty`, `iTerm2`).
 
 ### Core Rules
-1. **Single Window Shell:** Left `54px` Navigation Rail (`Arena ⌘1`, `Readiness ⌘2`, `Studio ⌘3`, `Settings ⌘4`, `Study Codex ⌘5`, Command Palette `⌘K`, Cluster Power, Shortcuts `⌘/`) frames a `48px` Context Topbar and recessed dual-bay workspace.
-2. **Matte Content Surfaces:** Question Reader and `xterm.js` PTY Viewport always render over flat matte surfaces (`--bay` and `--terminal-bg` `#0A0D13`) with zero `backdrop-filter` blur behind scrolling text.
-3. **Top-Layer Glass Reserve:** Translucent blur (`backdrop-filter: blur(20px)`) is reserved strictly for interrupting top-layer `<dialog>` modals and Command Palette (`⌘K`).
-4. **Hairline Edge OR Compact Drop:** Primary controls rely on defined `1px` borders; overlays pair hairline edges with compact crisp elevation (`0 6px 10px`).
-5. **Unified Vector Iconography:** Zero emoji icons in UI chrome. Every icon uses inline `1.6px`-stroke SVGs from `static/js/icons.js`.
+1. **Daylight Reading + Crisp Dark Terminal (Default) with Carbon Dark Toggle:** Light mode pairs clean paper reading/study surfaces (`#F5F5F4` / `#FFFFFF`, `#111214` charcoal ink) with a permanently crisp matte dark PTY terminal (`#111316`). Users can toggle Pure Neutral Carbon Dark mode (`#09090B` / `#111113`) from the left rail or Command Palette (`⌘K`).
+2. **95% Achromatic Discipline:** Monochrome inverted primary actions (`#111214` with `#FFFFFF` ink on light; `#FAFAFA` with `#09090B` ink on dark), zero diagonal shimmer animations, zero neon cyan glow, and zero card-inside-card nesting.
+3. **Telemetry-Only Color:** Saturated color appears only where operational state requires instant scanning: PASS/FAIL verification verdicts, cluster node status dots, low-time exam warnings, and coverage gaps.
+4. **Crisp Hairline Structure:** Hierarchy relies on `1px` hairline seams, clear typographic scale (`IBM Plex Sans` + `JetBrains Mono` tabular numerals), and generous whitespace (`68–70ch` prose measure).
+5. **Single Window Shell:** Left `52px` Navigation Rail (`Arena ⌘1`, `Readiness ⌘2`, `Studio ⌘3`, `Settings ⌘4`, `Study Path ⌘5`, Command Palette `⌘K`, Theme Toggle, Cluster Power, Shortcuts `⌘/`) frames a `46px` Context Topbar and active workbench panes.
+6. **Unified Vector Iconography:** Zero emoji icons in UI chrome; all icons use `1.6px`-stroke SVGs from `static/js/icons.js`.
 
 ---
 
-## 2. Color Tokens (`oklch()` Dark Theme)
+## 2. Color Tokens (`light` default & `dark` override)
 
-Defined in [`static/css/tokens.css`](./static/css/tokens.css) using `@layer tokens`:
+Defined in [`static/css/tokens.css`](./static/css/tokens.css) under `@layer tokens`:
 
-| Token | Value | Role |
-| :--- | :--- | :--- |
-| `--canvas` | `oklch(11.5% 0.009 252)` | Shell background & hairline divider wells |
-| `--bay` | `oklch(14.2% 0.010 252)` | Left rail, topbar, recessed pane ground |
-| `--surface` | `oklch(17.5% 0.011 252)` | Interactive cards, tabs, copy-pills, secondary controls |
-| `--surface-raised` | `oklch(21.2% 0.012 252)` | Hovered controls, active subtabs, popovers |
-| `--terminal-bg` | `oklch(10.0% 0.007 252)` | Matte OLED `xterm.js` viewport |
-| `--ink` | `oklch(94.0% 0.006 252)` | Primary copy & headings |
-| `--ink-muted` | `oklch(72.0% 0.012 252)` | Metadata, descriptions, labels |
-| `--ink-faint` | `oklch(54.0% 0.014 252)` | Group eyebrows, disabled ink, workdir hint |
-| `--accent` | `oklch(76.0% 0.145 208)` | Ice Cyan — primary Check CTA, active rail bar, cursor |
-| `--pass` | `oklch(75.0% 0.165 158)` | Pass Mint — verified checks, unlocked `Next →`, Ready nodes |
-| `--warn` | `oklch(81.0% 0.155 82)` | Warn Amber — mounted/ungraded exam items, `<90s` timer |
-| `--fail` | `oklch(67.0% 0.205 18)` | Fail Coral — failed checks, `<60s` timer, danger reset |
-| `--flag` | `oklch(71.0% 0.165 292)` | Flag Violet — flagged mock exam review markers |
-
-Tints (`--accent-tint`, `--pass-tint`, `--warn-tint`, `--fail-tint`, `--flag-tint`, `--hover-bg`) are computed with `color-mix(in oklab, ...)` so neutrals remain strictly achromatic in Chromium.
+| Token | Light (Default) | Dark (`[data-theme="dark"]`) | Role |
+| :--- | :--- | :--- | :--- |
+| `--canvas` | `#F5F5F4` | `#09090B` | Shell rail, Study sidebar, neutral ground |
+| `--bay` | `#FFFFFF` | `#111113` | Primary reading panes, cards, topbar |
+| `--surface` | `#FAFAF9` | `#18181B` | Subtle secondary wells & callout boxes |
+| `--surface-raised` | `#F1F1EF` | `#222226` | Active choice chips, sub-surfaces |
+| `--ink` | `#111214` | `#F4F4F5` | Primary ink & headings |
+| `--ink-muted` | `#52525B` | `#A1A1AA` | Metadata, descriptions, labels |
+| `--ink-faint` | `#71717A` | `#71717A` | Disabled text, subtle indices |
+| `--accent` / `--accent-fg` | `#111214` / `#FFFFFF` | `#FAFAFA` / `#09090B` | Primary CTAs, active queue pill, active tab underline |
+| `--link` | `#1D4ED8` | `#60A5FA` | External reference links |
+| `--terminal-bg` | `#111316` | `#09090B` | Permanently matte dark `xterm.js` terminal bay |
+| `--pass` / `--warn` / `--fail` | `#15803D` / `#B45309` / `#B91C1C` | `#4ADE80` / `#FBBF24` / `#F87171` | Telemetry & grading status only |
 
 ---
 
-## 3. Typography & Layout Architecture
+## 3. Typography & Layered CSS Cascade
 
-- **Typefaces:** `Figtree` (`400–700`) for UI & formatted Markdown prompts (`max-inline-size: 68ch`); `JetBrains Mono` (`400–700`) with `font-variant-numeric: tabular-nums` for timers, weights, YAML blocks, terminal PTY, and scores.
-- **Scale (`rem` fixed for Operate mode):** `--text-xs: 0.78rem` (`12.48px`) up to `--text-display: 2.75rem`. No body text renders below `12px`.
-- **Layered CSS Cascade (`@layer reset, tokens, base, layout, components, views`):**
-  - [`tokens.css`](./static/css/tokens.css)
-  - [`base.css`](./static/css/base.css) (browser UI theming: scrollbars, selection, caret, focus rings, reduced motion)
-  - [`layout.css`](./static/css/layout.css) (rail, topbar, split workspace, view-panels, Zen/Native modes)
-  - [`components.css`](./static/css/components.css) (buttons, inputs, native `<dialog>` animations via `@starting-style` + `transition-behavior: allow-discrete`, `[popover="auto"]` anchored via CSS Anchor Positioning, Command Palette)
-  - [`views.css`](./static/css/views.css) (Arena Mission Control & Markdown reader, Readiness Orbital Threshold Scale Bar & Skill Tree filters, Studio CI/CD Stage Stepper & clickable 5×3 Heatmap, Settings 3-node Hardware Grid)
-
----
-
-## 4. Native Overlays, Transitions & Keyboard Contract
-
-- **View Transitions:** Switching between `Arena`, `Readiness`, `Studio`, `Settings`, and `Study Codex` runs inside `document.startViewTransition()` on `view-transition-name: main-surface`.
-- **Command Palette (`⌘K`):** Top-layer `<dialog>` providing single-keystroke access to view jumps, instant practice presets, Check/Next, SSH node tabs (`controlplane`, `node01`, `node02`), Zen Mode (`⌘B`), and scrollback Find (`⌘F`). (`⌘L` clears the active terminal.)
-- **Anchored Popovers (`popover="auto"`):** Cluster Power menu (`#power-menu`) and Terminal `+ Shell` menu (`#new-tab-menu`) use native top-layer placement with `@supports (position-area: block-end)` anchor positioning and fixed-inset fallbacks.
-- **Modifier Key:** `⌘` on macOS; `Ctrl` on Linux/WSL2 (`Ctrl+Shift` while the terminal is focused) — resolved in `static/js/app.js`.
+- **Typefaces:** `IBM Plex Sans` (`400–700`) for UI & Markdown study/task reading; `JetBrains Mono` (`400–700`, `tabular-nums`) for commands, YAML, timers, scores, and `xterm.js`.
+- **Layers (`@layer reset, tokens, base, layout, components, views`):**
+  - [`static/css/tokens.css`](./static/css/tokens.css)
+  - [`static/css/base.css`](./static/css/base.css)
+  - [`static/css/layout.css`](./static/css/layout.css)
+  - [`static/css/components.css`](./static/css/components.css)
+  - [`static/css/views.css`](./static/css/views.css)

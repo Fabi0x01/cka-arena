@@ -1,31 +1,41 @@
 // terminal.js — xterm.js + tabs + WebSocket PTY + native [popover="auto"] menu + scrollback find
-import { api } from "./api.js?v=5.0";
-import { el, toast } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
+import { api } from "./api.js?v=7.0";
+import { el, toast } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
 
-const THEME = {
-  background: "#0A0D13",
-  foreground: "#E6ECF5",
-  cursor: "#38D2E8",
-  cursorAccent: "#0A0D13",
-  selectionBackground: "rgba(56, 210, 232, 0.24)",
-  black: "#181E2B",
-  red: "#F5657B",
-  green: "#3AD29F",
-  yellow: "#EAB844",
-  blue: "#4FA6F8",
-  magenta: "#A88BFA",
-  cyan: "#38D2E8",
-  white: "#E6ECF5",
-  brightBlack: "#637086",
-  brightRed: "#FB90A0",
-  brightGreen: "#73E3BD",
-  brightYellow: "#F4D178",
-  brightBlue: "#88C4FA",
-  brightMagenta: "#C4B1FC",
-  brightCyan: "#74E2F1",
-  brightWhite: "#F8FAFC",
+const THEME_LIGHT = {
+  background: "#111316",
+  foreground: "#E4E4E7",
+  cursor: "#FAFAFA",
+  cursorAccent: "#111316",
+  selectionBackground: "rgba(255, 255, 255, 0.16)",
+  black: "#18181B",
+  red: "#F87171",
+  green: "#4ADE80",
+  yellow: "#FBBF24",
+  blue: "#60A5FA",
+  magenta: "#C084FC",
+  cyan: "#22D3EE",
+  white: "#E4E4E7",
+  brightBlack: "#71717A",
+  brightRed: "#FCA5A5",
+  brightGreen: "#86EFAC",
+  brightYellow: "#FDE68A",
+  brightBlue: "#93C5FD",
+  brightMagenta: "#D8B4FE",
+  brightCyan: "#67E8F9",
+  brightWhite: "#FAFAFA",
 };
+
+const THEME_DARK = {
+  ...THEME_LIGHT,
+  background: "#09090B",
+  cursorAccent: "#09090B",
+};
+
+function currentTermTheme() {
+  return document.documentElement.dataset.theme === "dark" ? THEME_DARK : THEME_LIGHT;
+}
 
 export function initTerminal() {
   const screen = el("term-screen");
@@ -166,7 +176,7 @@ export function initTerminal() {
         letterSpacing: 0,
         cursorBlink: true,
         scrollback: 5000,
-        theme: THEME,
+        theme: currentTermTheme(),
       });
       const fit = new FitAddon.FitAddon();
       term.loadAddon(fit);
@@ -370,6 +380,10 @@ export function initTerminal() {
     },
     adjustFont,
     resetFont,
+    setTheme: (mode) => {
+      const next = mode === "dark" ? THEME_DARK : THEME_LIGHT;
+      for (const tab of tabs.values()) tab.term.options.theme = next;
+    },
     activeTab,
   };
 }

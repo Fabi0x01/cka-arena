@@ -1,8 +1,8 @@
 // readiness.js — Orbital Threshold Scale Bar, 15-Min Daily FSRS Workout, Drills & Filterable 67-Archetype Skill Tree
-import { api } from "./api.js?v=5.0";
-import { el, toast, confirmDialog } from "./ui.js?v=5.0";
-import { openExamReview } from "./review.js?v=5.0";
-import { openFsrsDrillModal } from "./drills.js?v=5.0";
+import { api } from "./api.js?v=7.0";
+import { el, toast, confirmDialog } from "./ui.js?v=7.0";
+import { openExamReview } from "./review.js?v=7.0";
+import { openFsrsDrillModal } from "./drills.js?v=7.0";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",
@@ -404,9 +404,9 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
             }).join(" ");
             chartEl.innerHTML =
               `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Mock exam score trend">`
-              + `<line x1="8" y1="${yAt(66)}" x2="${w - 8}" y2="${yAt(66)}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1"/>`
+              + `<line x1="8" y1="${yAt(66)}" x2="${w - 8}" y2="${yAt(66)}" stroke="var(--line-strong)" stroke-dasharray="4 3" stroke-width="1"/>`
               + `<line x1="8" y1="${yAt(80)}" x2="${w - 8}" y2="${yAt(80)}" stroke="var(--pass)" stroke-dasharray="2 3" stroke-width="1"/>`
-              + `<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${poly}"/>`
+              + `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${poly}"/>`
               + pts.map((m, idx) => {
                 const x = Math.round(12 + (idx / Math.max(1, pts.length - 1)) * (w - 24));
                 const col = m.score_pct >= 66 ? "var(--pass)" : "var(--fail)";

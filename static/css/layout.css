@@ -1,7 +1,7 @@
 @layer layout {
   .app-shell {
     display: grid;
-    grid-template-columns: 54px minmax(0, 1fr);
+    grid-template-columns: 52px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     block-size: 100dvb;
     inline-size: 100%;
@@ -15,7 +15,7 @@
     align-items: center;
     padding-block: var(--sp-3);
     gap: var(--sp-2);
-    background: var(--bay);
+    background: var(--canvas);
     border-inline-end: 1px solid var(--line-subtle);
     z-index: 20;
   }
@@ -23,12 +23,12 @@
   .rail-brand {
     display: grid;
     place-items: center;
-    inline-size: 36px;
-    block-size: 36px;
-    border-radius: var(--r-md);
-    color: var(--accent);
-    background: var(--accent-tint);
-    border: 1px solid var(--accent-border);
+    inline-size: 34px;
+    block-size: 34px;
+    border-radius: var(--r-sm);
+    color: var(--accent-fg);
+    background: var(--accent);
+    border: 0;
     margin-block-end: var(--sp-2);
     flex: none;
   }
@@ -70,9 +70,9 @@
   }
 
   .rail-btn.on {
-    color: var(--accent);
-    background: var(--accent-tint);
-    border-color: var(--accent-border);
+    color: var(--ink);
+    background: var(--active-bg);
+    border-color: transparent;
   }
 
   .rail-btn.on::before {
@@ -82,7 +82,7 @@
     inset-block: 8px;
     inline-size: 2px;
     border-radius: 2px;
-    background: var(--accent);
+    background: var(--ink);
   }
 
   .rail-divider {
@@ -116,7 +116,7 @@
 
   .topbar {
     flex: 0 0 auto;
-    min-block-size: 48px;
+    min-block-size: 46px;
     display: flex;
     align-items: center;
     gap: var(--sp-3);
@@ -172,7 +172,7 @@
     min-block-size: 0;
     min-inline-size: 0;
     display: grid;
-    grid-template-columns: minmax(340px, var(--split-left, 44%)) 9px minmax(360px, 1fr);
+    grid-template-columns: minmax(340px, var(--split-left, 44%)) 5px minmax(360px, 1fr);
     grid-template-rows: minmax(0, 1fr);
     background: var(--canvas);
     view-transition-name: main-surface;
@@ -214,8 +214,8 @@
   .split-handle::after {
     content: "";
     position: absolute;
-    inset-block: 35%;
-    inset-inline-start: 3px;
+    inset-block: 38%;
+    inset-inline-start: 1px;
     inline-size: 1px;
     background: var(--line-strong);
     transition: background var(--t-fast) var(--ease-out);
@@ -223,12 +223,12 @@
 
   .split-handle:hover,
   .split-handle.dragging {
-    background: var(--accent-tint);
+    background: var(--hover-bg);
   }
 
   .split-handle:hover::after,
   .split-handle.dragging::after {
-    background: var(--accent);
+    background: var(--ink);
   }
 
   /* ------------------------------------------------------------ Shared Bay Columns */

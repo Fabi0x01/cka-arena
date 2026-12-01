@@ -14,11 +14,13 @@ from typing import Any, Literal
 
 from app import config, curriculum, db
 from app.models import DOMAINS
-from app.study import drills
+from app.study import drills, sandbox
 from app.study.content_arch import ARCH_TOPICS
 from app.study.content_network import NETWORK_TOPICS
 from app.study.content_storage_ts import STORAGE_TS_TOPICS
 from app.study.content_workloads import WORKLOAD_TOPICS
+from app.study.curriculum_order import LEARNING_META, LEARNING_MODULES
+from app.study.lessons import get_lesson
 from app.study.models import StudyTopic
 
 TOPICS: tuple[StudyTopic, ...] = tuple(
@@ -399,9 +401,14 @@ def get_overview() -> dict[str, Any]:
             *(row.cause for row in topic.debug_playbook),
         ]
 
+        lm = LEARNING_META.get(topic.id, {})
         topics_out.append({
             "id": topic.id,
             "order": topic.order,
+            "learning_order": lm.get("learning_order", topic.order),
+            "learning_module": lm.get("learning_module", topic.domain),
+            "learning_module_id": lm.get("learning_module_id", ""),
+            "learning_module_index": lm.get("learning_module_index", 1),
             "domain": topic.domain,
             "title": topic.title,
             "subtitle": topic.subtitle,
@@ -449,6 +456,16 @@ def get_overview() -> dict[str, Any]:
         "drills_due_total": sum(due_map.values()),
         "placement_diagnostic": placement_summary,
         "domain_shields": domain_shields,
+        "learning_modules": [
+            {
+                "index": m.index,
+                "id": m.id,
+                "title": m.title,
+                "subtitle": m.subtitle,
+                "topic_ids": list(m.topic_ids),
+            }
+            for m in LEARNING_MODULES
+        ],
         "recommended_topic_id": recommended,
         "topics": topics_out,
     }
@@ -528,9 +545,13 @@ def get_topic(topic_id: str) -> dict[str, Any] | None:
             q_item["explanation"] = q.explanation
         quizzes_payload.append(q_item)
 
+    lm = LEARNING_META.get(topic.id, {})
     return {
         "id": topic.id,
         "order": topic.order,
+        "learning_order": lm.get("learning_order", topic.order),
+        "learning_module": lm.get("learning_module", topic.domain),
+        "learning_module_index": lm.get("learning_module_index", 1),
         "domain": topic.domain,
         "title": topic.title,
         "subtitle": topic.subtitle,
@@ -538,6 +559,8 @@ def get_topic(topic_id: str) -> dict[str, Any] | None:
         "exam_frequency": topic.exam_frequency,
         "pareto_critical": is_pareto_critical(topic),
         "summary": topic.summary,
+        "lesson": get_lesson(topic.id),
+        "sandbox": sandbox.get_sandbox_spec(topic.id),
         "architecture_flow": topic.architecture_flow,
         "flow_nodes": build_flow_nodes(topic),
         "problem_hook": build_problem_hook(topic),

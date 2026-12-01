@@ -3,18 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>CKA Arena</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='2'%3E%3Cpath d='M12 2.5 21 7.8v8.4L12 21.5 3 16.2V7.8l9-5.3Z'/%3E%3Cpath d='M12 7.5 16.5 10v4L12 16.5 7.5 14v-4L12 7.5Z'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var t = localStorage.getItem("cka_theme") || "light";
+      document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111214' stroke-width='2'%3E%3Cpath d='M12 2.5 21 7.8v8.4L12 21.5 3 16.2V7.8l9-5.3Z'/%3E%3Cpath d='M12 7.5 16.5 10v4L12 16.5 7.5 14v-4L12 7.5Z'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/css/tokens.css?v=5.0">
-  <link rel="stylesheet" href="/static/css/base.css?v=5.0">
-  <link rel="stylesheet" href="/static/css/layout.css?v=5.0">
-  <link rel="stylesheet" href="/static/css/components.css?v=5.0">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/static/css/tokens.css?v=7.0">
+  <link rel="stylesheet" href="/static/css/base.css?v=7.0">
+  <link rel="stylesheet" href="/static/css/layout.css?v=7.0">
+  <link rel="stylesheet" href="/static/css/components.css?v=7.0">
   <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
-  <link rel="stylesheet" href="/static/css/views.css?v=5.0">
+  <link rel="stylesheet" href="/static/css/views.css?v=7.0">
 </head>
 <body>
 <div class="app-shell">
@@ -39,7 +45,7 @@
       <button type="button" class="rail-btn" id="btn-view-settings" title="Cluster &amp; Settings (⌘4)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
       </button>
-      <button type="button" class="rail-btn" id="btn-view-study" title="CKA Study Codex (⌘5)">
+      <button type="button" class="rail-btn" id="btn-view-study" title="Study Path (⌘5)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
       </button>
     </nav>
@@ -53,6 +59,9 @@
     <div class="rail-spacer"></div>
 
     <div class="rail-footer">
+      <button type="button" class="rail-btn" id="btn-theme-toggle" title="Switch to Dark theme" aria-label="Switch to Dark theme">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
       <button type="button" class="power-rail-btn" id="power-rail-btn" data-state="unknown" popovertarget="power-menu" title="Cluster Power &amp; Status">
         <span class="dot"></span>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
@@ -90,8 +99,8 @@
         <div class="bay-scroll" id="q-scroll">
           <div id="workspace-empty" class="empty-state">
             <div class="empty-head">
-              <h2>Mission Control Ready</h2>
-              <p>Launch a practice session drawn by official CNCF CKA exam weights, simulate a timed Blind Mock Exam, or build targeted scenarios in Studio.</p>
+              <h2>CKA Practice Arena</h2>
+              <p>Practice real Kubernetes tasks on a live 3-node cluster, run a timed 120-minute Blind Mock Exam, or drill weak archetypes.</p>
             </div>
             <div class="mission-grid">
               <button type="button" class="mission-btn" id="quick-study">
@@ -325,11 +334,15 @@
               <div class="study-bar-fill" id="study-path-fill"></div>
             </div>
             <div class="study-track-bar">
+              <div class="study-track-switch" role="group" aria-label="Curriculum order">
+                <button type="button" class="study-track-btn on" id="study-group-guided" title="Didactic learning order: Workloads -> Networking -> Storage -> Access -> Troubleshooting -> Cluster Ops">Guided</button>
+                <button type="button" class="study-track-btn" id="study-group-domain" title="Official CNCF CKA exam domains">Domains</button>
+              </div>
               <div class="study-track-switch" role="group" aria-label="Study track">
-                <button type="button" class="study-track-btn" id="study-track-pareto" title="Pareto 80/20 high-yield CKA track">Pareto 80/20</button>
+                <button type="button" class="study-track-btn" id="study-track-pareto" title="Pareto 80/20 high-yield CKA track">80/20</button>
                 <button type="button" class="study-track-btn on" id="study-track-full" title="All 40 CKA syllabus topics">All 40</button>
               </div>
-              <button type="button" class="btn sm ghost" id="study-diag-btn" title="10-card diagnostic to calibrate track & test-out">Diagnostic</button>
+              <button type="button" class="btn sm ghost" id="study-diag-btn" title="10-card diagnostic to calibrate track & test-out">Diag</button>
             </div>
             <div class="study-filter-bar">
               <input class="input study-search-input" id="study-search" type="search" placeholder="Filter topics, kubectl, YAML…" aria-label="Filter study topics">
@@ -722,7 +735,7 @@
       <div class="row"><kbd>⌘L</kbd> : Clear active terminal screen</div>
       <div class="row"><kbd>⌘+</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> : Terminal font zoom &amp; reset</div>
       <div class="row"><kbd>Ctrl+Shift+C</kbd> / <kbd>V</kbd> : Copy selection / Paste in terminal</div>
-      <div class="row"><kbd>⌘1..5</kbd> : Switch Arena / Readiness / Studio / Settings / Study Codex</div>
+      <div class="row"><kbd>⌘1..5</kbd> : Switch Arena / Readiness / Studio / Settings / Study Path</div>
       <div class="row"><kbd>⌘/</kbd> : Toggle this reference</div>
     </div>
     <div class="section-title" style="margin-block-start:16px">Pre-configured Shell Profile</div>
@@ -800,6 +813,6 @@
 
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
-<script type="module" src="/static/js/app.js?v=5.0"></script>
+<script type="module" src="/static/js/app.js?v=7.0"></script>
 </body>
 </html>

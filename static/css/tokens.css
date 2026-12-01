@@ -1,63 +1,94 @@
 @layer reset, tokens, base, layout, components, views;
 
 @layer tokens {
-  :root {
-    color-scheme: dark;
+  :root,
+  [data-theme="light"] {
+    color-scheme: light;
 
-    /* Surfaces — Orbital Control Console obsidian luminance ladder */
-    --canvas: oklch(11.5% 0.009 252);
-    --bay: oklch(14.2% 0.010 252);
-    --surface: oklch(17.5% 0.011 252);
-    --surface-raised: oklch(21.2% 0.012 252);
-    --terminal-bg: oklch(10.0% 0.007 252);
+    /* Daylight Paper surfaces */
+    --canvas: #F5F5F4;
+    --bay: #FFFFFF;
+    --surface: #FAFAF9;
+    --surface-raised: #F1F1EF;
 
-    /* Structural hairlines */
-    --line-subtle: oklch(23.5% 0.011 252);
-    --line: oklch(29.0% 0.013 252);
-    --line-strong: oklch(38.0% 0.016 252);
+    /* Crisp hairlines */
+    --line-subtle: #E7E7E4;
+    --line: #D4D4D0;
+    --line-strong: #A1A1AA;
 
     /* Ink hierarchy */
-    --ink: oklch(94.0% 0.006 252);
-    --ink-muted: oklch(72.0% 0.012 252);
-    --ink-faint: oklch(54.0% 0.014 252);
+    --ink: #111214;
+    --ink-muted: #52525B;
+    --ink-faint: #71717A;
 
-    /* Accent & Semantic Telemetry */
-    --accent: oklch(76.0% 0.145 208);
-    --accent-ink: oklch(13.0% 0.020 208);
-    --pass: oklch(75.0% 0.165 158);
-    --pass-ink: oklch(13.0% 0.025 158);
-    --warn: oklch(81.0% 0.155 82);
-    --warn-ink: oklch(16.0% 0.025 82);
-    --fail: oklch(67.0% 0.205 18);
-    --flag: oklch(71.0% 0.165 292);
+    /* Monochrome primary action & subtle engineering link */
+    --accent: #111214;
+    --accent-fg: #FFFFFF;
+    --accent-ink: #FFFFFF;
+    --accent-hover: #27272A;
+    --accent-tint: rgba(17, 18, 20, 0.06);
+    --accent-border: rgba(17, 18, 20, 0.22);
+    --link: #1D4ED8;
+    --focus-ring: #111214;
 
-    /* Translucent tints — always mixed in oklab to preserve neutral chromaticity */
-    --hover-bg: color-mix(in oklab, var(--ink) 6%, transparent);
-    --active-bg: color-mix(in oklab, var(--ink) 10%, transparent);
-    --accent-tint: color-mix(in oklab, var(--accent) 14%, transparent);
-    --accent-border: color-mix(in oklab, var(--accent) 42%, transparent);
-    --pass-tint: color-mix(in oklab, var(--pass) 14%, transparent);
-    --pass-border: color-mix(in oklab, var(--pass) 42%, transparent);
-    --warn-tint: color-mix(in oklab, var(--warn) 14%, transparent);
-    --warn-border: color-mix(in oklab, var(--warn) 42%, transparent);
-    --fail-tint: color-mix(in oklab, var(--fail) 14%, transparent);
-    --fail-border: color-mix(in oklab, var(--fail) 42%, transparent);
-    --flag-tint: color-mix(in oklab, var(--flag) 15%, transparent);
-    --flag-border: color-mix(in oklab, var(--flag) 45%, transparent);
-    --backdrop-scrim: oklch(5.0% 0.008 252 / 0.72);
-    --overlay-tint: color-mix(in oklab, var(--surface) 88%, transparent);
+    /* Telemetry-only semantics */
+    --pass: #15803D;
+    --pass-ink: #FFFFFF;
+    --pass-tint: #F0FDF4;
+    --pass-border: #BBF7D0;
+
+    --warn: #B45309;
+    --warn-ink: #FFFFFF;
+    --warn-tint: #FFFBEB;
+    --warn-border: #FDE68A;
+
+    --fail: #B91C1C;
+    --fail-ink: #FFFFFF;
+    --fail-tint: #FEF2F2;
+    --fail-border: #FECACA;
+
+    --flag: #6D28D9;
+    --flag-tint: #F5F3FF;
+    --flag-border: #DDD6FE;
+
+    /* Interactions */
+    --hover-bg: rgba(17, 18, 20, 0.045);
+    --active-bg: rgba(17, 18, 20, 0.08);
+
+    /* Reading code blocks */
+    --code-bg: #F6F6F4;
+    --code-border: #E5E5E0;
+    --code-ink: #18181B;
+
+    /* Permanently matte dark terminal bay */
+    --terminal-bg: #111316;
+    --terminal-chrome: #16181D;
+    --terminal-surface: #1E2128;
+    --terminal-line: #282C34;
+    --terminal-ink: #E4E4E7;
+    --terminal-muted: #9CA3AF;
+    --terminal-faint: #6B7280;
+
+    /* Overlays & scrollbars */
+    --overlay-bg: #FFFFFF;
+    --overlay-tint: #FFFFFF;
+    --backdrop-scrim: rgba(17, 18, 20, 0.42);
+    --shadow-sm: 0 1px 3px rgba(17, 18, 20, 0.08);
+    --shadow-overlay: 0 4px 10px rgba(17, 18, 20, 0.12);
+    --scrollbar-thumb: rgba(17, 18, 20, 0.18);
+    --scrollbar-track: transparent;
 
     /* Typography */
-    --sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-    --text-xs: 0.78rem;
-    --text-sm: 0.84rem;
-    --text-base: 0.90rem;
-    --text-md: 0.96rem;
-    --text-lg: 1.125rem;
-    --text-xl: 1.3125rem;
-    --text-display: 2.75rem;
+    --text-xs: 0.75rem;
+    --text-sm: 0.8125rem;
+    --text-base: 0.875rem;
+    --text-md: 0.9375rem;
+    --text-lg: 1.0625rem;
+    --text-xl: 1.25rem;
+    --text-display: 2.25rem;
 
     /* Scale 4 spacing */
     --sp-1: 4px;
@@ -68,22 +99,85 @@
     --sp-6: 24px;
     --sp-8: 32px;
 
-    /* Geometry & Depth */
+    /* Geometry */
     --r-xs: 4px;
     --r-sm: 6px;
-    --r-md: 10px;
-    --r-lg: 14px;
+    --r-md: 8px;
+    --r-lg: 10px;
     --r-pill: 999px;
-
-    --shadow-sm: 0 2px 6px oklch(0% 0 0 / 0.35);
-    --shadow-overlay: 0 6px 10px oklch(0% 0 0 / 0.48);
 
     /* Motion */
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --t-fast: 140ms;
     --t-mid: 200ms;
+  }
 
-    --scrollbar-thumb: oklch(34% 0.012 252);
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Pure Neutral Carbon */
+    --canvas: #09090B;
+    --bay: #111113;
+    --surface: #18181B;
+    --surface-raised: #222226;
+
+    --line-subtle: #232327;
+    --line: #2E2E34;
+    --line-strong: #52525B;
+
+    --ink: #F4F4F5;
+    --ink-muted: #A1A1AA;
+    --ink-faint: #71717A;
+
+    --accent: #FAFAFA;
+    --accent-fg: #09090B;
+    --accent-ink: #09090B;
+    --accent-hover: #E4E4E7;
+    --accent-tint: rgba(250, 250, 250, 0.08);
+    --accent-border: rgba(250, 250, 250, 0.24);
+    --link: #60A5FA;
+    --focus-ring: #FAFAFA;
+
+    --pass: #4ADE80;
+    --pass-ink: #09090B;
+    --pass-tint: rgba(74, 222, 128, 0.10);
+    --pass-border: rgba(74, 222, 128, 0.28);
+
+    --warn: #FBBF24;
+    --warn-ink: #09090B;
+    --warn-tint: rgba(251, 191, 36, 0.10);
+    --warn-border: rgba(251, 191, 36, 0.28);
+
+    --fail: #F87171;
+    --fail-ink: #09090B;
+    --fail-tint: rgba(248, 113, 113, 0.10);
+    --fail-border: rgba(248, 113, 113, 0.28);
+
+    --flag: #C084FC;
+    --flag-tint: rgba(192, 132, 252, 0.10);
+    --flag-border: rgba(192, 132, 252, 0.28);
+
+    --hover-bg: rgba(250, 250, 250, 0.06);
+    --active-bg: rgba(250, 250, 250, 0.10);
+
+    --code-bg: #16161A;
+    --code-border: #26262C;
+    --code-ink: #E4E4E7;
+
+    --terminal-bg: #09090B;
+    --terminal-chrome: #111113;
+    --terminal-surface: #1A1A1E;
+    --terminal-line: #232327;
+    --terminal-ink: #E4E4E7;
+    --terminal-muted: #A1A1AA;
+    --terminal-faint: #71717A;
+
+    --overlay-bg: #141417;
+    --overlay-tint: #141417;
+    --backdrop-scrim: rgba(0, 0, 0, 0.65);
+    --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+    --shadow-overlay: 0 6px 12px rgba(0, 0, 0, 0.45);
+    --scrollbar-thumb: rgba(250, 250, 250, 0.16);
     --scrollbar-track: transparent;
   }
 }

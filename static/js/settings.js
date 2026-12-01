@@ -1,7 +1,7 @@
 // settings.js — 3-node hardware telemetry cards, addon status badges, LLM provider & Clean Reset L2
-import { api } from "./api.js?v=5.0";
-import { el, toast, confirmDialog } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
+import { api } from "./api.js?v=7.0";
+import { el, toast, confirmDialog } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
 
 export function initSettings({ onPowerChanged }) {
   async function refreshHealth() {

@@ -1,7 +1,7 @@
 // drills.js — Active CKA Micro-Drills (CLI Cloze / Blank Terminal, Parsons, YAML Bug Hunt, Triage Reflex), FSRS Deck & Placement Diagnostic
-import { api } from "./api.js?v=5.0";
-import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
+import { api } from "./api.js?v=7.0";
+import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
 
 const KIND_LABELS = {
   cli_cloze: "CLI Muscle Memory",

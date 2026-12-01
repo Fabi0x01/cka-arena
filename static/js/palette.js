@@ -1,6 +1,6 @@
 // palette.js — Command Palette (⌘K) powered by native <dialog>
-import { el, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
+import { el, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
 
 export function initPalette({ getActions }) {
   const dialog = el("command-palette");

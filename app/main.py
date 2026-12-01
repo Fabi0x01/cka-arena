@@ -124,6 +124,10 @@ class StudyVerifyStepRequest(BaseModel):
     step_index: int
 
 
+class StudySandboxVerifyRequest(BaseModel):
+    task_index: int
+
+
 class StudyDiagnosticSubmitRequest(BaseModel):
     answers: list[dict[str, Any]]
 
@@ -675,6 +679,36 @@ async def verify_study_practice_step(topic_id: str, body: StudyVerifyStepRequest
         return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
     except ValueError as exc:
         return JSONResponse(err_body("invalid_step", str(exc)), status_code=422)
+
+
+@app.post("/api/study/topics/{topic_id}/sandbox/start")
+async def start_study_sandbox(topic_id: str):
+    try:
+        return await asyncio.to_thread(study.sandbox.start_sandbox, topic_id)
+    except KeyError:
+        return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
+
+
+@app.post("/api/study/topics/{topic_id}/sandbox/verify")
+async def verify_study_sandbox(topic_id: str, body: StudySandboxVerifyRequest):
+    try:
+        result = await asyncio.to_thread(study.sandbox.verify_sandbox_task, topic_id, body.task_index)
+        if result.get("ok"):
+            result["overview"] = study.get_overview()
+            result["topic"] = study.get_topic(topic_id)
+        return result
+    except KeyError:
+        return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
+    except ValueError as exc:
+        return JSONResponse(err_body("invalid_task", str(exc)), status_code=400)
+
+
+@app.post("/api/study/topics/{topic_id}/sandbox/cleanup")
+async def cleanup_study_sandbox(topic_id: str):
+    try:
+        return await asyncio.to_thread(study.sandbox.cleanup_sandbox, topic_id)
+    except KeyError:
+        return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
 
 
 @app.get("/api/study/diagnostic")

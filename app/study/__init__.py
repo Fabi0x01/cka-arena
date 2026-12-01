@@ -9,7 +9,7 @@ from app.study.models import (
     StudyDocLink,
     StudyTopic,
 )
-from app.study import drills
+from app.study import drills, lessons, sandbox
 from app.study.service import (
     DAILY_TOPIC_GOAL,
     MAX_TOTAL_XP,
@@ -46,6 +46,8 @@ __all__ = [
     "TOPICS",
     "TOPICS_BY_ID",
     "drills",
+    "lessons",
+    "sandbox",
     "get_drill_deck",
     "get_overview",
     "get_study_track",

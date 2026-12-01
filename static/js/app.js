@@ -1,17 +1,17 @@
-// app.js — Orbital Control Console shell, rail navigation, View Transitions, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=5.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=5.0";
-import { iconEl } from "./icons.js?v=5.0";
-import { initPower } from "./power.js?v=5.0";
-import { initTerminal } from "./terminal.js?v=5.0";
-import { initWorkspace } from "./workspace.js?v=5.0";
-import { initStudio } from "./studio.js?v=5.0";
-import { initReadiness } from "./readiness.js?v=5.0";
-import { initStudy } from "./study.js?v=5.0";
-import { initSettings } from "./settings.js?v=5.0";
-import { initPalette } from "./palette.js?v=5.0";
-import { openExamReview } from "./review.js?v=5.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=5.0";
+// app.js — SRE Runbook Workbench shell, rail navigation, theme switch, Command Palette (⌘K), dialogs
+import { api, createEventBus } from "./api.js?v=7.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
+import { iconEl } from "./icons.js?v=7.0";
+import { initPower } from "./power.js?v=7.0";
+import { initTerminal } from "./terminal.js?v=7.0";
+import { initWorkspace } from "./workspace.js?v=7.0";
+import { initStudio } from "./studio.js?v=7.0";
+import { initReadiness } from "./readiness.js?v=7.0";
+import { initStudy } from "./study.js?v=7.0";
+import { initSettings } from "./settings.js?v=7.0";
+import { initPalette } from "./palette.js?v=7.0";
+import { openExamReview } from "./review.js?v=7.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=7.0";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: null };
@@ -25,6 +25,32 @@ function openCodexTopic(topicId) {
 }
 
 const terminal = initTerminal();
+
+function applyTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("cka_theme", next);
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.setAttribute("content", next);
+  const btn = el("btn-theme-toggle");
+  if (btn) {
+    btn.innerHTML = "";
+    btn.appendChild(iconEl(next === "dark" ? "sun" : "moon", 17));
+    const label = next === "dark" ? "Switch to Light theme" : "Switch to Dark theme";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
+  terminal.setTheme?.(next);
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  applyTheme(cur === "dark" ? "light" : "dark");
+}
+
+el("btn-theme-toggle")?.addEventListener("click", toggleTheme);
+applyTheme(document.documentElement.dataset.theme || localStorage.getItem("cka_theme") || "light");
+
 const workspace = initWorkspace({
   onSessionChanged: (session) => {
     state.session = session;
@@ -140,7 +166,7 @@ const PANEL_TITLES = {
   readiness: "CKA Readiness",
   studio: "Scenario Studio",
   settings: "Cluster & Settings",
-  study: "CKA Study Codex",
+  study: "Study Path",
 };
 
 function applyPanelDOM(name) {
@@ -289,7 +315,7 @@ const palette = initPalette({
       { group: "Navigation", label: "CKA Readiness & Skill Tree", icon: "gauge", shortcut: "⌘2", run: () => showPanel("readiness") },
       { group: "Navigation", label: "Scenario Studio & Bank", icon: "sparkles", shortcut: "⌘3", run: () => showPanel("studio") },
       { group: "Navigation", label: "Cluster Telemetry & Settings", icon: "sliders", shortcut: "⌘4", run: () => showPanel("settings") },
-      { group: "Navigation", label: "CKA Study Codex & Cheat Sheets", icon: "bookOpen", shortcut: "⌘5", run: () => showPanel("study") },
+      { group: "Navigation", label: "Study Path & Cheat Sheets", icon: "bookOpen", shortcut: "⌘5", run: () => showPanel("study") },
       { group: "Navigation", label: "Continue Next Study Topic", icon: "award", run: () => { showPanel("study"); study.openRecommended(); } },
       { group: "Navigation", label: "FSRS Active Drills (CLI + Bug Hunt + Triage)", icon: "zap", run: () => { showPanel("study"); openFsrsDrillModal({ onFinished: () => study.refresh() }); } },
       { group: "Navigation", label: "CKA Placement Diagnostic (10 Cards)", icon: "gauge", run: () => { showPanel("study"); openDiagnosticModal({ onFinished: () => study.refresh() }); } },
@@ -312,6 +338,7 @@ const palette = initPalette({
       { group: "Terminal & Nodes", label: "Open SSH: controlplane", icon: "server", run: () => { showPanel(null); toggleNative(false); terminal.openTab("node", "controlplane", "controlplane"); } },
       { group: "Terminal & Nodes", label: "Open SSH: node01", icon: "server", run: () => { showPanel(null); toggleNative(false); terminal.openTab("node", "node01", "node01"); } },
       { group: "Terminal & Nodes", label: "Open SSH: node02", icon: "server", run: () => { showPanel(null); toggleNative(false); terminal.openTab("node", "node02", "node02"); } },
+      { group: "Cluster & Reference", label: "Toggle Light / Dark Theme", icon: "sun", run: () => toggleTheme() },
       { group: "Cluster & Reference", label: "Keyboard Shortcuts & Shell Profile", icon: "helpCircle", shortcut: "⌘/", run: () => openDialog(shortcutsDialog) },
       { group: "Cluster & Reference", label: "Refresh Cluster Health", icon: "refreshCw", run: () => { power.refresh(); settings.refreshHealth?.(); } },
     ];
