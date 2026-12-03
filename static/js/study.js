@@ -54,6 +54,7 @@ export function initStudy({
   let docLookupSecLeft = 0;
   let docLookupTopicId = null;
   const docLookupDone = new Set();
+  let activeFlowIdx = 0;
   let hookAnswered = new Map();
   let topicDrillsCache = new Map();
   let stepVerifyResults = new Map();
