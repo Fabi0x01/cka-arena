@@ -47,9 +47,13 @@ export function initStudy({
   let statusFilter = "all";
   let studyTrack = "full";
   let studyGrouping = localStorage.getItem("cka_study_grouping") === "domain" ? "domain" : "guided";
-  let expressMode = (localStorage.getItem("cka_study_density") || "express") !== "full";
-  let hidePracticeCmds = false;
-  let activeFlowIdx = 0;
+  let expressMode = localStorage.getItem("cka_study_density") === "express";
+  let practiceFadeMode = "progressive"; // progressive | hidden | shown
+  const revealedPracticeSteps = new Set();
+  let docLookupTimer = null;
+  let docLookupSecLeft = 0;
+  let docLookupTopicId = null;
+  const docLookupDone = new Set();
   let hookAnswered = new Map();
   let topicDrillsCache = new Map();
   let stepVerifyResults = new Map();
@@ -548,6 +552,27 @@ export function initStudy({
         row.onclick = () => selectTopic(topic.id);
         listWrap.appendChild(row);
       }
+      if (studyGrouping === "guided" && overview.module_capstones?.length) {
+        const cap = overview.module_capstones.find((c) => c.index === firstT.learning_module_index);
+        if (cap) {
+          const capBtn = document.createElement("button");
+          capBtn.type = "button";
+          capBtn.className = "study-topic-row" + (cap.capstone_ready ? " cleared" : "");
+          capBtn.title = `Timed ${cap.recommended_count}-scenario Exam Mode checkpoint for ${cap.title}`;
+          const capNum = document.createElement("span");
+          capNum.className = "study-topic-num";
+          capNum.textContent = "★";
+          const capTitle = document.createElement("span");
+          capTitle.className = "study-topic-title";
+          capTitle.textContent = `Module ${cap.index} Capstone (Exam)`;
+          const capBadge = document.createElement("span");
+          capBadge.className = "study-topic-badge" + (cap.capstone_ready ? " next" : "");
+          capBadge.textContent = `${cap.labs_verified}/${cap.topics_total} labs`;
+          capBtn.append(capNum, capTitle, capBadge);
+          capBtn.onclick = () => launchModuleCapstone(cap);
+          listWrap.appendChild(capBtn);
+        }
+      }
 
       group.appendChild(listWrap);
       container.appendChild(group);
@@ -576,6 +601,34 @@ export function initStudy({
       onSessionStarted?.(sess);
       openWorkspace?.();
       toast(`Started practice lab: ${archId}`, "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function launchModuleCapstone(capstone) {
+    if (getActiveSession?.()?.session?.status === "active") {
+      const ok = await confirmDialog(
+        "End current active session?",
+        `Starting Module ${capstone.index} Capstone requires closing the currently active session first.`,
+      );
+      if (!ok) return;
+      onEndActiveSession?.();
+      return;
+    }
+    try {
+      const sess = await api("/api/practice", {
+        method: "POST",
+        body: {
+          count: capstone.recommended_count || 3,
+          mode: "exam",
+          domains: capstone.domains,
+          strict_psi: true,
+        },
+      });
+      onSessionStarted?.(sess);
+      openWorkspace?.();
+      toast(`Started Module ${capstone.index} Timed Capstone (${capstone.recommended_count || 3} scenarios, Exam Mode)`, "success");
     } catch (error) {
       toast(error.message, "error");
     }
@@ -805,6 +858,16 @@ export function initStudy({
   }
 
   function renderConcept(body, t) {
+    if (t.problem_hook) {
+      const hookHost = document.createElement("div");
+      renderProblemHook(hookHost, t);
+      if (hookHost.firstElementChild) {
+        body.appendChild(makeFold("Quick warm-up before reading (Productive Failure)", "30s", hookHost.firstElementChild, {
+          defaultOpen: true,
+        }));
+      }
+    }
+
     const lesson = t.lesson;
     if (lesson?.why_it_exists) {
       const introSec = makeSection("Why this exists & mental model");
@@ -957,16 +1020,6 @@ export function initStudy({
       ));
     }
 
-    if (t.problem_hook) {
-      const hookHost = document.createElement("div");
-      renderProblemHook(hookHost, t);
-      if (hookHost.firstElementChild) {
-        body.appendChild(makeFold("Quick diagnostic check (test intuition)", "30s", hookHost.firstElementChild, {
-          defaultOpen: hookAnswered.has(t.id),
-        }));
-      }
-    }
-
     if (t.docs_links?.length) {
       const docsList = document.createElement("ul");
       docsList.className = "study-docs";
@@ -1102,10 +1155,21 @@ export function initStudy({
 
       const fadeBtn = document.createElement("button");
       fadeBtn.type = "button";
-      fadeBtn.className = hidePracticeCmds ? "btn sm primary" : "btn sm ghost";
-      fadeBtn.textContent = hidePracticeCmds ? "Show Commands" : "Hide Commands";
+      fadeBtn.className = practiceFadeMode === "shown" ? "btn sm ghost" : "btn sm primary";
+      const fadeLabel = practiceFadeMode === "progressive"
+        ? "Fade: Progressive"
+        : practiceFadeMode === "hidden"
+          ? "Fade: All Hidden"
+          : "Fade: All Shown";
+      fadeBtn.textContent = fadeLabel;
+      fadeBtn.title = "Cycle command scaffolding: Progressive (1 shown, 2 hint, 3+ hidden) → All Hidden → All Shown";
       fadeBtn.onclick = () => {
-        hidePracticeCmds = !hidePracticeCmds;
+        practiceFadeMode = practiceFadeMode === "progressive"
+          ? "hidden"
+          : practiceFadeMode === "hidden"
+            ? "shown"
+            : "progressive";
+        revealedPracticeSteps.clear();
         renderReader();
       };
 
@@ -1175,11 +1239,32 @@ export function initStudy({
       appendRichText(exp, step.explanation, { copyable: true });
       sec.appendChild(exp);
 
-      if (hidePracticeCmds) {
-        const hiddenHint = document.createElement("p");
-        hiddenHint.className = "study-expected";
-        hiddenHint.textContent = "Command hidden for recall — run from memory in the docked terminal, then click Verify Step.";
-        sec.appendChild(hiddenHint);
+      const stepKey = `${t.id}:${idx}`;
+      const isRevealed = revealedPracticeSteps.has(stepKey);
+      const shouldHide = !isRevealed && (
+        practiceFadeMode === "hidden" ||
+        (practiceFadeMode === "progressive" && idx >= 1)
+      );
+      if (shouldHide) {
+        const hiddenBox = document.createElement("div");
+        hiddenBox.className = "study-expected";
+        const hintP = document.createElement("span");
+        if (practiceFadeMode === "progressive" && idx === 1) {
+          const prefix = String(step.command || "").trim().split(/\s+/).slice(0, 3).join(" ");
+          hintP.textContent = `Partial recall — starts with: \`${prefix} …\` `;
+        } else {
+          hintP.textContent = "Command hidden for recall — run from memory in the docked terminal, then click Verify Step. ";
+        }
+        const revBtn = document.createElement("button");
+        revBtn.type = "button";
+        revBtn.className = "btn sm ghost";
+        revBtn.textContent = "Reveal command";
+        revBtn.onclick = () => {
+          revealedPracticeSteps.add(stepKey);
+          renderReader();
+        };
+        hiddenBox.append(hintP, revBtn);
+        sec.appendChild(hiddenBox);
       } else {
         sec.appendChild(makeCmdRow(step.command, { allowRun: true }));
       }
@@ -1252,6 +1337,74 @@ export function initStudy({
       timeline.appendChild(sec);
     });
     body.appendChild(timeline);
+
+    if (t.doc_lookup_challenge) {
+      const dlc = t.doc_lookup_challenge;
+      const dlcSec = makeSection("PSI Doc Lookup Drill (90s)");
+      const dlcPrompt = document.createElement("p");
+      dlcPrompt.className = "study-text";
+      appendRichText(dlcPrompt, dlc.prompt);
+      dlcSec.appendChild(dlcPrompt);
+
+      const dlcBar = document.createElement("div");
+      dlcBar.className = "sandbox-actions";
+
+      const searchBtn = document.createElement("button");
+      searchBtn.type = "button";
+      searchBtn.className = "study-doc-search";
+      searchBtn.title = "Copy search term for kubernetes.io/docs";
+      searchBtn.append(document.createTextNode("PSI: "));
+      const sCode = document.createElement("code");
+      sCode.textContent = dlc.search_term;
+      searchBtn.appendChild(sCode);
+      searchBtn.onclick = () => copyText(dlc.search_term, searchBtn);
+
+      const docLink = document.createElement("a");
+      docLink.className = "btn sm ghost";
+      docLink.href = dlc.doc_url;
+      docLink.target = "_blank";
+      docLink.rel = "noopener noreferrer";
+      docLink.append(document.createTextNode("Open k8s.io/docs "), iconEl("externalLink", 12));
+
+      const isRunningHere = docLookupTimer && docLookupTopicId === t.id;
+      const timerBtn = document.createElement("button");
+      timerBtn.type = "button";
+      timerBtn.className = isRunningHere ? "btn sm primary" : "btn sm";
+      timerBtn.textContent = docLookupDone.has(t.id)
+        ? "✓ Completed (<90s)"
+        : isRunningHere
+          ? `Done! (${docLookupSecLeft}s left)`
+          : `Start ${dlc.target_seconds}s Timer`;
+      timerBtn.onclick = () => {
+        if (docLookupTimer && docLookupTopicId === t.id) {
+          clearInterval(docLookupTimer);
+          docLookupTimer = null;
+          docLookupTopicId = null;
+          docLookupDone.add(t.id);
+          toast(`Doc lookup completed with ${docLookupSecLeft}s remaining!`, "success");
+          renderReader();
+          return;
+        }
+        clearInterval(docLookupTimer);
+        docLookupTopicId = t.id;
+        docLookupSecLeft = dlc.target_seconds || 90;
+        docLookupTimer = setInterval(() => {
+          docLookupSecLeft -= 1;
+          if (docLookupSecLeft <= 0) {
+            clearInterval(docLookupTimer);
+            docLookupTimer = null;
+            docLookupTopicId = null;
+            toast("90s up — practice locating this doc page faster for the PSI exam.", "error");
+          }
+          if (activeTopic?.id === t.id && activeStage === "practice") renderReader();
+        }, 1000);
+        renderReader();
+      };
+
+      dlcBar.append(searchBtn, docLink, timerBtn);
+      dlcSec.appendChild(dlcBar);
+      body.appendChild(dlcSec);
+    }
 
     if (t.debug_playbook?.length) {
       body.appendChild(makeFold(
@@ -1523,6 +1676,31 @@ export function initStudy({
         return;
       }
       const done = t.progress[STAGE_DONE_FLAG[activeStage]];
+      if (activeStage === "practice" && !done) {
+        const tasks = t.sandbox?.tasks?.length ? t.sandbox.tasks : (t.practice_steps || []);
+        const verifiedSet = new Set(t.progress?.practice_verified_steps || []);
+        if (tasks.length > 0 && verifiedSet.size < tasks.length) {
+          const skipBtn = document.createElement("button");
+          skipBtn.type = "button";
+          skipBtn.className = "btn sm ghost";
+          skipBtn.textContent = "Skip lab (no cluster) →";
+          skipBtn.onclick = async () => {
+            const ok = await confirmDialog(
+              "Mark Guided Lab complete without verifying?",
+              "For best CKA retention, verify all steps on a live cluster. Skip only if you do not have a cluster running.",
+            );
+            if (ok) markStageAndAdvance(activeStage, nextStage.id);
+          };
+          const gateBtn = makeCta(`Verify steps (${verifiedSet.size}/${tasks.length}) to complete`, () => {
+            const firstUnverified = tasks.findIndex((_, i) => !verifiedSet.has(i));
+            const stepEls = document.querySelectorAll(".study-step");
+            stepEls[firstUnverified]?.scrollIntoView({ behavior: "smooth", block: "center" });
+            toast(`Verify step ${firstUnverified + 1} on the cluster to unlock completion.`, "info");
+          });
+          cta.append(skipBtn, gateBtn);
+          return;
+        }
+      }
       const ctaBtn = makeCta(`Continue to ${nextStage.label} →`, () => {
         if (done) setStage(nextStage.id);
         else markStageAndAdvance(activeStage, nextStage.id);

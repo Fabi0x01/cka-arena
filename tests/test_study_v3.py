@@ -133,3 +133,29 @@ def test_study_v3_overview_topic_and_sandbox_endpoints(monkeypatch, tmp_path: Pa
     assert r_clean.status_code == 200
     assert r_clean.json()["ok"] is True
     assert not (tmp_path / "labs" / "ca-helm-lifecycle").exists()
+
+
+def test_pedagogical_improvements_capstones_doc_lookup_and_domain_hooks() -> None:
+    db.init_db()
+    client = TestClient(main_mod.app)
+
+    ov = client.get("/api/study/overview").json()
+    capstones = ov["module_capstones"]
+    assert len(capstones) == 6
+    for cap in capstones:
+        assert cap["topics_total"] > 0
+        assert len(cap["domains"]) >= 1
+        assert cap["recommended_count"] == 3
+        assert cap["capstone_ready"] is False
+
+    for tid in ("ca-rbac-foundations", "sn-networkpolicies", "st-pv-pvc-binding"):
+        td = client.get(f"/api/study/topics/{tid}").json()
+        dlc = td["doc_lookup_challenge"]
+        assert dlc is not None
+        assert dlc["target_seconds"] == 90
+        assert dlc["search_term"]
+        assert dlc["doc_url"].startswith("https://")
+        hook = td["problem_hook"]
+        assert hook is not None
+        assert len(hook["options"]) == 3
+        assert 0 <= hook["correct_index"] < 3

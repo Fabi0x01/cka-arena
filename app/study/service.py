@@ -278,6 +278,35 @@ def build_flow_nodes(topic: StudyTopic) -> list[dict[str, Any]]:
     return nodes
 
 
+_DOMAIN_HOOK_DISTRACTORS: dict[str, tuple[str, ...]] = {
+    "Cluster Architecture, Installation & Configuration": (
+        "ServiceAccount token projection is disabled cluster-wide by default in kube-apiserver",
+        "ClusterRoleBinding subjects ignore namespace fields for non-core API groups",
+        "kubeadm init writes static Pod manifests to /var/lib/kubelet/manifests instead of /etc/kubernetes/manifests",
+    ),
+    "Workloads & Scheduling": (
+        "kube-scheduler evicts running Pods immediately whenever limits exceed node allocatable CPU",
+        "HorizontalPodAutoscaler scales Deployments without requiring metrics-server or resource requests",
+        "PodDisruptionBudget blocks involuntary node-failure evictions when minAvailable is set",
+    ),
+    "Services & Networking": (
+        "CoreDNS refuses to resolve Service names unless publishNotReadyAddresses is enabled",
+        "NetworkPolicy ingress rules automatically allow egress DNS on UDP/53 without an egress rule",
+        "Gateway API HTTPRoute attaches directly to ClusterIP Services only when type is LoadBalancer",
+    ),
+    "Storage": (
+        "PersistentVolumeClaims automatically expand when storageClassName is omitted",
+        "ReadWriteOnce volumes can mount simultaneously on Pods scheduled across different nodes",
+        "ConfigMap volume mounts automatically restart the container when keys change",
+    ),
+    "Troubleshooting": (
+        "kubelet automatically restarts static Pods via systemd even when the manifest YAML has syntax errors",
+        "livenessProbe failures remove the Pod IP from Service Endpoints without restarting the container",
+        "kubectl logs reads directly from etcd rather than querying kubelet on the worker node",
+    ),
+}
+
+
 def build_problem_hook(topic: StudyTopic) -> dict[str, Any] | None:
     """Build a 30-second Productive Failure challenge derived from debug_playbook[0]."""
     if not topic.debug_playbook:
@@ -287,11 +316,10 @@ def build_problem_hook(topic: StudyTopic) -> dict[str, Any] | None:
     for other in topic.debug_playbook[1:]:
         if other.cause not in options:
             options.append(other.cause)
-    fallback_distractors = [
-        "Kubernetes scheduler automatically deletes static manifests after 60s",
-        "Container images cannot mount ConfigMaps in non-default namespaces",
-        "kube-proxy disables ClusterIP endpoints when nodePort is omitted",
-    ]
+    fallback_distractors = _DOMAIN_HOOK_DISTRACTORS.get(
+        topic.domain,
+        _DOMAIN_HOOK_DISTRACTORS["Troubleshooting"],
+    )
     for fb in fallback_distractors:
         if len(options) >= 3:
             break
@@ -310,6 +338,27 @@ def build_problem_hook(topic: StudyTopic) -> dict[str, Any] | None:
         "fix": primary.fix,
     }
 
+
+def build_doc_lookup_challenge(topic: StudyTopic) -> dict[str, Any] | None:
+    """Build a timed PSI documentation-lookup drill for YAML-heavy / exam-critical topics."""
+    if not topic.docs_links:
+        return None
+    doc = topic.docs_links[0]
+    has_yaml = bool((topic.yaml_template or "").strip())
+    return {
+        "doc_label": doc.label,
+        "doc_url": doc.url,
+        "search_term": doc.exam_search_term,
+        "target_seconds": 90,
+        "prompt": (
+            f"Open kubernetes.io/docs, search \"{doc.exam_search_term}\", "
+            + (
+                "find the reference YAML manifest, and adapt it in your terminal within 90s — without copying the cheat sheet."
+                if has_yaml
+                else "locate the exact CLI flags/procedure for this topic within 90s — without copying the cheat sheet."
+            )
+        ),
+    }
 
 def get_overview() -> dict[str, Any]:
     """Return full gamified Study Codex overview across all 40 topics and 71 archetypes."""
@@ -438,6 +487,26 @@ def get_overview() -> dict[str, Any]:
     active_days = {day for day, row in act_rows.items() if int(row.get("actions_count") or 0) > 0}
     streak_days = _compute_streak(active_days)
     recommended = in_progress_candidate or first_incomplete or TOPICS[0].id
+    topics_by_id_out = {item["id"]: item for item in topics_out}
+    module_capstones = []
+    for m in LEARNING_MODULES:
+        mod_topics = [topics_by_id_out[tid] for tid in m.topic_ids if tid in topics_by_id_out]
+        mod_domains = sorted({t["domain"] for t in mod_topics})
+        mod_completed = sum(
+            1 for t in mod_topics if t["progress"]["completed"] or t["progress"]["tested_out"]
+        )
+        mod_labs_verified = sum(1 for t in mod_topics if t.get("lab_verified"))
+        module_capstones.append({
+            "id": m.id,
+            "index": m.index,
+            "title": m.title,
+            "domains": mod_domains,
+            "topics_total": len(mod_topics),
+            "topics_completed": mod_completed,
+            "labs_verified": mod_labs_verified,
+            "capstone_ready": len(mod_topics) > 0 and mod_completed == len(mod_topics),
+            "recommended_count": 3,
+        })
 
     return {
         "total_xp": total_xp,
@@ -466,6 +535,7 @@ def get_overview() -> dict[str, Any]:
             }
             for m in LEARNING_MODULES
         ],
+        "module_capstones": module_capstones,
         "recommended_topic_id": recommended,
         "topics": topics_out,
     }
@@ -564,6 +634,7 @@ def get_topic(topic_id: str) -> dict[str, Any] | None:
         "architecture_flow": topic.architecture_flow,
         "flow_nodes": build_flow_nodes(topic),
         "problem_hook": build_problem_hook(topic),
+        "doc_lookup_challenge": build_doc_lookup_challenge(topic),
         "theory_points": list(topic.theory_points),
         "decision_matrix": [
             {"concept": r.concept, "behavior": r.behavior, "when_to_use": r.when_to_use}
