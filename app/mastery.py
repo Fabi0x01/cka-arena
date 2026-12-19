@@ -317,6 +317,177 @@ def readiness_report() -> dict:
         "per_domain_accuracy": {d: per_domain_acc.get(d) for d in DOMAINS},
         "weak_archetypes": weak_archetypes,
         "skill_tree": skill_tree(),
+        "certification_gate": certification_gate_status(),
+    }
+
+
+CERT_GATE_REQUIRED_STREAK = 3
+CERT_GATE_MIN_SCORE = 75.0
+
+
+def certification_gate_status() -> dict:
+    """Evaluate Feature #12: 3 consecutive timed full mocks (>=10Q) with 0 hints and >=75% score."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT s.id, s.title, s.variant, s.started_at, s.finished_at,"
+            " s.time_limit_minutes, s.total_weight,"
+            " COALESCE(s.earned_weight_exact, s.earned_weight) AS earned_weight,"
+            " COUNT(si.id) AS item_count,"
+            " COALESCE(SUM(si.hints_used), 0) AS hints_used"
+            " FROM sessions s"
+            " LEFT JOIN session_items si ON si.session_id = s.id"
+            " WHERE s.mode = 'mock_exam' AND s.status = 'finished' AND s.total_weight > 0"
+            " GROUP BY s.id"
+            " ORDER BY s.finished_at DESC"
+        ).fetchall()
+
+    qualifying: list[dict] = []
+    disqualified: list[dict] = []
+
+    for r in rows:
+        item_count = int(r["item_count"] or 0)
+        hints_used = int(r["hints_used"] or 0)
+        started = float(r["started_at"] or 0.0)
+        finished = float(r["finished_at"] or started)
+        duration_min = round(max(0.0, finished - started) / 60.0, 1)
+        time_limit = r["time_limit_minutes"]
+        tw = max(1, int(r["total_weight"] or 0))
+        ew = float(r["earned_weight"] or 0.0)
+        score_pct = round(100.0 * ew / tw, 1)
+
+        reasons: list[str] = []
+        if item_count < 10:
+            reasons.append(f"only {item_count} question(s) (need >=10)")
+        if hints_used > 0:
+            reasons.append(f"used {hints_used} hint(s) (0 allowed)")
+        if time_limit is None:
+            reasons.append("missing exam time limit")
+        elif duration_min > float(time_limit) + 1.0:
+            reasons.append(f"exceeded {time_limit}m clock ({duration_min}m)")
+
+        entry = {
+            "id": r["id"],
+            "title": r["title"],
+            "variant": r["variant"] or "guided_mock",
+            "finished_at": finished,
+            "duration_minutes": duration_min,
+            "time_limit_minutes": time_limit,
+            "item_count": item_count,
+            "hints_used": hints_used,
+            "score_pct": score_pct,
+            "passed_gate": (not reasons) and score_pct >= CERT_GATE_MIN_SCORE,
+            "disqualified_reasons": reasons,
+        }
+        if reasons:
+            disqualified.append(entry)
+        else:
+            qualifying.append(entry)
+
+    consecutive = 0
+    for q in qualifying:
+        if q["passed_gate"]:
+            consecutive += 1
+        else:
+            break
+
+    best_streak = 0
+    cur_streak = 0
+    for q in reversed(qualifying):
+        if q["passed_gate"]:
+            cur_streak += 1
+            best_streak = max(best_streak, cur_streak)
+        else:
+            cur_streak = 0
+
+    certified = consecutive >= CERT_GATE_REQUIRED_STREAK
+    if certified:
+        status = "certified"
+        next_step = "Certification Gate passed (3/3). You are ready to sit the official CKA exam."
+    elif consecutive > 0:
+        rem = CERT_GATE_REQUIRED_STREAK - consecutive
+        status = "in_progress"
+        next_step = f"Complete {rem} more consecutive timed zero-hint mock(s) >= {int(CERT_GATE_MIN_SCORE)}%."
+    elif qualifying:
+        status = "in_progress"
+        next_step = f"Latest qualifying mock scored {qualifying[0]['score_pct']}% — reach >= {int(CERT_GATE_MIN_SCORE)}% for 3 consecutive runs."
+    else:
+        status = "not_started"
+        next_step = "Launch a 15-question Blind Mock Exam with 0 hints to begin your 3-mock streak."
+
+    return {
+        "certified": certified,
+        "status": status,
+        "consecutive_passes": consecutive,
+        "required_consecutive": CERT_GATE_REQUIRED_STREAK,
+        "min_score_pct": CERT_GATE_MIN_SCORE,
+        "best_streak": best_streak,
+        "total_qualifying_mocks": len(qualifying),
+        "qualifying_attempts": qualifying[:10],
+        "disqualified_recent": disqualified[:6],
+        "next_step": next_step,
+    }
+
+
+def build_certification_report() -> dict:
+    """Generate a portable JSON + Markdown CKA Exam Readiness & Certification Report."""
+    from datetime import date, datetime, timezone
+    from app.study import service as study_svc
+
+    rep = readiness_report()
+    gate = rep.get("certification_gate") or certification_gate_status()
+    study_ov = study_svc.get_overview()
+    today_iso = date.today().isoformat()
+    gen_ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    lines = [
+        f"# CKA Arena — Exam Readiness & Certification Report ({today_iso})",
+        "",
+        f"- **Generated**: {gen_ts}",
+        f"- **Readiness Score**: {rep['readiness_score']}/100 (`{rep['verdict'].upper()}`)",
+        f"- **Certification Gate (3× ≥75% timed, 0 hints)**: "
+        f"{'PASSED' if gate['certified'] else 'PENDING'} ({gate['consecutive_passes']}/{gate['required_consecutive']})",
+        f"- **Syllabus Archetypes Cleared**: {rep['mastered_or_passed_count']}/{rep['total_archetypes']} "
+        f"({rep['criteria']['syllabus_coverage_pct']['value']}%)",
+        f"- **Study Path Progress**: {study_ov.get('completed_topics', 0)}/{study_ov.get('total_topics', 40)} topics "
+        f"({study_ov.get('rank', 'Pod Apprentice')})",
+        "",
+        "## Domain Accuracy vs CNCF CKA Weights",
+        "",
+        "| Domain | Exam Weight | Accuracy |",
+        "| --- | ---: | ---: |",
+    ]
+    for dom in DOMAINS:
+        acc = rep["per_domain_accuracy"].get(dom)
+        acc_str = f"{acc}%" if acc is not None else "—"
+        lines.append(f"| {dom} | {CNCF_WEIGHTS.get(dom, 0)}% | {acc_str} |")
+
+    lines.extend(["", "## Qualifying Certification Mocks", ""])
+    if gate["qualifying_attempts"]:
+        lines.append("| Mock | Variant | Score | Duration | Questions | Result |")
+        lines.append("| --- | --- | ---: | ---: | ---: | --- |")
+        for m in gate["qualifying_attempts"]:
+            res_lbl = "PASS >=75%" if m["passed_gate"] else "BELOW 75%"
+            lines.append(
+                f"| {m['title']} | {m['variant']} | {m['score_pct']}% | "
+                f"{m['duration_minutes']}m | {m['item_count']} | {res_lbl} |"
+            )
+    else:
+        lines.append("_No qualifying full timed zero-hint mocks recorded yet._")
+
+    if rep["weak_archetypes"]:
+        lines.extend(["", "## Priority Weak Archetypes Before Exam Day", ""])
+        for w in rep["weak_archetypes"]:
+            lines.append(f"- `{w['archetype_id']}` ({w['domain']}) — mastery {round(float(w.get('mastery_score') or 0))}%")
+
+    lines.extend(["", f"**Next Step**: {gate['next_step']}", ""])
+    markdown = "\n".join(lines)
+
+    return {
+        "filename": f"cka-readiness-report-{today_iso}.md",
+        "generated_at": gen_ts,
+        "certified": bool(gate["certified"]),
+        "markdown": markdown,
+        "report": rep,
     }
 
 

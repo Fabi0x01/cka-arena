@@ -1,7 +1,7 @@
 // power.js — Left Rail Cluster Power indicator + native [popover="auto"] control menu
-import { api } from "./api.js?v=7.0";
-import { el, toast } from "./ui.js?v=7.0";
-import { iconEl } from "./icons.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast } from "./ui.js?v=9.0";
+import { iconEl } from "./icons.js?v=9.0";
 
 const LABELS = {
   ready: "Cluster Ready (3/3)",
@@ -11,6 +11,16 @@ const LABELS = {
   degraded: "Cluster Degraded",
   daemon_down: "Multipass Daemon Down",
   unknown: "Checking Cluster…",
+};
+
+const SHORT_LABELS = {
+  ready: "Cluster Ready · 3/3",
+  off: "Cluster Off",
+  starting: "Starting…",
+  stopping: "Stopping…",
+  degraded: "Degraded",
+  daemon_down: "Multipass Down",
+  unknown: "Checking…",
 };
 
 export function initPower(bus, onChange) {
@@ -74,6 +84,8 @@ export function initPower(bus, onChange) {
       pill.dataset.state = state;
       pill.title = LABELS[state] || state;
     }
+    const labelEl = el("power-rail-label");
+    if (labelEl) labelEl.textContent = SHORT_LABELS[state] || state;
     buildMenu();
     onChange?.(status);
     if (busy) schedulePoll(1500);
@@ -90,7 +102,10 @@ export function initPower(bus, onChange) {
         pill.dataset.state = "daemon_down";
         pill.title = LABELS.daemon_down;
       }
+      const labelEl = el("power-rail-label");
+      if (labelEl) labelEl.textContent = SHORT_LABELS.daemon_down;
       buildMenu();
+      onChange?.({ state: "daemon_down" });
       return null;
     }
   }

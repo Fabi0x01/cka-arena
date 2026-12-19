@@ -1,20 +1,21 @@
-// app.js — SRE Runbook Workbench shell, rail navigation, theme switch, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=7.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
-import { iconEl } from "./icons.js?v=7.0";
-import { initPower } from "./power.js?v=7.0";
-import { initTerminal } from "./terminal.js?v=7.0";
-import { initWorkspace } from "./workspace.js?v=7.0";
-import { initStudio } from "./studio.js?v=7.0";
-import { initReadiness } from "./readiness.js?v=7.0";
-import { initStudy } from "./study.js?v=7.0";
-import { initSettings } from "./settings.js?v=7.0";
-import { initPalette } from "./palette.js?v=7.0";
-import { openExamReview } from "./review.js?v=7.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=7.0";
+// app.js — Carbon Control Plane v2 Top-Nav shell, Exam Focus Mode morph, Command Palette (⌘K), dialogs
+import { api, createEventBus } from "./api.js?v=9.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
+import { iconEl } from "./icons.js?v=9.0";
+import { initPower } from "./power.js?v=9.0";
+import { initTerminal } from "./terminal.js?v=9.0";
+import { initWorkspace } from "./workspace.js?v=9.0";
+import { initStudio } from "./studio.js?v=9.0";
+import { initReadiness } from "./readiness.js?v=9.0";
+import { initStudy } from "./study.js?v=9.2";
+import { initSettings } from "./settings.js?v=9.0";
+import { initPalette } from "./palette.js?v=9.0";
+import { initHome } from "./home.js?v=9.0";
+import { openExamReview } from "./review.js?v=9.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=9.0";
 
 const bus = createEventBus();
-const state = { session: null, cluster: null, bank: null, panel: null };
+const state = { session: null, cluster: null, bank: null, panel: "home" };
 let examTimerHandle = null;
 let expiredNotifiedId = null;
 let lastFinishedSessionId = null;
@@ -27,15 +28,15 @@ function openCodexTopic(topicId) {
 const terminal = initTerminal();
 
 function applyTheme(theme) {
-  const next = theme === "dark" ? "dark" : "light";
+  const next = theme === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
-  localStorage.setItem("cka_theme", next);
+  localStorage.setItem("cka_theme_v2", next);
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.setAttribute("content", next);
   const btn = el("btn-theme-toggle");
   if (btn) {
     btn.innerHTML = "";
-    btn.appendChild(iconEl(next === "dark" ? "sun" : "moon", 17));
+    btn.appendChild(iconEl(next === "dark" ? "sun" : "moon", 16));
     const label = next === "dark" ? "Switch to Light theme" : "Switch to Dark theme";
     btn.title = label;
     btn.setAttribute("aria-label", label);
@@ -44,12 +45,31 @@ function applyTheme(theme) {
 }
 
 function toggleTheme() {
-  const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
   applyTheme(cur === "dark" ? "light" : "dark");
 }
 
 el("btn-theme-toggle")?.addEventListener("click", toggleTheme);
-applyTheme(document.documentElement.dataset.theme || localStorage.getItem("cka_theme") || "light");
+applyTheme(localStorage.getItem("cka_theme_v2") || "dark");
+
+function syncStudioNavBadge(draftCount) {
+  const badge = el("studio-nav-badge");
+  if (!badge) return;
+  const n = Number(draftCount || 0);
+  badge.textContent = String(n);
+  badge.hidden = n <= 0;
+}
+
+function syncExamFocusMode() {
+  const active = state.session?.session?.status === "active";
+  const inExamLab = !state.panel;
+  document.body.classList.toggle("exam-focus-mode", inExamLab && active);
+  const modeBadge = el("exam-mode-badge");
+  if (modeBadge && active) {
+    const v = state.session.session.variant || state.session.session.mode || "session";
+    modeBadge.textContent = v.replace(/_/g, " ");
+  }
+}
 
 const workspace = initWorkspace({
   onSessionChanged: (session) => {
@@ -57,11 +77,23 @@ const workspace = initWorkspace({
     renderQueue();
     syncExamTimer();
     syncSessionControls();
+    syncExamFocusMode();
+    home?.updateSession(session);
   },
   onFinished: (session) => openEndModal(session),
   onSubmitExam: (session) => openEndModal(session),
-  onBankInvalidated: () => studio.refreshCoverage(),
+  onBankInvalidated: () => {
+    studio.refreshCoverage();
+    home?.refresh();
+  },
   onOpenCodex: (topicId) => openCodexTopic(topicId),
+  onOpenScratch: () => {
+    terminal.ensureHost?.().catch(() => {});
+    requestAnimationFrame(() => terminal.fitActive?.());
+  },
+  onLayoutChanged: () => {
+    requestAnimationFrame(() => terminal.fitActive?.());
+  },
   focusTerminal: () => terminal.focus(),
   sendCommand: (cmd) => {
     if (document.body.classList.contains("native-mode")) toggleNative(false);
@@ -70,6 +102,8 @@ const workspace = initWorkspace({
 });
 const power = initPower(bus, (status) => {
   state.cluster = status;
+  home?.updateCluster(status);
+  settings?.updatePowerState?.(status);
 });
 const studio = initStudio({
   bus,
@@ -80,6 +114,7 @@ const studio = initStudio({
   onBankChanged: (count) => {
     state.bank = count;
     renderBankLine();
+    api("/api/bank/coverage").then((cov) => syncStudioNavBadge(cov?.states?.draft ?? 0)).catch(() => {});
   },
   openWorkspace: () => showPanel(null),
   getActiveSession: () => state.session,
@@ -97,23 +132,23 @@ const readiness = initReadiness({
   onOpenCodex: (topicId) => openCodexTopic(topicId),
 });
 function setStudyTerminalDocked(open) {
-  const studyView = el("view-study");
+  const lessonView = el("study-lesson-view");
   const dock = el("study-terminal-dock");
   const termCol = el("col-terminal");
   const content = el("content");
   const btn = el("study-terminal-btn");
-  if (!studyView || !dock || !termCol || !content) return false;
+  if (!lessonView || !dock || !termCol || !content) return false;
   const want = Boolean(open);
   if (want) {
     if (document.body.classList.contains("native-mode")) toggleNative(false);
     dock.hidden = false;
-    studyView.classList.add("terminal-docked");
+    lessonView.classList.add("terminal-docked");
     if (termCol.parentElement !== dock) dock.appendChild(termCol);
     btn?.classList.add("primary");
     requestAnimationFrame(() => terminal.fitActive?.());
   } else {
     dock.hidden = true;
-    studyView.classList.remove("terminal-docked");
+    lessonView.classList.remove("terminal-docked");
     if (termCol.parentElement !== content) content.appendChild(termCol);
     btn?.classList.remove("primary");
   }
@@ -131,9 +166,9 @@ const study = initStudy({
   onEndActiveSession: () => {
     if (state.session?.session?.status === "active") openEndModal(state.session, { early: true });
   },
-  isTerminalDocked: () => el("view-study")?.classList.contains("terminal-docked"),
+  isTerminalDocked: () => el("study-lesson-view")?.classList.contains("terminal-docked"),
   toggleTerminalDock: (force) => {
-    const cur = el("view-study")?.classList.contains("terminal-docked");
+    const cur = el("study-lesson-view")?.classList.contains("terminal-docked");
     return setStudyTerminalDocked(typeof force === "boolean" ? force : !cur);
   },
   runInTerminal: (cmd) => {
@@ -147,7 +182,48 @@ const study = initStudy({
     terminal.sendCommand(cmd);
   },
 });
-const settings = initSettings({ onPowerChanged: () => power.refresh() });
+const settings = initSettings({
+  onPowerChanged: () => power.refresh(),
+  onPowerAction: (kind) => power.action(kind),
+});
+const home = initHome({
+  onNavigate: (panel) => showPanel(panel),
+  onOpenTopic: (topicId) => openCodexTopic(topicId),
+  onOpenDomain: (domain) => {
+    showPanel("study");
+    study.openDomain?.(domain);
+  },
+  onOpenProgressTab: (tabName) => {
+    showPanel("readiness");
+    readiness.openTab?.(tabName);
+  },
+  onLaunchQuick: (variant, count) => {
+    showPanel(null);
+    workspace.launchQuick(variant, count);
+  },
+  onLaunchArchetype: async (archId) => {
+    showPanel(null);
+    try {
+      const sess = await api("/api/practice", {
+        method: "POST",
+        body: { count: 1, mode: "study", archetype_id: archId },
+      });
+      workspace.setSession(sess);
+      toast(`Started practice for ${archId}`, "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  },
+  onOpenDrills: (opts = {}) => {
+    openFsrsDrillModal({
+      ...opts,
+      onFinished: () => { home.refresh(); study.refresh(); readiness.refresh(); },
+    });
+  },
+  onPowerAction: (kind) => power.action(kind),
+  getActiveSession: () => state.session,
+  getClusterStatus: () => state.cluster,
+});
 
 bus.on("cluster.reset.done", (event) => {
   if (event.ok) {
@@ -162,6 +238,7 @@ bus.on("cluster.reset.done", (event) => {
 // ------------------------------------------------------------ views & View Transitions
 
 const PANEL_TITLES = {
+  home: "Mission Hub",
   null: "Arena",
   readiness: "CKA Readiness",
   studio: "Scenario Studio",
@@ -169,30 +246,35 @@ const PANEL_TITLES = {
   study: "Study Path",
 };
 
+const PANEL_SUBTITLES = {
+  home: "Local CKA Training Studio",
+  null: "Live Practice & Exam Console",
+  readiness: "Go/No-Go Telemetry & Skill Tree",
+  studio: "AI Scenario Pipeline & Bank",
+  settings: "Cluster Nodes & AI Provider",
+  study: "40-Topic Visual Course",
+};
+
 function applyPanelDOM(name) {
   state.panel = name || null;
   if (name !== "study") setStudyTerminalDocked(false);
   el("content").hidden = Boolean(name);
+  el("view-home")?.classList.toggle("active", name === "home");
   el("view-readiness")?.classList.toggle("active", name === "readiness");
   el("view-studio").classList.toggle("active", name === "studio");
   el("view-settings").classList.toggle("active", name === "settings");
   el("view-study")?.classList.toggle("active", name === "study");
+  el("btn-view-home")?.classList.toggle("on", name === "home");
   el("btn-view-arena").classList.toggle("on", !name);
   el("btn-view-readiness")?.classList.toggle("on", name === "readiness");
   el("btn-view-studio").classList.toggle("on", name === "studio");
   el("btn-view-settings").classList.toggle("on", name === "settings");
   el("btn-view-study")?.classList.toggle("on", name === "study");
 
-  const topbarTitle = el("topbar-view-title");
-  if (topbarTitle) {
-    if (!name && state.session?.session) {
-      topbarTitle.textContent = state.session.session.title || "Arena";
-    } else {
-      topbarTitle.textContent = PANEL_TITLES[String(name)] || "Arena";
-    }
-  }
   el("queue").hidden = Boolean(name);
+  syncExamFocusMode();
 
+  if (name === "home") home.refresh();
   if (name === "readiness") readiness.refresh();
   if (name === "settings") settings.refreshAll();
   if (name === "study") study.refresh();
@@ -216,11 +298,16 @@ function showPanel(name) {
   }
 }
 
+el("btn-brand-home")?.addEventListener("click", () => showPanel("home"));
+el("btn-view-home")?.addEventListener("click", () => showPanel("home"));
 el("btn-view-arena").onclick = () => showPanel(null);
 el("btn-view-readiness")?.addEventListener("click", () => showPanel("readiness"));
 el("btn-view-studio").onclick = () => showPanel("studio");
 el("btn-view-settings").onclick = () => showPanel("settings");
-el("btn-view-study")?.addEventListener("click", () => showPanel("study"));
+el("btn-view-study")?.addEventListener("click", () => {
+  if (state.panel === "study") study.showRoadmap?.();
+  else showPanel("study");
+});
 el("empty-generate").onclick = () => showPanel("studio");
 document.addEventListener("open-settings", () => showPanel("settings"));
 
@@ -311,6 +398,7 @@ const palette = initPalette({
     const hasActive = state.session?.session?.status === "active";
     const isNative = document.body.classList.contains("native-mode");
     return [
+      { group: "Navigation", label: "Mission Hub (Home)", icon: "home", shortcut: "⌥H", run: () => showPanel("home") },
       { group: "Navigation", label: "Arena Workspace", icon: "terminal", shortcut: "⌘1", run: () => showPanel(null) },
       { group: "Navigation", label: "CKA Readiness & Skill Tree", icon: "gauge", shortcut: "⌘2", run: () => showPanel("readiness") },
       { group: "Navigation", label: "Scenario Studio & Bank", icon: "sparkles", shortcut: "⌘3", run: () => showPanel("studio") },
@@ -322,6 +410,12 @@ const palette = initPalette({
       { group: "Exam Actions", label: "Configure New Session…", icon: "play", run: () => studio.openPractice() },
       ...(hasActive
         ? [{ group: "Exam Actions", label: "End Active Session & Clean Cluster", icon: "square", run: () => openEndModal(state.session, { early: true }) }]
+        : []),
+      ...(hasActive && state.session?.session?.mode !== "mock_exam"
+        ? [
+            { group: "Exam Actions", label: "Open Topic Lesson for Active Question", icon: "bookOpen", run: () => { showPanel(null); workspace.openActiveLesson?.(); } },
+            { group: "Exam Actions", label: "Open Live Network Topology", icon: "network", run: () => { showPanel(null); workspace.openActiveTopology?.(); } },
+          ]
         : []),
       { group: "Exam Actions", label: "Run Check on Active Question", icon: "checkCircle", shortcut: "⌘↵", run: () => workspace.check() },
       { group: "Exam Actions", label: "Advance to Next Question", icon: "arrowRight", shortcut: "⌘⇧↵", run: () => workspace.next() },
@@ -346,7 +440,6 @@ const palette = initPalette({
 });
 
 el("btn-palette")?.addEventListener("click", () => palette.open());
-el("btn-topbar-palette")?.addEventListener("click", () => palette.open());
 
 // ------------------------------------------------------------ queue + mock/blitz exam timer
 function syncExamTimer() {
@@ -618,6 +711,9 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (shortcutsDialog.open) closeDialog(shortcutsDialog);
     else openDialog(shortcutsDialog);
+  } else if ((event.altKey && !mod && key === "h") || (mod && event.shiftKey && key === "h")) {
+    event.preventDefault();
+    showPanel("home");
   } else if (mod && ["1", "2", "3", "4", "5"].includes(event.key)) {
     event.preventDefault();
     showPanel({ 1: null, 2: "readiness", 3: "studio", 4: "settings", 5: "study" }[event.key]);
@@ -627,23 +723,34 @@ document.addEventListener("keydown", (event) => {
       return;
     }
     terminal.closeSearch?.();
+    if (study.isChaptersOpen?.()) {
+      study.closeChaptersDrawer();
+      return;
+    }
     if (document.querySelector("dialog[open]")) return;
-    showPanel(null);
+    showPanel(state.session?.session?.status === "active" ? null : "home");
   }
 });
 
 // ------------------------------------------------------------ boot
 (async function boot() {
+  let hasActive = false;
   try {
     const active = await api("/api/sessions/active");
-    if (active.active) workspace.setSession(active.active);
+    if (active.active) {
+      hasActive = true;
+      workspace.setSession(active.active);
+    }
   } catch { /* no session */ }
-  await terminal.ensureHost();
+  applyPanelDOM(hasActive ? null : "home");
+  terminal.ensureHost().catch(() => {});
   try {
     const coverage = await api("/api/bank/coverage");
     state.bank = coverage.published;
+    syncStudioNavBadge(coverage?.states?.draft ?? 0);
   } catch { /* ignore */ }
   renderBankLine();
   renderQueue();
   syncSessionControls();
+  syncExamFocusMode();
 })();

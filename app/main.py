@@ -10,12 +10,12 @@ from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import addons as addons_mod, backup as backup_mod, bank, config, db, mastery, provider, setup_wire, ssh_runner, study, telemetry
+from app import addons as addons_mod, backup as backup_mod, bank, config, db, mastery, net_topology, provider, setup_wire, ssh_runner, study, telemetry
 from app.cluster_lease import ClusterBusyError, ClusterLease
 from app.doctor import ClusterDoctor
 from app.events import EventBroker, sse_format
@@ -268,6 +268,12 @@ async def get_health() -> HealthResponse:
     return HealthResponse(**await doctor.health())
 
 
+@app.get("/api/cluster/preflight")
+async def get_preflight(addons: str | None = None):
+    req = [a.strip() for a in (addons or "").split(",") if a.strip()]
+    return await doctor.preflight(req)
+
+
 @app.post("/api/cluster/setup-ssh", response_model=SetupSshResponse)
 async def setup_ssh(body: SetupSshRequest | None = None):
     password = body.password if body and body.password else config.LAB_PASSWORD
@@ -465,6 +471,23 @@ async def readiness():
     return mastery.readiness_report()
 
 
+@app.get("/api/readiness/certification-gate")
+async def readiness_certification_gate():
+    return mastery.certification_gate_status()
+
+
+@app.get("/api/readiness/report")
+async def readiness_certification_report(format: str = "json"):
+    rep = mastery.build_certification_report()
+    if format.lower() in ("md", "markdown"):
+        return PlainTextResponse(
+            rep["markdown"],
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{rep["filename"]}"'},
+        )
+    return rep
+
+
 @app.get("/api/study-plan/today")
 async def study_plan_today():
     return mastery.daily_study_plan()
@@ -542,6 +565,26 @@ async def get_bank_question(question_id: str):
     if not item:
         return JSONResponse(err_body("not_found", "question not found"), status_code=404)
     return item
+
+
+@app.get("/api/bank/questions/{question_id}/quality")
+async def get_bank_question_quality(question_id: str):
+    item = bank.get_question(question_id)
+    if not item or not item.get("envelope"):
+        return JSONResponse(err_body("not_found", "question not found"), status_code=404)
+    from app.models import ScenarioEnvelope
+
+    env = ScenarioEnvelope.model_validate(item["envelope"])
+    return bank.evaluate_question_quality(
+        env,
+        reviewer_score=item.get("quality_score"),
+        reviewer_report=item.get("quality_report"),
+    )
+
+
+@app.post("/api/bank/recalibrate-times")
+async def recalibrate_bank_times():
+    return bank.recalibrate_bank_times()
 
 
 @app.post("/api/bank/questions/{question_id}/reprobe")
@@ -818,6 +861,32 @@ async def update_session_item_state(session_id: str, item_id: str, body: ItemSta
 async def session_hint(session_id: str, body: HintRequest | None = None):
     try:
         return await sessions.get_hint_async(session_id, level=(body.level if body else 1))
+    except SessionError as exc:
+        return JSONResponse(err_body(exc.code, exc.message), status_code=exc.status)
+
+
+@app.get("/api/sessions/{session_id}/context-guard")
+async def session_context_guard(session_id: str):
+    try:
+        return await sessions.check_context_guard(session_id)
+    except SessionError as exc:
+        return JSONResponse(err_body(exc.code, exc.message), status_code=exc.status)
+
+
+@app.get("/api/sessions/{session_id}/topology")
+async def session_topology(session_id: str):
+    try:
+        session = sessions._session_row(session_id)
+        if session["mode"] == "mock_exam" and session["status"] == "active":
+            return JSONResponse(
+                err_body("study_mode_only", "Live Network Topology Visualizer is available in Study Mode only."),
+                status_code=409,
+            )
+        active = sessions._active_item(session_id)
+        if not active:
+            return JSONResponse(err_body("no_active_item", "no active question in this session"), status_code=409)
+        env = sessions._envelope(active["bank_question_id"])
+        return await net_topology.collect_topology(env.setup.namespaces)
     except SessionError as exc:
         return JSONResponse(err_body(exc.code, exc.message), status_code=exc.status)
 

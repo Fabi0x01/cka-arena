@@ -562,6 +562,11 @@ def test_api_v3_endpoints(monkeypatch) -> None:
     monkeypatch.setattr(main_mod.power, "status", ready_status)
     monkeypatch.setattr(main_mod.pipeline, "start_fill_gaps", fake_fill_gaps)
     monkeypatch.setattr(main_mod.pipeline, "start_for_archetype", fake_arch_gen)
+    monkeypatch.setattr(
+        main_mod.doctor,
+        "preflight",
+        lambda *a, **kw: asyncio.sleep(0, result={"ok": True, "api_ready": True, "nodes_ready": 3, "total_nodes": 3, "required_addons": [], "missing_addons": [], "warnings": []}),
+    )
 
     client = TestClient(main_mod.app)
 

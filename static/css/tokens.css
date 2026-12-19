@@ -2,40 +2,161 @@
 
 @layer tokens {
   :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Carbon Control Plane v2 — matte carbon graphite surfaces */
+    --canvas: #090B0E;
+    --bay: #0F1218;
+    --surface: #161B23;
+    --surface-raised: #1D2430;
+    --surface-elevated: #242D3C;
+
+    /* Crisp structural hairlines */
+    --line-subtle: rgba(241, 245, 249, 0.08);
+    --line: rgba(241, 245, 249, 0.14);
+    --line-strong: rgba(241, 245, 249, 0.26);
+
+    /* Ink hierarchy */
+    --ink: #F1F5F9;
+    --ink-muted: #94A3B8;
+    --ink-faint: #6E7D91;
+
+    /* Single calibrated accent: Mint-Teal */
+    --accent: #2DD4BF;
+    --accent-fg: #051311;
+    --accent-ink: #051311;
+    --accent-hover: #5EEAD4;
+    --accent-tint: rgba(45, 212, 191, 0.11);
+    --accent-tint-strong: rgba(45, 212, 191, 0.19);
+    --accent-border: rgba(45, 212, 191, 0.34);
+    --link: #5EEAD4;
+    --focus-ring: #2DD4BF;
+
+    /* Telemetry-only semantic palette */
+    --pass: #34D399;
+    --pass-ink: #04160F;
+    --pass-tint: rgba(52, 211, 153, 0.11);
+    --pass-border: rgba(52, 211, 153, 0.30);
+
+    --warn: #F59E0B;
+    --warn-ink: #171005;
+    --warn-tint: rgba(245, 158, 11, 0.11);
+    --warn-border: rgba(245, 158, 11, 0.32);
+
+    --fail: #F43F5E;
+    --fail-ink: #FFFFFF;
+    --fail-tint: rgba(244, 63, 94, 0.12);
+    --fail-border: rgba(244, 63, 94, 0.34);
+
+    --flag: #A78BFA;
+    --flag-tint: rgba(167, 139, 250, 0.14);
+    --flag-border: rgba(167, 139, 250, 0.36);
+
+    /* Interactions */
+    --hover-bg: rgba(241, 245, 249, 0.055);
+    --active-bg: rgba(45, 212, 191, 0.11);
+
+    /* Glass top nav */
+    --nav-bg: rgba(9, 11, 14, 0.84);
+    --subnav-bg: rgba(15, 18, 24, 0.92);
+
+    /* Recessed code blocks & wells */
+    --code-bg: #07090C;
+    --code-border: rgba(241, 245, 249, 0.10);
+    --code-ink: #E2E8F0;
+
+    /* Matte recessed PTY terminal bay */
+    --terminal-bg: #07090C;
+    --terminal-chrome: #0D1117;
+    --terminal-surface: #151B24;
+    --terminal-line: rgba(241, 245, 249, 0.10);
+    --terminal-ink: #F1F5F9;
+    --terminal-muted: #94A3B8;
+    --terminal-faint: #64748B;
+
+    /* Overlays & scrollbars */
+    --overlay-bg: #11161E;
+    --overlay-tint: #161B23;
+    --backdrop-scrim: rgba(4, 6, 10, 0.74);
+    --shadow-sm: 0 2px 6px rgba(2, 4, 8, 0.38);
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(2, 4, 8, 0.28);
+    --shadow-overlay: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 44px rgba(2, 4, 8, 0.58);
+    --scrollbar-thumb: rgba(148, 163, 184, 0.22);
+    --scrollbar-track: transparent;
+
+    /* Typography */
+    --display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --text-xs: 0.75rem;
+    --text-sm: 0.8125rem;
+    --text-base: 0.875rem;
+    --text-md: 0.9375rem;
+    --text-lg: 1.0625rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.625rem;
+    --text-display: clamp(1.9rem, 3.1vw, 2.55rem);
+
+    /* Spacing scale (4px base) */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 20px;
+    --sp-6: 24px;
+    --sp-8: 32px;
+    --sp-10: 40px;
+
+    /* Geometry */
+    --r-xs: 4px;
+    --r-sm: 6px;
+    --r-md: 8px;
+    --r-lg: 12px;
+    --r-pill: 999px;
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --t-fast: 140ms;
+    --t-mid: 200ms;
+
+    /* Top-Nav Shell geometry */
+    --nav-h: 60px;
+    --lesson-bar-h: 56px;
+  }
+
   [data-theme="light"] {
     color-scheme: light;
 
-    /* Daylight Paper surfaces */
-    --canvas: #F5F5F4;
+    --canvas: #F5F7FA;
     --bay: #FFFFFF;
-    --surface: #FAFAF9;
-    --surface-raised: #F1F1EF;
+    --surface: #EFF3F7;
+    --surface-raised: #E3E9F0;
+    --surface-elevated: #D7DFE9;
 
-    /* Crisp hairlines */
-    --line-subtle: #E7E7E4;
-    --line: #D4D4D0;
-    --line-strong: #A1A1AA;
+    --line-subtle: rgba(15, 23, 42, 0.08);
+    --line: rgba(15, 23, 42, 0.14);
+    --line-strong: rgba(15, 23, 42, 0.28);
 
-    /* Ink hierarchy */
-    --ink: #111214;
-    --ink-muted: #52525B;
-    --ink-faint: #71717A;
+    --ink: #0F172A;
+    --ink-muted: #475569;
+    --ink-faint: #64748B;
 
-    /* Monochrome primary action & subtle engineering link */
-    --accent: #111214;
+    --accent: #0F766E;
     --accent-fg: #FFFFFF;
     --accent-ink: #FFFFFF;
-    --accent-hover: #27272A;
-    --accent-tint: rgba(17, 18, 20, 0.06);
-    --accent-border: rgba(17, 18, 20, 0.22);
-    --link: #1D4ED8;
-    --focus-ring: #111214;
+    --accent-hover: #0D645E;
+    --accent-tint: rgba(15, 118, 110, 0.09);
+    --accent-tint-strong: rgba(15, 118, 110, 0.16);
+    --accent-border: rgba(15, 118, 110, 0.28);
+    --link: #0F766E;
+    --focus-ring: #0F766E;
 
-    /* Telemetry-only semantics */
     --pass: #15803D;
     --pass-ink: #FFFFFF;
-    --pass-tint: #F0FDF4;
-    --pass-border: #BBF7D0;
+    --pass-tint: #ECFDF5;
+    --pass-border: #A7F3D0;
 
     --warn: #B45309;
     --warn-ink: #FFFFFF;
@@ -51,133 +172,32 @@
     --flag-tint: #F5F3FF;
     --flag-border: #DDD6FE;
 
-    /* Interactions */
-    --hover-bg: rgba(17, 18, 20, 0.045);
-    --active-bg: rgba(17, 18, 20, 0.08);
+    --hover-bg: rgba(15, 23, 42, 0.045);
+    --active-bg: rgba(15, 118, 110, 0.09);
 
-    /* Reading code blocks */
-    --code-bg: #F6F6F4;
-    --code-border: #E5E5E0;
-    --code-ink: #18181B;
+    --nav-bg: rgba(255, 255, 255, 0.88);
+    --subnav-bg: rgba(245, 247, 250, 0.94);
 
-    /* Permanently matte dark terminal bay */
-    --terminal-bg: #111316;
-    --terminal-chrome: #16181D;
-    --terminal-surface: #1E2128;
-    --terminal-line: #282C34;
-    --terminal-ink: #E4E4E7;
-    --terminal-muted: #9CA3AF;
-    --terminal-faint: #6B7280;
+    --code-bg: #F1F4F8;
+    --code-border: rgba(15, 23, 42, 0.10);
+    --code-ink: #0F172A;
 
-    /* Overlays & scrollbars */
+    /* Permanently matte dark PTY terminal */
+    --terminal-bg: #0B0E14;
+    --terminal-chrome: #11161F;
+    --terminal-surface: #1A212E;
+    --terminal-line: rgba(241, 245, 249, 0.10);
+    --terminal-ink: #F1F5F9;
+    --terminal-muted: #94A3B8;
+    --terminal-faint: #64748B;
+
     --overlay-bg: #FFFFFF;
-    --overlay-tint: #FFFFFF;
-    --backdrop-scrim: rgba(17, 18, 20, 0.42);
-    --shadow-sm: 0 1px 3px rgba(17, 18, 20, 0.08);
-    --shadow-overlay: 0 4px 10px rgba(17, 18, 20, 0.12);
-    --scrollbar-thumb: rgba(17, 18, 20, 0.18);
-    --scrollbar-track: transparent;
-
-    /* Typography */
-    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-    --text-xs: 0.75rem;
-    --text-sm: 0.8125rem;
-    --text-base: 0.875rem;
-    --text-md: 0.9375rem;
-    --text-lg: 1.0625rem;
-    --text-xl: 1.25rem;
-    --text-display: 2.25rem;
-
-    /* Scale 4 spacing */
-    --sp-1: 4px;
-    --sp-2: 8px;
-    --sp-3: 12px;
-    --sp-4: 16px;
-    --sp-5: 20px;
-    --sp-6: 24px;
-    --sp-8: 32px;
-
-    /* Geometry */
-    --r-xs: 4px;
-    --r-sm: 6px;
-    --r-md: 8px;
-    --r-lg: 10px;
-    --r-pill: 999px;
-
-    /* Motion */
-    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --t-fast: 140ms;
-    --t-mid: 200ms;
-  }
-
-  [data-theme="dark"] {
-    color-scheme: dark;
-
-    /* Pure Neutral Carbon */
-    --canvas: #09090B;
-    --bay: #111113;
-    --surface: #18181B;
-    --surface-raised: #222226;
-
-    --line-subtle: #232327;
-    --line: #2E2E34;
-    --line-strong: #52525B;
-
-    --ink: #F4F4F5;
-    --ink-muted: #A1A1AA;
-    --ink-faint: #71717A;
-
-    --accent: #FAFAFA;
-    --accent-fg: #09090B;
-    --accent-ink: #09090B;
-    --accent-hover: #E4E4E7;
-    --accent-tint: rgba(250, 250, 250, 0.08);
-    --accent-border: rgba(250, 250, 250, 0.24);
-    --link: #60A5FA;
-    --focus-ring: #FAFAFA;
-
-    --pass: #4ADE80;
-    --pass-ink: #09090B;
-    --pass-tint: rgba(74, 222, 128, 0.10);
-    --pass-border: rgba(74, 222, 128, 0.28);
-
-    --warn: #FBBF24;
-    --warn-ink: #09090B;
-    --warn-tint: rgba(251, 191, 36, 0.10);
-    --warn-border: rgba(251, 191, 36, 0.28);
-
-    --fail: #F87171;
-    --fail-ink: #09090B;
-    --fail-tint: rgba(248, 113, 113, 0.10);
-    --fail-border: rgba(248, 113, 113, 0.28);
-
-    --flag: #C084FC;
-    --flag-tint: rgba(192, 132, 252, 0.10);
-    --flag-border: rgba(192, 132, 252, 0.28);
-
-    --hover-bg: rgba(250, 250, 250, 0.06);
-    --active-bg: rgba(250, 250, 250, 0.10);
-
-    --code-bg: #16161A;
-    --code-border: #26262C;
-    --code-ink: #E4E4E7;
-
-    --terminal-bg: #09090B;
-    --terminal-chrome: #111113;
-    --terminal-surface: #1A1A1E;
-    --terminal-line: #232327;
-    --terminal-ink: #E4E4E7;
-    --terminal-muted: #A1A1AA;
-    --terminal-faint: #71717A;
-
-    --overlay-bg: #141417;
-    --overlay-tint: #141417;
-    --backdrop-scrim: rgba(0, 0, 0, 0.65);
-    --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
-    --shadow-overlay: 0 6px 12px rgba(0, 0, 0, 0.45);
-    --scrollbar-thumb: rgba(250, 250, 250, 0.16);
+    --overlay-tint: #F8FAFC;
+    --backdrop-scrim: rgba(15, 23, 42, 0.44);
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.05);
+    --shadow-overlay: 0 10px 28px rgba(15, 23, 42, 0.14);
+    --scrollbar-thumb: rgba(15, 23, 42, 0.18);
     --scrollbar-track: transparent;
   }
 }

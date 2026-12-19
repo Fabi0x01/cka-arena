@@ -44,15 +44,19 @@
     background: var(--canvas);
     color: var(--ink);
     font-size: var(--text-base);
-    line-height: 1.5;
+    line-height: 1.55;
     text-align: start;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    caret-color: var(--ink);
+    text-rendering: optimizeLegibility;
+    caret-color: var(--accent);
+  }
+
+  h1, h2, h3 {
+    font-family: var(--display);
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--ink) 14%, transparent);
+    background: var(--accent-tint-strong);
     color: var(--ink);
   }
 
@@ -76,11 +80,20 @@
     font-family: var(--mono);
   }
 
-  .num, .timer, .exam-timer, .exam-pacing, .readiness-score, .crit-value, .cell {
+  .num,
+  .timer,
+  .exam-timer,
+  .exam-pacing,
+  .readiness-score,
+  .crit-value,
+  .cell,
+  .ov-score-val,
+  .kpi-value,
+  .roadmap-card-num,
+  .home-domain-pct {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Scrollbars */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -95,12 +108,6 @@
 
   ::-webkit-scrollbar-track {
     background: transparent;
-  }
-
-  @supports not (scrollbar-color: auto) {
-    .scroller {
-      scrollbar-width: auto;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -9,7 +9,7 @@ import time
 import uuid
 
 from app import bank, cluster, config, curriculum, db, llm_client, mastery
-from app.doctor import ClusterDoctor
+from app.doctor import ClusterDoctor, required_addons_for_envelope
 from app.models import ScenarioEnvelope
 from app.scenario_engine import ScenarioEngine
 from app.study import drills as study_drills, service as study_svc
@@ -60,6 +60,74 @@ def compute_item_credit(envelope: ScenarioEnvelope, report: dict) -> tuple[float
     return pass_ratio, earned_weight
 
 
+def build_semantic_checklist(
+    envelope: ScenarioEnvelope,
+    last_check: dict | None,
+    *,
+    is_blind: bool = False,
+) -> list[dict]:
+    """Map each ScenarioEnvelope check to its live verification status and evidence."""
+    result_by_id: dict[str, dict] = {}
+    if not is_blind and isinstance(last_check, dict):
+        for r in last_check.get("results") or []:
+            cid = r.get("check_id")
+            if cid:
+                result_by_id[str(cid)] = r
+
+    items: list[dict] = []
+    for idx, chk in enumerate(envelope.checks):
+        r = result_by_id.get(chk.id)
+        status = "PENDING"
+        evidence = None
+        hint = None
+        if not is_blind and r:
+            status = str(r.get("status") or "PENDING")
+            raw_ev = r.get("evidence")
+            if isinstance(raw_ev, dict) and raw_ev:
+                evidence = {k: v for k, v in list(raw_ev.items())[:4]}
+            if status == "FAIL":
+                hint = r.get("hint") or chk.failure_hint
+        items.append({
+            "index": idx,
+            "check_id": chk.id,
+            "description": chk.description,
+            "check_type": chk.type,
+            "weight_ratio": float(chk.weight_ratio or 1.0),
+            "status": status,
+            "evidence": evidence,
+            "hint": hint,
+        })
+    return items
+
+
+def _format_live_diagnosis(digest: dict, *, level: int) -> list[str]:
+    """Extract concise, spoiler-free diagnostic observations from namespace_digest."""
+    if not isinstance(digest, dict) or not digest:
+        return []
+    notes: list[str] = []
+    for ns, entry in digest.items():
+        if not isinstance(entry, dict):
+            continue
+        for pod in entry.get("pods") or []:
+            if not pod.get("ready"):
+                reason = pod.get("reason") or pod.get("phase") or "NotReady"
+                notes.append(f"[{ns}] Pod `{pod.get('name')}` is {pod.get('phase') or 'Unknown'} (ready=False, reason={reason}).")
+        for svc in entry.get("services") or []:
+            if int(svc.get("ready_endpoints") or 0) == 0 and svc.get("selector"):
+                notes.append(f"[{ns}] Service `{svc.get('name')}` has 0 ready endpoints (selector={svc.get('selector')}).")
+        for pvc in entry.get("pvcs") or []:
+            if pvc.get("phase") != "Bound":
+                notes.append(f"[{ns}] PVC `{pvc.get('name')}` is {pvc.get('phase') or 'Pending'} (storageClass={pvc.get('storageClassName')}).")
+        for ev in (entry.get("events") or [])[:2]:
+            notes.append(f"[{ns}] Warning {ev.get('reason')} on `{ev.get('object')}`: {str(ev.get('message') or '')[:120]}")
+        if level >= 2:
+            for log_entry in (entry.get("pod_logs") or [])[:1]:
+                tail_line = str(log_entry.get("tail") or "").splitlines()[-1][:140] if log_entry.get("tail") else ""
+                if tail_line:
+                    notes.append(f"[{ns}] Log `{log_entry.get('pod')}`: {tail_line}")
+    return notes[:6]
+
+
 class SessionService:
     def __init__(
         self,
@@ -101,7 +169,7 @@ class SessionService:
         with db.connect() as conn:
             rows = conn.execute(
                 "SELECT si.*, b.title, b.domain, b.difficulty, b.weight_pct, b.estimated_minutes,"
-                " b.archetype_id"
+                " b.calibrated_minutes, b.archetype_id"
                 " FROM session_items si JOIN bank_questions b ON b.id = si.bank_question_id"
                 " WHERE si.session_id = ? ORDER BY si.order_index",
                 (session_id,),
@@ -204,6 +272,24 @@ class SessionService:
         if not items:
             raise SessionError("bank_empty", "no published questions match this filter", 409)
 
+        if hasattr(self.doctor, "preflight"):
+            first_env = self._envelope(items[0]["id"])
+            req_addons = required_addons_for_envelope(first_env)
+            pf = await self.doctor.preflight(req_addons)
+            if not pf.get("api_ready"):
+                raise SessionError(
+                    "cluster_not_ready",
+                    "Cluster API (/readyz) is not ready — start the cluster first.",
+                    503,
+                )
+            if pf.get("missing_addons"):
+                names = ", ".join(a["name"] for a in pf["missing_addons"])
+                raise SessionError(
+                    "missing_addons",
+                    f"Missing required lab addon(s): {names}. Install them in Settings → Cluster Addons.",
+                    409,
+                )
+
         session_id = f"s-{uuid.uuid4().hex[:10]}"
         now = time.time()
         total_weight = sum(int(item.get("weight_pct") or item.get("weight") or 0) for item in items)
@@ -285,8 +371,42 @@ class SessionService:
         is_mock = session["mode"] == "mock_exam"
         if not (is_mock and already_mounted):
             envelope = self._envelope(item["bank_question_id"])
+            if hasattr(self.doctor, "preflight"):
+                pf = await self.doctor.preflight(required_addons_for_envelope(envelope))
+                if not pf.get("api_ready"):
+                    raise SessionError(
+                        "cluster_not_ready",
+                        "Cluster API (/readyz) is not ready — start the cluster first.",
+                        503,
+                    )
+                if pf.get("missing_addons"):
+                    names = ", ".join(a["name"] for a in pf["missing_addons"])
+                    raise SessionError(
+                        "missing_addons",
+                        f"Missing required lab addon(s): {names}. Install them in Settings → Cluster Addons.",
+                        409,
+                    )
             await self.engine.apply_setup(envelope)
             bank.record_usage(item["bank_question_id"])
+            if not is_mock and hasattr(self.engine, "pool"):
+                try:
+                    all_items = self._items(session_id)
+                    next_pending = next(
+                        (
+                            it for it in all_items
+                            if it["state"] == "pending" and int(it["order_index"]) > int(item["order_index"])
+                        ),
+                        None,
+                    )
+                    if next_pending:
+                        next_env = self._envelope(next_pending["bank_question_id"])
+                        if next_env.setup.namespaces:
+                            await self.engine.pool.prewarm(
+                                next_env.setup.namespaces,
+                                exclude=set(envelope.setup.namespaces),
+                            )
+                except Exception:
+                    pass
         now = time.time()
         with db.connect() as conn:
             conn.execute(
@@ -329,6 +449,36 @@ class SessionService:
                 )
         return bool(switched or item.get("context_switched"))
 
+    async def check_context_guard(self, session_id: str) -> dict:
+        """Compare live kubectl current-context against active question's expected context."""
+        session = self._session_row(session_id)
+        active = self._active_item(session_id)
+        if not active:
+            raise SessionError("no_active_item", "no active question in this session", 409)
+        expected_ctx = active.get("context_name") or config.KUBECTL_CONTEXT
+        actual_ctx: str | None = None
+        try:
+            actual_ctx = await cluster.current_context(timeout=4)
+        except Exception:
+            actual_ctx = None
+        matched: bool | None = (actual_ctx == expected_ctx) if actual_ctx else None
+        if matched is True and not active.get("context_switched"):
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE session_items SET context_switched = 1 WHERE id = ?",
+                    (active["id"],),
+                )
+        return {
+            "mode": session["mode"],
+            "variant": session.get("variant") or "study",
+            "expected_context": expected_ctx,
+            "actual_context": actual_ctx,
+            "matched": matched,
+            "mismatch": bool(session["mode"] == "mock_exam" and actual_ctx and actual_ctx != expected_ctx),
+            "command": f"kubectl config use-context {expected_ctx}",
+            "context_switched": bool(active.get("context_switched") or matched is True),
+        }
+
     # ------------------------------------------------------------ read
 
     async def get(self, session_id: str) -> dict:
@@ -367,6 +517,34 @@ class SessionService:
             )
             eff_weight = self._item_weight(norm_weights, active)
             arch_id = envelope.archetype_id or active.get("archetype_id")
+            related_topics = (
+                study_svc.topics_for_question(
+                    arch_id,
+                    domain=envelope.domain,
+                    title=envelope.title,
+                    subtopics=envelope.subtopics,
+                    prompt=envelope.prompt,
+                    limit=3,
+                )
+                if hasattr(study_svc, "topics_for_question")
+                else []
+            )
+            primary_topic_id = related_topics[0]["id"] if related_topics else (
+                study_svc.topic_id_for_archetype(arch_id) if hasattr(study_svc, "topic_id_for_archetype") else None
+            )
+            base_est = float(envelope.estimated_minutes or 5.0)
+            cal_est = active.get("calibrated_minutes")
+            eff_est = float(cal_est) if cal_est is not None else base_est
+            time_calibrated = bool(cal_est is not None and abs(float(cal_est) - base_est) >= 0.1)
+
+            current_kube_ctx: str | None = None
+            ctx_mismatch = False
+            if session["mode"] == "mock_exam" and session["status"] == "active":
+                try:
+                    current_kube_ctx = await cluster.current_context(timeout=3)
+                    ctx_mismatch = bool(current_kube_ctx and ctx_name and current_kube_ctx != ctx_name)
+                except Exception:
+                    current_kube_ctx = None
 
             active_payload = {
                 "item_id": active["id"],
@@ -380,6 +558,7 @@ class SessionService:
                 "check_pass_ratio": float(active.get("check_pass_ratio") or 0.0),
                 "notes_text": active.get("notes_text") or "",
                 "checked_tasks": checked_tasks,
+                "checklist": build_semantic_checklist(envelope, last_check, is_blind=is_blind),
                 "hints_used": int(active.get("hints_used") or 0),
                 "passed_at": active["passed_at"],
                 "started_at": active["started_at"],
@@ -387,6 +566,8 @@ class SessionService:
                 "last_entered_at": active.get("last_entered_at"),
                 "context_name": ctx_name,
                 "context_switched": bool(active.get("context_switched")),
+                "current_kube_context": current_kube_ctx,
+                "context_mismatch": ctx_mismatch,
                 "last_check": last_check,
                 "envelope": {
                     "id": envelope.id,
@@ -394,12 +575,16 @@ class SessionService:
                     "domain": envelope.domain,
                     "difficulty": envelope.difficulty,
                     "weight": eff_weight,
-                    "estimated_minutes": envelope.estimated_minutes,
+                    "estimated_minutes": eff_est,
+                    "base_estimated_minutes": base_est,
+                    "calibrated_minutes": float(cal_est) if cal_est is not None else None,
+                    "time_calibrated": time_calibrated,
                     "context_command": ctx_cmd,
                     "ssh_target": envelope.ssh_target,
                     "destructive": envelope.destructive,
                     "archetype_id": arch_id,
-                    "codex_topic_id": study_svc.topic_id_for_archetype(arch_id) if hasattr(study_svc, "topic_id_for_archetype") else None,
+                    "codex_topic_id": primary_topic_id,
+                    "related_topics": related_topics,
                     "prompt": prompt_text,
                     "copy_tokens": envelope.copy_tokens,
                     "docs_links": [link.model_dump() for link in envelope.docs_links],
@@ -452,7 +637,11 @@ class SessionService:
                     "weight": self._item_weight(norm_weights, item),
                     "earned_weight": float(item.get("earned_weight") or 0.0),
                     "check_pass_ratio": float(item.get("check_pass_ratio") or 0.0),
-                    "estimated_minutes": item["estimated_minutes"],
+                    "estimated_minutes": (
+                        float(item["calibrated_minutes"])
+                        if item.get("calibrated_minutes") is not None
+                        else item["estimated_minutes"]
+                    ),
                     "attempts": item["attempts"],
                     "started_at": item["started_at"],
                     "active_seconds": float(item.get("active_seconds") or 0.0),
@@ -476,7 +665,7 @@ class SessionService:
         if not active:
             raise SessionError("no_active_item", "no active question in this session", 409)
         self._collect_terminal_commands(session_id, active["id"])
-        await self._verify_context_switched(session_id, active)
+        ctx_guard = await self.check_context_guard(session_id)
         envelope = self._envelope(active["bank_question_id"])
         report = await self.engine.run_checks(envelope)
         now = time.time()
@@ -487,6 +676,19 @@ class SessionService:
         if active["id"] in norm_weights:
             earned_weight = round(eff_weight * pass_ratio, 2)
         new_attempts = int(active["attempts"] or 0) + (0 if report.get("infra_error") else 1)
+
+        try:
+            existing_checked = set(json.loads(active.get("checked_tasks_json") or "[]") or [])
+        except ValueError:
+            existing_checked = set()
+        pass_map = {
+            r.get("check_id"): r.get("status") == "PASS"
+            for r in (report.get("results") or [])
+            if r.get("check_id")
+        }
+        for idx, chk in enumerate(envelope.checks):
+            if pass_map.get(chk.id):
+                existing_checked.add(idx)
 
         with db.connect() as conn:
             conn.execute(
@@ -503,8 +705,15 @@ class SessionService:
             )
             conn.execute(
                 "UPDATE session_items SET attempts = ?, last_check_json = ?,"
-                " check_pass_ratio = ?, earned_weight = ? WHERE id = ?",
-                (new_attempts, json.dumps(report), pass_ratio, earned_weight, active["id"]),
+                " check_pass_ratio = ?, earned_weight = ?, checked_tasks_json = ? WHERE id = ?",
+                (
+                    new_attempts,
+                    json.dumps(report),
+                    pass_ratio,
+                    earned_weight,
+                    json.dumps(sorted(existing_checked)),
+                    active["id"],
+                ),
             )
             if passed_now:
                 conn.execute(
@@ -556,7 +765,7 @@ class SessionService:
             except Exception:
                 pass
         session_payload = await self.get(session_id)
-        return {"report": report, "session": session_payload}
+        return {"report": report, "session": session_payload, "context_guard": ctx_guard}
 
     async def skip(self, session_id: str) -> dict:
         session = self._session_row(session_id)
@@ -768,26 +977,45 @@ class SessionService:
         }
 
     async def get_hint_async(self, session_id: str, level: int = 1) -> dict:
-        """Async wrapper that optionally sharpens Level-1 Socratic guidance using configured LLM."""
+        """Async wrapper adding live cluster diagnostics and optional Level-1 LLM Socratic guidance."""
         payload = self.get_hint(session_id, level=level)
+        active = self._active_item(session_id)
+        if not active:
+            return payload
+        envelope = self._envelope(active["bank_question_id"])
+
+        live_digest: dict = {}
+        if hasattr(self.engine, "namespace_digest") and envelope.setup.namespaces:
+            try:
+                live_digest = await asyncio.wait_for(
+                    self.engine.namespace_digest(envelope.setup.namespaces),
+                    timeout=4.0,
+                )
+            except Exception:
+                live_digest = {}
+
+        live_diagnostics = _format_live_diagnosis(live_digest, level=int(payload["level"]))
+        payload["live_diagnostics"] = live_diagnostics
+        payload["live_digest"] = live_digest
+        if live_diagnostics and int(payload["level"]) in (1, 2):
+            diag_block = "\n".join(f"- {line}" for line in live_diagnostics)
+            payload["hint"] = f"{payload['hint']}\n\nLive cluster state:\n{diag_block}"
+
         if int(payload["level"]) != 1:
             return payload
         client = llm_client.LLMClient()
         if not client.is_configured():
             return payload
-        active = self._active_item(session_id)
-        if not active:
-            return payload
-        envelope = self._envelope(active["bank_question_id"])
         recent_cmds = self._command_history_for_item(active["id"])[-6:]
         failed = self._failed_checks_for_item(active)
-        if not recent_cmds and not failed:
+        if not recent_cmds and not failed and not live_diagnostics:
             return payload
         try:
             prompt_msg = (
                 f"Task: {envelope.title}\n"
                 f"Subtopics: {', '.join(envelope.subtopics)}\n"
                 f"Recent commands typed by candidate: {recent_cmds}\n"
+                f"Live cluster observations: {live_diagnostics[:4]}\n"
                 f"Failed check descriptions/evidence: {[{k: c.get(k) for k in ('description', 'evidence')} for c in failed[:2]]}\n\n"
                 "Write ONE concise Socratic guiding question (max 2 short sentences) helping the candidate spot what to inspect or verify next. "
                 "NEVER reveal YAML blocks, final commands, or the answer."
@@ -997,6 +1225,21 @@ class SessionService:
             solve_s = self._effective_solve_seconds(it, ref_end)
             coach = mastery.analyze_command_efficiency(cmds, envelope, solve_s)
             arch_id = envelope.archetype_id or it.get("archetype_id")
+            related_topics = (
+                study_svc.topics_for_question(
+                    arch_id,
+                    domain=envelope.domain,
+                    title=envelope.title,
+                    subtopics=envelope.subtopics,
+                    prompt=envelope.prompt,
+                    limit=3,
+                )
+                if hasattr(study_svc, "topics_for_question")
+                else []
+            )
+            primary_topic_id = related_topics[0]["id"] if related_topics else (
+                study_svc.topic_id_for_archetype(arch_id) if hasattr(study_svc, "topic_id_for_archetype") else None
+            )
             detailed_items.append({
                 "item_id": it["id"],
                 "order_index": it["order_index"],
@@ -1005,7 +1248,8 @@ class SessionService:
                 "domain": envelope.domain,
                 "difficulty": envelope.difficulty,
                 "archetype_id": arch_id,
-                "codex_topic_id": study_svc.topic_id_for_archetype(arch_id) if hasattr(study_svc, "topic_id_for_archetype") else None,
+                "codex_topic_id": primary_topic_id,
+                "related_topics": related_topics,
                 "weight": w,
                 "earned_weight": round(ew, 2),
                 "pass_ratio": float(it.get("check_pass_ratio") or (1.0 if it["state"] == "passed" else 0.0)),

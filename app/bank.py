@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import sys
 import time
 import unicodedata
@@ -13,6 +14,187 @@ import uuid
 
 from app import curriculum, db
 from app.models import ScenarioEnvelope
+
+LLM_MIN_QUALITY_SCORE = 70
+
+_TIER_MINUTE_BOUNDS: dict[str, tuple[float, float]] = {
+    "exam_standard": (3.0, 12.0),
+    "killer_hardcore": (5.0, 18.0),
+    "boss_fight": (8.0, 25.0),
+}
+
+
+def calibrated_minutes(
+    base_minutes: float | None,
+    avg_solve_seconds: float | None,
+    passed_count: int,
+    *,
+    difficulty: str = "exam_standard",
+) -> float:
+    """Blend author-estimated minutes with observed solve times via Bayesian shrinkage."""
+    base = float(base_minutes or 5.0)
+    if avg_solve_seconds is None or int(passed_count or 0) < 2:
+        return round(base, 1)
+    prior_weight = 3.0
+    n = float(passed_count)
+    blended_s = (base * 60.0 * prior_weight + float(avg_solve_seconds) * n) / (prior_weight + n)
+    raw_min = blended_s / 60.0
+    low, high = _TIER_MINUTE_BOUNDS.get(difficulty, (3.0, 20.0))
+    clamped = max(low, min(high, raw_min))
+    return round(round(clamped * 2.0) / 2.0, 1)
+
+
+def evaluate_question_quality(
+    env: ScenarioEnvelope,
+    *,
+    reviewer_score: int | float | None = None,
+    reviewer_report: dict | None = None,
+) -> dict:
+    """Deterministic 4-pillar quality gate for generated CKA scenarios."""
+    from app.pipeline import gates
+
+    blockers: list[str] = []
+    warnings: list[str] = []
+
+    prompt_text = env.prompt or ""
+    prompt_low = prompt_text.lower()
+    symptom_part = prompt_low.split("perform the following tasks")[0]
+
+    # Pillar 1: Prompt hygiene (0..25)
+    prompt_pts = 25
+    if "perform the following tasks" not in prompt_low:
+        prompt_pts -= 10
+        blockers.append("prompt missing 'Perform the following tasks'")
+    tasks_found = re.findall(r"(?m)^\s*\d+\.\s+\S", prompt_text)
+    if not tasks_found:
+        prompt_pts -= 6
+        warnings.append("prompt lacks numbered task steps")
+    if any(pat.search(symptom_part) for pat in gates._SPOILER_PATTERNS):
+        prompt_pts -= 12
+        blockers.append("symptom section leaks root cause / spoiler")
+    non_english_blob = prompt_text + " ".join(c.description for c in env.checks) + (env.reference_solution or "")
+    if re.search(r"[ãõáéíóúçêôàâÁÉÍÓÚÇÊÔÀÂ]", non_english_blob):
+        prompt_pts -= 8
+        warnings.append("non-English diacritics found in scenario text")
+    ns_errs = gates.neutral_namespace_errors(env)
+    if ns_errs:
+        prompt_pts -= 5
+        warnings.extend(ns_errs)
+    prompt_pts = max(0, prompt_pts)
+
+    # Pillar 2: Check rigor (0..25)
+    check_pts = 25
+    if not env.checks:
+        check_pts = 0
+        blockers.append("envelope has zero checks")
+    else:
+        p_errs = gates.param_errors(env)
+        if p_errs:
+            check_pts -= 12
+            blockers.extend(p_errs[:2])
+        c_errs = gates.consistency_errors(env)
+        if c_errs:
+            check_pts -= 8
+            warnings.extend(c_errs[:2])
+        etcd_errs = gates.etcd_snapshot_check_errors(env)
+        if etcd_errs:
+            check_pts -= 10
+            blockers.extend(etcd_errs[:2])
+        if len(env.checks) < 2:
+            check_pts -= 4
+            warnings.append("single-check scenario; 2+ checks recommended")
+    check_pts = max(0, check_pts)
+
+    # Pillar 3: Pedagogy & docs (0..25)
+    ped_pts = 25
+    if not env.copy_tokens:
+        ped_pts -= 4
+        warnings.append("copy_tokens is empty")
+    if not env.docs_links:
+        ped_pts -= 8
+        blockers.append("docs_links is empty")
+    else:
+        bad_docs = [l.url for l in env.docs_links if not l.url.startswith(gates.ALLOWED_DOC_DOMAINS)]
+        if bad_docs:
+            ped_pts -= 12
+            blockers.append(f"unauthorized docs_links domain: {bad_docs[0][:80]}")
+    non_empty_hints = [h for h in (env.hints or []) if str(h).strip()]
+    if len(non_empty_hints) < 2:
+        ped_pts -= 6
+        warnings.append("fewer than 2 progressive hints")
+    if not [c for c in (env.fast_solution_commands or []) if str(c).strip()]:
+        ped_pts -= 4
+        warnings.append("missing fast_solution_commands")
+    if not (env.reference_solution or "").strip():
+        ped_pts -= 5
+        warnings.append("missing reference_solution")
+    ped_pts = max(0, ped_pts)
+
+    # Pillar 4: Safety & cleanup (0..25)
+    safe_pts = 25
+    contents = (
+        list(env.setup.manifests)
+        + list(env.solution.manifests)
+        + list(env.setup.commands)
+        + list(env.solution.commands)
+        + list(env.cleanup.commands)
+        + list(env.cleanup.kubectl_commands)
+        + [nc.command for nc in env.setup.node_commands]
+        + [nc.command for nc in env.solution.node_commands]
+        + [nc.command for nc in env.cleanup.node_commands]
+    )
+    blob = "\n".join(contents)
+    low_blob = blob.lower()
+    blocked_hits = [pat for pat in gates.BLOCKLIST if pat in low_blob]
+    if blocked_hits:
+        safe_pts -= 25
+        blockers.append(f"blocklisted command: {blocked_hits[0]}")
+    destr_hits = [pat for pat in gates.DESTRUCTIVE_PATTERNS if pat in low_blob]
+    if destr_hits and not env.destructive:
+        safe_pts -= 15
+        blockers.append(f"destructive op without destructive=true: {destr_hits[0]}")
+    bad_imgs = [img for img in re.findall(r"image:\s*[\"']?([^\s\"']+)", blob) if not gates.image_allowed(img)]
+    if bad_imgs:
+        safe_pts -= 8
+        warnings.append(f"non-whitelisted or :latest image: {bad_imgs[0]}")
+    missing_ns = gates.namespace_errors(env)
+    if missing_ns:
+        safe_pts -= 12
+        blockers.extend(missing_ns)
+    clean_errs = gates.cluster_cleanup_errors(env)
+    if clean_errs:
+        safe_pts -= 8
+        warnings.extend(clean_errs)
+    boss_errs = gates.boss_fight_fault_errors(env)
+    if boss_errs:
+        safe_pts -= 10
+        warnings.extend(boss_errs)
+    safe_pts = max(0, safe_pts)
+
+    if reviewer_report and isinstance(reviewer_report, dict):
+        rev_blockers = reviewer_report.get("blockers") or []
+        for rb in rev_blockers:
+            if str(rb).strip():
+                blockers.append(f"reviewer: {str(rb).strip()[:160]}")
+
+    det_score = prompt_pts + check_pts + ped_pts + safe_pts
+    rev_int = int(round(float(reviewer_score))) if reviewer_score is not None else None
+    final_score = min(det_score, rev_int) if rev_int is not None else det_score
+    passed = (not blockers) and (final_score >= LLM_MIN_QUALITY_SCORE)
+    return {
+        "score": final_score,
+        "deterministic_score": det_score,
+        "reviewer_score": rev_int,
+        "passed": passed,
+        "blockers": blockers,
+        "warnings": warnings,
+        "breakdown": {
+            "prompt_hygiene": prompt_pts,
+            "check_rigor": check_pts,
+            "pedagogy_docs": ped_pts,
+            "safety_cleanup": safe_pts,
+        },
+    }
 
 # Official CNCF CKA domain weights (LLM_PIPELINE_SPEC §4)
 WEIGHTS: dict[str, int] = {
@@ -60,11 +242,28 @@ def publish_question(
     generator_meta: dict | None = None,
     quality_score: int | None = None,
     quality_report: dict | None = None,
+    enforce_quality_gate: bool = False,
 ) -> dict:
     digest = envelope_hash(env)
     fp = structural_fingerprint(env)
     now = time.time()
-    q_report_str = json.dumps(quality_report) if quality_report is not None else None
+    quality = evaluate_question_quality(
+        env,
+        reviewer_score=quality_score,
+        reviewer_report=quality_report,
+    )
+    merged_report = dict(quality_report or {})
+    merged_report["quality_gate"] = quality
+    eff_score = quality["score"] if enforce_quality_gate or quality_score is None else quality_score
+    effective_state = state
+    eff_probe_result = probe_result
+    quarantined_by_gate = False
+    if enforce_quality_gate and source == "llm" and state == "published" and not quality["passed"]:
+        effective_state = "draft"
+        quarantined_by_gate = True
+        reason = "; ".join(quality["blockers"] or [f"quality score {quality['score']} < {LLM_MIN_QUALITY_SCORE}"])
+        eff_probe_result = {"error": f"quality_gate: {reason[:550]}", "quality_gate": quality}
+    q_report_str = json.dumps(merged_report)
     with db.connect() as conn:
         existing = conn.execute(
             "SELECT id, state, archetype_id, envelope_json FROM bank_questions WHERE envelope_hash = ?",
@@ -72,7 +271,7 @@ def publish_question(
         ).fetchone()
         if existing:
             # Upgrade an existing draft with the same hash if now verified for publication
-            if existing["state"] == "draft" and state == "published":
+            if existing["state"] == "draft" and effective_state == "published":
                 conn.execute(
                     "UPDATE bank_questions SET envelope_json = ?, title = ?, state = 'published',"
                     " probe_result_json = ?, generator_meta_json = ?, archetype_id = ?, fingerprint = ?,"
@@ -82,16 +281,24 @@ def publish_question(
                     (
                         env.model_dump_json(),
                         env.title,
-                        json.dumps(probe_result) if probe_result else None,
+                        json.dumps(eff_probe_result) if eff_probe_result else None,
                         json.dumps(generator_meta) if generator_meta else None,
                         env.archetype_id,
                         fp,
-                        quality_score,
+                        eff_score,
                         q_report_str,
                         existing["id"],
                     ),
                 )
-                return {"id": existing["id"], "created": True, "upgraded": True}
+                return {
+                    "id": existing["id"],
+                    "created": True,
+                    "upgraded": True,
+                    "state": "published",
+                    "quarantined_by_gate": False,
+                    "quality_score": eff_score,
+                    "quality_gate": quality,
+                }
             if source == "seed" and existing["state"] == "published":
                 try:
                     prev_env = json.loads(existing["envelope_json"] or "{}")
@@ -149,13 +356,21 @@ def publish_question(
                     )
                 return {"id": seed_row["id"], "created": False}
 
-        if state == "published":
+        if effective_state == "published":
             dup = conn.execute(
                 "SELECT id FROM bank_questions WHERE fingerprint = ? AND state = 'published'",
                 (fp,),
             ).fetchone()
             if dup:
-                return {"id": dup["id"], "created": False, "dedup": "fingerprint"}
+                return {
+                    "id": dup["id"],
+                    "created": False,
+                    "dedup": "fingerprint",
+                    "state": "published",
+                    "quarantined_by_gate": False,
+                    "quality_score": eff_score,
+                    "quality_gate": quality,
+                }
 
         question_id = f"q-{uuid.uuid4().hex[:12]}"
         conn.execute(
@@ -175,17 +390,24 @@ def publish_question(
                 env.weight,
                 env.estimated_minutes,
                 source,
-                state,
+                effective_state,
                 now,
-                json.dumps(probe_result) if probe_result else None,
+                json.dumps(eff_probe_result) if eff_probe_result else None,
                 json.dumps(generator_meta) if generator_meta else None,
                 env.archetype_id,
                 fp,
-                quality_score,
+                eff_score,
                 q_report_str,
             ),
         )
-    return {"id": question_id, "created": True}
+    return {
+        "id": question_id,
+        "created": True,
+        "state": effective_state,
+        "quarantined_by_gate": quarantined_by_gate,
+        "quality_score": eff_score,
+        "quality_gate": quality,
+    }
 
 
 def coverage() -> list[dict]:
@@ -262,7 +484,7 @@ def list_questions(
             f"SELECT COUNT(*) AS n FROM bank_questions WHERE {where}", params
         ).fetchone()["n"]
         rows = conn.execute(
-            f"SELECT id, title, domain, difficulty, weight_pct, estimated_minutes,"
+            f"SELECT id, title, domain, difficulty, weight_pct, estimated_minutes, calibrated_minutes,"
             f" source, state, times_used, last_used_at, first_try_pass_count,"
             f" avg_solve_seconds, archetype_id, retired_reason, created_at, probe_result_json,"
             f" quality_score"
@@ -343,10 +565,25 @@ def update_after_probe(
     probe_result: dict | None = None,
     quality_score: int | None = None,
     quality_report: dict | None = None,
+    enforce_quality_gate: bool = False,
 ) -> bool:
     digest = envelope_hash(env)
     fp = structural_fingerprint(env)
-    q_report_str = json.dumps(quality_report) if quality_report is not None else None
+    quality = evaluate_question_quality(
+        env,
+        reviewer_score=quality_score,
+        reviewer_report=quality_report,
+    )
+    merged_report = dict(quality_report or {})
+    merged_report["quality_gate"] = quality
+    eff_score = quality["score"] if enforce_quality_gate or quality_score is None else quality_score
+    effective_state = state
+    eff_probe_result = probe_result
+    if enforce_quality_gate and state == "published" and not quality["passed"]:
+        effective_state = "draft"
+        reason = "; ".join(quality["blockers"] or [f"quality score {quality['score']} < {LLM_MIN_QUALITY_SCORE}"])
+        eff_probe_result = {"error": f"quality_gate: {reason[:550]}", "quality_gate": quality}
+    q_report_str = json.dumps(merged_report)
     with db.connect() as conn:
         cur = conn.execute(
             "UPDATE bank_questions SET envelope_json = ?, envelope_hash = ?, title = ?,"
@@ -358,11 +595,11 @@ def update_after_probe(
                 env.model_dump_json(),
                 digest,
                 env.title,
-                state,
-                json.dumps(probe_result) if probe_result else None,
+                effective_state,
+                json.dumps(eff_probe_result) if eff_probe_result else None,
                 env.archetype_id,
                 fp,
-                quality_score,
+                eff_score,
                 q_report_str,
                 question_id,
             ),
@@ -427,7 +664,8 @@ def record_pass(question_id: str, solve_seconds: float, *, first_try: bool) -> N
     solve_seconds = max(1.0, float(solve_seconds))
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT avg_solve_seconds, first_try_pass_count FROM bank_questions WHERE id = ?",
+            "SELECT avg_solve_seconds, first_try_pass_count, estimated_minutes, difficulty"
+            " FROM bank_questions WHERE id = ?",
             (question_id,),
         ).fetchone()
         if not row:
@@ -442,12 +680,39 @@ def record_pass(question_id: str, solve_seconds: float, *, first_try: bool) -> N
             new_avg = solve_seconds
         else:
             new_avg = ((float(prev_avg) * max(0, n - 1)) + solve_seconds) / n
+        cal = calibrated_minutes(
+            row["estimated_minutes"],
+            new_avg,
+            n,
+            difficulty=str(row["difficulty"] or "exam_standard"),
+        )
         ftp_inc = 1 if first_try else 0
         conn.execute(
-            "UPDATE bank_questions SET avg_solve_seconds = ?, first_try_pass_count = first_try_pass_count + ?"
-            " WHERE id = ?",
-            (round(new_avg, 1), ftp_inc, question_id),
+            "UPDATE bank_questions SET avg_solve_seconds = ?, calibrated_minutes = ?,"
+            " first_try_pass_count = first_try_pass_count + ? WHERE id = ?",
+            (round(new_avg, 1), cal, ftp_inc, question_id),
         )
+
+
+def recalibrate_bank_times() -> dict:
+    """Recompute calibrated_minutes across all questions with historical solve telemetry."""
+    updated = 0
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT b.id, b.estimated_minutes, b.avg_solve_seconds, b.difficulty,"
+            " (SELECT COUNT(*) FROM session_items si WHERE si.bank_question_id = b.id AND si.state = 'passed') AS passed_n"
+            " FROM bank_questions b WHERE b.avg_solve_seconds IS NOT NULL"
+        ).fetchall()
+        for r in rows:
+            cal = calibrated_minutes(
+                r["estimated_minutes"],
+                r["avg_solve_seconds"],
+                int(r["passed_n"] or 0),
+                difficulty=str(r["difficulty"] or "exam_standard"),
+            )
+            conn.execute("UPDATE bank_questions SET calibrated_minutes = ? WHERE id = ?", (cal, r["id"]))
+            updated += 1
+    return {"recalibrated": updated}
 
 
 def largest_remainder(total: int, weights: dict[str, int]) -> dict[str, int]:
@@ -488,7 +753,8 @@ def draw_exam_sample(
     with db.connect() as conn:
         raw_rows = conn.execute(
             "SELECT id, domain, difficulty, weight_pct, weight_pct AS weight,"
-            " estimated_minutes,"
+            " COALESCE(calibrated_minutes, estimated_minutes) AS estimated_minutes,"
+            " calibrated_minutes,"
             " COALESCE(title, json_extract(envelope_json, '$.title')) AS title,"
             " times_used, archetype_id,"
             " CASE WHEN json_valid(envelope_json)"

@@ -1,144 +1,212 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>CKA Arena</title>
+  <meta name="color-scheme" content="dark">
+  <title>CKA Arena — Kubernetes Mastery Studio</title>
   <script>
     (function () {
-      var t = localStorage.getItem("cka_theme") || "light";
-      document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
+      var t = localStorage.getItem("cka_theme_v2") || "dark";
+      var next = t === "light" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      var m = document.querySelector('meta[name="color-scheme"]');
+      if (m) m.setAttribute("content", next);
     })();
   </script>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111214' stroke-width='2'%3E%3Cpath d='M12 2.5 21 7.8v8.4L12 21.5 3 16.2V7.8l9-5.3Z'/%3E%3Cpath d='M12 7.5 16.5 10v4L12 16.5 7.5 14v-4L12 7.5Z'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232DD4BF' stroke-width='2'%3E%3Cpath d='M12 2.5 21 7.8v8.4L12 21.5 3 16.2V7.8l9-5.3Z'/%3E%3Cpath d='M12 7.5 16.5 10v4L12 16.5 7.5 14v-4L12 7.5Z'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/css/tokens.css?v=7.0">
-  <link rel="stylesheet" href="/static/css/base.css?v=7.0">
-  <link rel="stylesheet" href="/static/css/layout.css?v=7.0">
-  <link rel="stylesheet" href="/static/css/components.css?v=7.0">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="/static/css/tokens.css?v=9.2">
+  <link rel="stylesheet" href="/static/css/base.css?v=9.2">
+  <link rel="stylesheet" href="/static/css/layout.css?v=9.2">
+  <link rel="stylesheet" href="/static/css/components.css?v=9.2">
   <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
-  <link rel="stylesheet" href="/static/css/views.css?v=7.0">
+  <link rel="stylesheet" href="/static/css/views.css?v=9.2">
 </head>
 <body>
 <div class="app-shell">
-  <aside class="rail">
-    <div class="rail-brand" title="CKA Arena">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 2.5 21 7.8v8.4L12 21.5 3 16.2V7.8l9-5.3Z"/>
-        <path d="M12 7.5 16.5 10v4L12 16.5 7.5 14v-4L12 7.5Z"/>
-      </svg>
+  <!-- 60px Glassmorphic Sticky Top Navigation Bar -->
+  <header class="app-nav" aria-label="Primary navigation">
+    <div class="nav-left">
+      <button type="button" class="nav-brand" id="btn-brand-home" title="CKA Arena — Overview (⌥H)">
+        <span class="nav-brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.5 21 7.8v8.4L12 21.5 3 16.2V7.8l9-5.3Z"/>
+            <path d="M12 7.5 16.5 10v4L12 16.5 7.5 14v-4L12 7.5Z"/>
+          </svg>
+        </span>
+        <span class="nav-brand-name">CKA Arena</span>
+      </button>
+      <span class="nav-brand-tag" id="exam-mode-badge">Session</span>
     </div>
 
-    <nav class="rail-nav">
-      <button type="button" class="rail-btn on" id="btn-view-arena" title="Arena Workspace (⌘1)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-      </button>
-      <button type="button" class="rail-btn" id="btn-view-readiness" title="CKA Readiness &amp; Skill Tree (⌘2)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
-      </button>
-      <button type="button" class="rail-btn" id="btn-view-studio" title="Scenario Studio &amp; Bank (⌘3)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
-      </button>
-      <button type="button" class="rail-btn" id="btn-view-settings" title="Cluster &amp; Settings (⌘4)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-      </button>
-      <button type="button" class="rail-btn" id="btn-view-study" title="Study Path (⌘5)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-      </button>
+    <!-- Centered 4 Learner Pillars (hidden during Exam Focus Mode) -->
+    <nav class="nav-pillars" aria-label="Learning pillars">
+      <button type="button" class="nav-tab on" id="btn-view-home" title="Overview Command Center (⌥H)">Overview</button>
+      <button type="button" class="nav-tab" id="btn-view-study" title="Curriculum Roadmap &amp; Lessons (⌘5)">Curriculum</button>
+      <button type="button" class="nav-tab" id="btn-view-arena" title="Exam Lab &amp; Terminal Cockpit (⌘1)">Exam Lab</button>
+      <button type="button" class="nav-tab" id="btn-view-readiness" title="Progress &amp; Certification Gate (⌘2)">Progress</button>
     </nav>
 
-    <div class="rail-divider"></div>
-
-    <button type="button" class="rail-btn" id="btn-palette" title="Command Palette (⌘K)">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"/></svg>
-    </button>
-
-    <div class="rail-spacer"></div>
-
-    <div class="rail-footer">
-      <button type="button" class="rail-btn" id="btn-theme-toggle" title="Switch to Dark theme" aria-label="Switch to Dark theme">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      </button>
-      <button type="button" class="power-rail-btn" id="power-rail-btn" data-state="unknown" popovertarget="power-menu" title="Cluster Power &amp; Status">
-        <span class="dot"></span>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
-      </button>
-      <div class="anchored-menu" id="power-menu" popover="auto"></div>
-      <button type="button" class="rail-btn" id="btn-shortcuts" title="Keyboard Shortcuts (⌘/)">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <!-- Exam Focus Mode Center Bar (shown only when session active) -->
+    <div class="exam-header-bar" id="exam-header-bar">
+      <div class="queue" id="queue" hidden></div>
+      <span class="exam-timer" id="exam-timer" hidden>120:00</span>
+      <span class="exam-pacing" id="exam-pacing" hidden></span>
+      <button type="button" class="btn sm danger" id="btn-end-session" hidden title="End active session &amp; clean cluster">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        End Session
       </button>
     </div>
-  </aside>
+
+    <!-- Right Compact Utility Cluster -->
+    <div class="nav-right">
+      <button type="button" class="nav-util-btn" id="btn-view-studio" title="Scenario Studio &amp; Bank (⌘3)">
+        <span class="util-label">Studio</span>
+        <span class="nav-badge" id="studio-nav-badge" hidden>0</span>
+      </button>
+
+      <button type="button" class="power-rail-btn" id="power-rail-btn" data-state="unknown" popovertarget="power-menu" title="Cluster Power &amp; Status">
+        <span class="dot"></span>
+        <span class="power-rail-label" id="power-rail-label">Checking…</span>
+      </button>
+
+      <button type="button" class="nav-util-btn" id="btn-palette" title="Command Palette (⌘K)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <button type="button" class="nav-icon-btn" id="btn-view-settings" title="Cluster &amp; Settings (⌘4)" aria-label="Settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      </button>
+
+      <button type="button" class="nav-icon-btn" id="btn-theme-toggle" title="Switch to Light theme" aria-label="Switch to Light theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
+
+      <button type="button" class="nav-icon-btn" id="btn-shortcuts" title="Keyboard Shortcuts (⌘/)" aria-label="Keyboard Shortcuts">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </button>
+
+      <button type="button" class="btn sm primary" id="btn-practice">+ New Session</button>
+    </div>
+  </header>
 
   <div class="stage">
-    <header class="topbar">
-      <div class="topbar-context">
-        <span class="topbar-view-title" id="topbar-view-title">Arena</span>
-        <div class="queue" id="queue"></div>
+    <!-- ==================== 1. OVERVIEW (CKA Pass Command Center) ==================== -->
+    <div class="view-panel active" id="view-home">
+      <div class="page-container" id="home-root">
+        <div class="progress-list"><div class="row">Loading Overview telemetry…</div></div>
       </div>
-      <div class="topbar-right">
-        <span class="exam-timer" id="exam-timer" hidden>120:00</span>
-        <span class="exam-pacing" id="exam-pacing" hidden></span>
-        <button type="button" class="btn sm ghost" id="btn-topbar-palette" title="Command Palette (⌘K)">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <kbd>⌘K</kbd>
-        </button>
-        <button type="button" class="btn sm danger" id="btn-end-session" hidden title="End active session &amp; clean cluster">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
-          End Session
-        </button>
-        <button type="button" class="btn sm primary" id="btn-practice">New Session</button>
-      </div>
-    </header>
+    </div>
 
-    <main class="workspace" id="content">
+    <!-- ==================== 2. EXAM LAB (Full-Width Launchpad <-> Split Cockpit) ==================== -->
+    <main class="workspace arena-launchpad-mode" id="content" hidden>
       <section class="bay-col" id="col-question">
         <div class="bay-scroll" id="q-scroll">
-          <div id="workspace-empty" class="empty-state">
-            <div class="empty-head">
-              <h2>CKA Practice Arena</h2>
-              <p>Practice real Kubernetes tasks on a live 3-node cluster, run a timed 120-minute Blind Mock Exam, or drill weak archetypes.</p>
-            </div>
-            <div class="mission-grid">
-              <button type="button" class="mission-btn" id="quick-study">
-                <div class="mission-btn-top">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                  <span>Study Mode (5)</span>
+          <!-- Mode A: Full-Width Exam Lab Launchpad (replaces dead black terminal) -->
+          <div id="workspace-empty" class="launchpad-wrap">
+            <section class="launchpad-hero">
+              <div class="launchpad-hero-copy">
+                <div class="ov-eyebrow">Exam Simulation · Real 3-Node kubeadm Lab</div>
+                <h2>120-Minute Blind Mock Exam</h2>
+                <p>Full-fidelity timed simulation matching official CNCF exam conditions. Operate across real nodes with zero hints, strict kubectl context guards, and automated post-exam grading.</p>
+                <div class="pill-row">
+                  <button type="button" class="btn lg primary" id="quick-blind">Start 120m Blind Mock</button>
+                  <button type="button" class="btn lg" id="empty-practice">Configure Custom Session</button>
                 </div>
-                <span class="mission-btn-desc">Immediate check feedback, progressive hints L1–L3, Speed Coach post-mortem.</span>
-              </button>
-              <button type="button" class="mission-btn" id="quick-blind">
-                <div class="mission-btn-top">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  <span>Blind Mock Exam (15)</span>
+              </div>
+              <div class="launchpad-weights-card">
+                <div class="section-title" style="margin-block-end:4px">
+                  <span>CNCF Exam Weight Breakdown</span>
+                  <span class="mono">66% Pass · 75% Gate</span>
                 </div>
-                <span class="mission-btn-desc">120-minute PSI simulation. Free non-destructive navigation, graded on Submit.</span>
-              </button>
-              <button type="button" class="mission-btn" id="quick-weak">
-                <div class="mission-btn-top">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
-                  <span>Weakness Drill (5)</span>
+                <div class="launchpad-weight-row">
+                  <div class="launchpad-weight-lbl"><span>Troubleshooting</span><strong>30%</strong></div>
+                  <div class="ov-bar-track"><div class="ov-bar-fill" style="--p:0.30"></div></div>
                 </div>
-                <span class="mission-btn-desc">Prioritizes SM-2 due reviews, weakest archetypes, and unpracticed topics.</span>
-              </button>
-              <button type="button" class="mission-btn" id="quick-speed">
-                <div class="mission-btn-top">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                  <span>Speed Blitz (5)</span>
+                <div class="launchpad-weight-row">
+                  <div class="launchpad-weight-lbl"><span>Cluster Architecture</span><strong>25%</strong></div>
+                  <div class="ov-bar-track"><div class="ov-bar-fill" style="--p:0.25"></div></div>
                 </div>
-                <span class="mission-btn-desc">Short high-frequency tasks calibrated for imperative kubectl speed.</span>
+                <div class="launchpad-weight-row">
+                  <div class="launchpad-weight-lbl"><span>Services &amp; Networking</span><strong>20%</strong></div>
+                  <div class="ov-bar-track"><div class="ov-bar-fill" style="--p:0.20"></div></div>
+                </div>
+                <div class="launchpad-weight-row">
+                  <div class="launchpad-weight-lbl"><span>Workloads &amp; Scheduling</span><strong>15%</strong></div>
+                  <div class="ov-bar-track"><div class="ov-bar-fill" style="--p:0.15"></div></div>
+                </div>
+                <div class="launchpad-weight-row">
+                  <div class="launchpad-weight-lbl"><span>Storage</span><strong>10%</strong></div>
+                  <div class="ov-bar-track"><div class="ov-bar-fill" style="--p:0.10"></div></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="launchpad-modes-grid">
+              <button type="button" class="launchpad-mode-card" id="quick-study">
+                <div class="launchpad-mode-top">
+                  <span class="launchpad-mode-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                  <span class="badge">UNTIMED</span>
+                </div>
+                <h3>Guided Study Session (5)</h3>
+                <p>Practice at your own pace with immediate check feedback, progressive L1–L3 hints, contextual Lesson modal, Live Topology, and Speed Coach post-mortem.</p>
+                <span class="launchpad-mode-cta"><span>Launch Guided Session</span><span>→</span></span>
               </button>
-            </div>
-            <div id="empty-daily-mission" class="progress-list" style="margin-block-end:12px" hidden></div>
-            <div class="pill-row">
-              <button type="button" class="btn primary" id="empty-practice">Configure Practice</button>
-              <button type="button" class="btn" id="empty-generate">Open Studio</button>
-            </div>
+
+              <button type="button" class="launchpad-mode-card" id="quick-weak">
+                <div class="launchpad-mode-top">
+                  <span class="launchpad-mode-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+                  </span>
+                  <span class="badge">ADAPTIVE</span>
+                </div>
+                <h3>Weakness Repair Lab (5)</h3>
+                <p>Targets your lowest-scoring exam archetypes, overdue FSRS spaced-repetition reviews, and unpracticed high-yield topics to raise your domain floor.</p>
+                <span class="launchpad-mode-cta"><span>Start Repair Lab</span><span>→</span></span>
+              </button>
+
+              <button type="button" class="launchpad-mode-card" id="quick-speed">
+                <div class="launchpad-mode-top">
+                  <span class="launchpad-mode-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  </span>
+                  <span class="badge">PACING</span>
+                </div>
+                <h3>Speed Blitz (5)</h3>
+                <p>Short high-frequency imperative tasks engineered to build muscle memory with kubectl generators and keep your pacing below 1.0x target time.</p>
+                <span class="launchpad-mode-cta"><span>Start Speed Blitz</span><span>→</span></span>
+              </button>
+            </section>
+
+            <section class="launchpad-bottom-grid">
+              <div class="ov-surface-card" style="padding:20px">
+                <div class="section-title" style="margin-block-end:6px">
+                  <span>Today's Mission</span>
+                  <button type="button" class="ov-section-link" id="empty-generate">Open Studio →</button>
+                </div>
+                <div id="empty-daily-mission" class="progress-list" hidden></div>
+              </div>
+
+              <div class="ov-surface-card" style="padding:20px">
+                <div class="section-title" style="margin-block-end:6px">
+                  <span>Free Practice Sandbox</span>
+                  <span class="mono">3-node lab</span>
+                </div>
+                <p style="font-size:var(--text-xs);color:var(--ink-muted);line-height:1.55">Open an ungraded workstation shell for ad-hoc kubectl experiments, YAML dry-runs, or SSH access to cluster nodes.</p>
+                <div class="pill-row" style="margin-block-start:auto">
+                  <button type="button" class="btn primary" id="btn-open-scratch-terminal">Open Free Scratch Terminal</button>
+                </div>
+              </div>
+            </section>
           </div>
 
+          <!-- Loading Skeleton -->
           <div id="workspace-loading" class="skeleton-group" hidden>
             <div class="skeleton-head">
               <span class="spinner"></span>
@@ -146,6 +214,7 @@
             </div>
           </div>
 
+          <!-- Mode B: Active Exam Task Briefing -->
           <div id="workspace-body" hidden>
             <div class="meta-row">
               <span class="meta-domain" id="q-domain"></span>
@@ -160,6 +229,7 @@
             <div class="triage-banner" id="q-triage-alert" hidden>
               <span>Time-box exceeded — consider Flag &amp; Next → to protect your 66% exam pacing.</span>
             </div>
+            <div class="context-guard-banner" id="q-context-guard" hidden></div>
 
             <div class="context-strip">
               <span class="label">Context &amp; Node Access</span>
@@ -204,7 +274,7 @@
           </div>
         </div>
 
-        <footer class="action-bar">
+        <footer class="action-bar" id="arena-action-bar">
           <button type="button" class="btn sm ghost" id="btn-reset" title="Reset scenario">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
             Reset
@@ -214,6 +284,14 @@
             Skip
           </button>
           <button type="button" class="btn sm ghost" id="btn-flag" hidden title="Flag for review">Flag</button>
+          <button type="button" class="btn sm ghost" id="btn-lesson" hidden title="Open topic lesson for this question (Study Mode)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            Lesson
+          </button>
+          <button type="button" class="btn sm ghost" id="btn-topology" hidden title="Open Live Network Topology Visualizer (Study Mode)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>
+            Topology
+          </button>
           <button type="button" class="btn sm ghost" id="btn-hint" title="Reveal progressive hint">Hint</button>
           <button type="button" class="btn sm ghost" id="btn-retire" title="Report &amp; retire broken question">Report</button>
           <div class="grow"></div>
@@ -221,10 +299,7 @@
           <button type="button" class="btn sm primary" id="btn-submit-exam" hidden>Submit Exam</button>
           <button type="button" class="btn sm ghost" id="btn-prev" hidden>← Prev</button>
           <button type="button" class="btn sm" id="btn-next" disabled>Next →</button>
-          <button type="button" class="btn sm primary" id="btn-show-terminal" hidden title="Show built-in terminal (⌘\)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-            Show Terminal
-          </button>
+          <button type="button" class="btn sm primary" id="btn-show-terminal" hidden title="Show built-in terminal (⌘\)">Show Terminal</button>
         </footer>
       </section>
 
@@ -252,6 +327,7 @@
           </div>
           <span class="term-workdir" id="term-workdir"></span>
           <div class="grow"></div>
+          <button type="button" class="btn sm ghost" id="btn-exit-scratch" hidden title="Back to Exam Launchpad">← Launchpad</button>
           <button type="button" class="btn sm ghost" id="btn-term-search" title="Search scrollback (⌘F)">Find</button>
           <button type="button" class="btn sm ghost" id="btn-zen" title="Zen Terminal (⌘B)">Zen</button>
           <button type="button" class="btn sm ghost" id="btn-native" title="Hide built-in terminal for native iTerm2/Ghostty (⌘\)">Native</button>
@@ -261,49 +337,81 @@
       </section>
     </main>
 
+    <!-- ==================== 3. PROGRESS (Tabbed Executive Hub) ==================== -->
     <div class="view-panel" id="view-readiness">
-      <section class="bay-col">
-        <div class="bay-scroll">
-          <header class="view-head">
-            <h1>CKA Exam Readiness</h1>
-            <p>Go/No-Go readiness across CNCF CKA domains (passing bar 66%), weighted mocks, SM-2 mastery, syllabus breadth, and speed pacing.</p>
-          </header>
-          <div class="readiness-hero" id="readiness-summary">
-            <div class="row">Loading readiness metrics…</div>
+      <div class="page-container">
+        <header class="exec-head">
+          <div>
+            <h1>Exam Readiness &amp; Mastery</h1>
+            <p>Weighted readiness across 71 CKA exam archetypes, FSRS spaced-repetition retention, Certification Gate streak, and live mock history.</p>
           </div>
-          <div id="daily-workout-card" class="workout-card" style="margin-block-start:12px">
-            <div class="row">Loading 15-min interleaved FSRS workout…</div>
-          </div>
-          <div id="daily-mission-card" class="progress-list" style="margin-block-start:12px">
-            <div class="row">Loading today’s study mission…</div>
-          </div>
-          <div class="field-row" style="margin-block-start:10px;align-items:flex-end">
-            <label class="field">
-              <span>Target CKA exam date</span>
-              <input class="input" id="exam-target-date" type="date">
-            </label>
-            <button type="button" class="btn sm" id="btn-save-exam-date">Save exam date</button>
-          </div>
-          <div class="crit-grid" id="readiness-criteria"></div>
-          <div class="section-title" style="margin-block-start:20px">Targeted Drills</div>
           <div class="pill-row">
-            <button type="button" class="btn sm primary" id="btn-drill-weak">Weakness Drill (5)</button>
-            <button type="button" class="btn sm" id="btn-drill-speed">Speed Blitz (5)</button>
-            <button type="button" class="btn sm" id="btn-drill-replay">Mistake Replay (5)</button>
-            <button type="button" class="btn sm" id="btn-drill-blind">Blind Mock Exam (15)</button>
             <button type="button" class="btn sm ghost" id="btn-readiness-refresh">Refresh</button>
+            <button type="button" class="btn primary" id="btn-progress-start-workout">Start 15-Min Workout</button>
           </div>
-          <div class="section-title" style="margin-block-start:20px">Recent Mock Exams</div>
-          <div class="trend-chart" id="mock-trend-chart" hidden></div>
-          <div class="progress-list" id="recent-mocks-body"><div class="row">Loading…</div></div>
+        </header>
+
+        <div class="kpi-grid" id="readiness-kpi-grid">
+          <div class="kpi-card"><span class="label">Readiness Score</span><div class="kpi-value">—</div></div>
+          <div class="kpi-card"><span class="label">Archetypes Cleared</span><div class="kpi-value">—</div></div>
+          <div class="kpi-card"><span class="label">FSRS Retention</span><div class="kpi-value">—</div></div>
+          <div class="kpi-card"><span class="label">Qualifying Streak</span><div class="kpi-value">—</div></div>
         </div>
-      </section>
-      <section class="bay-col">
-        <div class="bay-scroll">
-          <header class="view-head">
-            <h1>CNCF CKA Skill Tree</h1>
-            <p>Filter all 71 curriculum archetypes by domain or FSRS status, launch targeted Practice, or trigger AI Generation directly.</p>
-          </header>
+
+        <nav class="page-tabs" aria-label="Progress sections">
+          <button type="button" class="page-tab on" id="readiness-tab-overview">Overview &amp; Cert Gate</button>
+          <button type="button" class="page-tab" id="readiness-tab-skills">71-Archetype Skill Matrix</button>
+          <button type="button" class="page-tab" id="readiness-tab-mocks">Mock Exam History</button>
+        </nav>
+
+        <!-- Tab 1: Overview & Cert Gate -->
+        <section id="readiness-pane-overview" class="progress-overview-grid">
+          <div class="stack">
+            <div class="readiness-hero" id="readiness-summary">
+              <div class="row">Loading readiness metrics…</div>
+            </div>
+            <div id="certification-gate-card" class="cert-gate-card">
+              <div class="row">Loading Certification Gate status…</div>
+            </div>
+            <div class="crit-grid" id="readiness-criteria"></div>
+            <div class="ov-surface-card" style="padding:20px" id="progress-domain-bars-card">
+              <div class="section-title" style="margin-block-end:6px">
+                <span>Per-Domain Accuracy</span>
+                <span class="mono">55% floor</span>
+              </div>
+              <div id="progress-domain-bars" class="stack" style="gap:12px"></div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div id="daily-workout-card" class="workout-card">
+              <div class="row">Loading 15-min interleaved FSRS workout…</div>
+            </div>
+            <div class="ov-surface-card" style="padding:20px">
+              <div class="section-title" style="margin-block-end:6px">
+                <span>Weakest Archetypes Priority</span>
+                <button type="button" class="ov-section-link" id="btn-jump-skills">Full Matrix →</button>
+              </div>
+              <div id="progress-weak-list" class="weak-list"><div class="row">Loading…</div></div>
+            </div>
+            <div class="ov-surface-card" style="padding:20px">
+              <div class="section-title" style="margin-block-end:6px"><span>Target Exam Date</span></div>
+              <div class="field-row" style="align-items:flex-end">
+                <label class="field" style="margin-block-end:0">
+                  <span>Target CKA exam date</span>
+                  <input class="input" id="exam-target-date" type="date">
+                </label>
+                <button type="button" class="btn" id="btn-save-exam-date">Save date</button>
+              </div>
+            </div>
+            <div id="daily-mission-card" class="progress-list">
+              <div class="row">Loading today’s study mission…</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: 71-Archetype Skill Matrix -->
+        <section id="readiness-pane-skills" hidden>
           <div class="skill-toolbar">
             <div class="skill-toolbar-row" id="skill-domain-filters"></div>
             <div class="skill-toolbar-row">
@@ -318,139 +426,183 @@
             </div>
           </div>
           <div id="skill-tree-body" class="skill-tree">Loading skill tree…</div>
-        </div>
-      </section>
+        </section>
+
+        <!-- Tab 3: Mock Exam History -->
+        <section id="readiness-pane-mocks" class="stack" hidden>
+          <div class="pill-row">
+            <button type="button" class="btn sm primary" id="btn-drill-weak">Weakness Drill (5)</button>
+            <button type="button" class="btn sm" id="btn-drill-speed">Speed Blitz (5)</button>
+            <button type="button" class="btn sm" id="btn-drill-replay">Mistake Replay (5)</button>
+            <button type="button" class="btn sm" id="btn-drill-blind">Blind Mock Exam (15)</button>
+          </div>
+          <div class="trend-chart" id="mock-trend-chart" hidden></div>
+          <div class="progress-list" id="recent-mocks-body"><div class="row">Loading…</div></div>
+        </section>
+      </div>
     </div>
 
+    <!-- ==================== 4. CURRICULUM (2-Mode Roadmap <-> Focused Lesson Studio) ==================== -->
     <div class="view-panel" id="view-study">
-      <section class="bay-col study-nav-bay">
-        <div class="bay-scroll study-nav-scroll">
-          <div class="study-nav-top">
-            <header class="study-path-head">
-              <h1>Study Path</h1>
-              <span class="study-path-count" id="study-path-count"></span>
-            </header>
+      <!-- Mode A: Full-Width Visual Course Roadmap (default) -->
+      <div class="study-roadmap-view" id="study-roadmap-view">
+        <div class="page-container">
+          <section class="roadmap-spotlight" id="roadmap-spotlight">
+            <div class="roadmap-spotlight-copy">
+              <div class="ov-eyebrow">Continue Learning</div>
+              <div class="roadmap-spotlight-title">Loading curriculum…</div>
+            </div>
+          </section>
+
+          <section class="roadmap-toolbar">
+            <div class="roadmap-toolbar-row">
+              <div class="pill-row">
+                <div class="study-track-switch" role="group" aria-label="Study track">
+                  <button type="button" class="study-track-btn on" id="study-track-full" title="All 40 CKA syllabus topics">All 40 Topics</button>
+                  <button type="button" class="study-track-btn" id="study-track-pareto" title="Pareto 80/20 high-yield CKA track">80/20 Pareto</button>
+                </div>
+                <div class="study-track-switch" role="group" aria-label="Curriculum grouping">
+                  <button type="button" class="study-track-btn on" id="study-group-guided">6 Modules</button>
+                  <button type="button" class="study-track-btn" id="study-group-domain">CNCF Domains</button>
+                </div>
+              </div>
+              <div class="roadmap-search-wrap">
+                <input class="input" id="study-search" type="search" placeholder="Search topics, YAML, kubectl…">
+                <select class="input" id="study-status-select" style="max-inline-size:120px;min-block-size:34px;padding:4px 8px;font-size:var(--text-xs)">
+                  <option value="all">All</option>
+                  <option value="remaining">To do</option>
+                  <option value="cleared">Cleared</option>
+                </select>
+                <button type="button" class="btn sm" id="study-diag-btn" title="10-card diagnostic to calibrate track &amp; test-out">Diagnostic</button>
+              </div>
+            </div>
+            <div class="roadmap-toolbar-row">
+              <div class="roadmap-chips" id="roadmap-domain-chips"></div>
+              <div class="pill-row">
+                <span class="mono" style="font-size:var(--text-xs);color:var(--ink-muted)" id="study-path-count"></span>
+                <button type="button" class="btn sm ghost" id="study-drill-btn" title="FSRS active recall deck">FSRS Drills</button>
+              </div>
+            </div>
             <div class="study-bar-track" id="study-path-bar" role="progressbar" aria-label="Topics cleared" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div class="study-bar-fill" id="study-path-fill"></div>
             </div>
-            <div class="study-track-bar">
-              <div class="study-track-switch" role="group" aria-label="Curriculum order">
-                <button type="button" class="study-track-btn on" id="study-group-guided" title="Didactic learning order: Workloads -> Networking -> Storage -> Access -> Troubleshooting -> Cluster Ops">Guided</button>
-                <button type="button" class="study-track-btn" id="study-group-domain" title="Official CNCF CKA exam domains">Domains</button>
-              </div>
-              <div class="study-track-switch" role="group" aria-label="Study track">
-                <button type="button" class="study-track-btn" id="study-track-pareto" title="Pareto 80/20 high-yield CKA track">80/20</button>
-                <button type="button" class="study-track-btn on" id="study-track-full" title="All 40 CKA syllabus topics">All 40</button>
-              </div>
-              <button type="button" class="btn sm ghost" id="study-diag-btn" title="10-card diagnostic to calibrate track & test-out">Diag</button>
-            </div>
-            <div class="study-filter-bar">
-              <input class="input study-search-input" id="study-search" type="search" placeholder="Filter topics, kubectl, YAML…" aria-label="Filter study topics">
-              <select class="input study-status-select" id="study-status-select" aria-label="Filter by completion status">
-                <option value="all">All</option>
-                <option value="remaining">To do</option>
-                <option value="cleared">Cleared</option>
-              </select>
-            </div>
+          </section>
+
+          <section id="study-roadmap-modules" class="roadmap-modules">
+            <div class="progress-list"><div class="row">Loading course roadmap…</div></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Mode B: Distraction-Free Focused Lesson Studio -->
+      <div class="study-lesson-view" id="study-lesson-view" hidden>
+        <div class="lesson-subbar">
+          <div class="lesson-subbar-left">
+            <button type="button" class="btn sm ghost" id="study-back-roadmap" title="Back to Visual Course Roadmap">← Course Map</button>
+            <button type="button" class="btn sm" id="study-chapters-btn" title="Browse chapters &amp; topics">Chapters</button>
           </div>
-
-          <div id="study-topic-list" class="study-topic-list">Loading curriculum…</div>
+          <div class="lesson-subbar-center">
+            <div class="lesson-stepper" id="study-stage-tabs" role="tablist" aria-label="Lesson stages"></div>
+          </div>
+          <div class="lesson-subbar-right">
+            <button type="button" class="btn sm ghost" id="study-density-btn" title="Toggle Express summary vs Full deep dive">Full</button>
+            <button type="button" class="btn sm ghost" id="study-testout-btn" title="Mark topic as mastered / tested out">Test out</button>
+            <button type="button" class="btn sm" id="study-terminal-btn" title="Dock live cluster terminal side-by-side">Dock Terminal</button>
+            <button type="button" class="btn sm ghost" id="study-sprint-btn" title="Start a 15-minute focus sprint">Sprint</button>
+            <button type="button" class="btn sm ghost study-arrow-btn" id="study-prev" aria-label="Previous topic" title="Previous topic ([)" disabled>←</button>
+            <button type="button" class="btn sm ghost study-arrow-btn" id="study-next" aria-label="Next topic" title="Next topic (])" disabled>→</button>
+          </div>
         </div>
-        <footer class="action-bar study-nav-foot">
-          <span class="study-foot-status" id="study-foot-status"></span>
-          <div class="grow"></div>
-          <button type="button" class="btn sm ghost" id="study-drill-btn" title="FSRS active recall deck">FSRS Drills</button>
-          <button type="button" class="btn sm ghost" id="study-sprint-btn" title="Start a 15-minute focus sprint">Sprint</button>
-        </footer>
-      </section>
 
-      <section class="bay-col study-reader-bay">
-        <div class="bay-scroll" id="study-reader-scroll">
-          <article class="study-reader" id="study-reader">
-            <header class="study-reader-head">
-              <div class="study-head-bar">
-                <p class="study-meta" id="study-topic-meta"></p>
-                <div class="study-nav-arrows">
-                  <button type="button" class="btn sm ghost" id="study-density-btn" title="Toggle Express summary vs Full deep dive">Express</button>
-                  <button type="button" class="btn sm ghost" id="study-testout-btn" title="Mark topic as already mastered / tested out">Test out</button>
-                  <button type="button" class="btn sm ghost" id="study-terminal-btn" title="Dock live cluster terminal side-by-side">Terminal</button>
-                  <button type="button" class="btn sm ghost study-arrow-btn" id="study-prev" aria-label="Previous topic" title="Previous topic ([)" disabled>←</button>
-                  <button type="button" class="btn sm ghost study-arrow-btn" id="study-next" aria-label="Next topic" title="Next topic (])" disabled>→</button>
+        <div class="lesson-main-grid">
+          <section class="study-reader-bay">
+            <div class="study-reader-scroll" id="study-reader-scroll">
+              <article class="study-reader" id="study-reader">
+                <header class="study-reader-head">
+                  <p class="study-meta" id="study-topic-meta"></p>
+                  <h1 id="study-topic-title">Select a topic</h1>
+                  <p class="study-sub" id="study-topic-sub">Concept, active drills, cluster practice, cheat sheet, and quiz.</p>
+                </header>
+                <div id="study-stage-body" class="study-stage-body" role="tabpanel">
+                  <p class="study-empty">Loading topic…</p>
                 </div>
-              </div>
-              <div class="study-title-text">
-                <h1 id="study-topic-title">Select a topic</h1>
-                <p class="study-sub" id="study-topic-sub">Concept, active drills, cluster practice, cheat sheet, and quiz.</p>
-              </div>
-              <div class="study-stage-tabs" id="study-stage-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="Topic stages" hidden></div>
-            </header>
-
-            <div id="study-stage-body" class="study-stage-body" role="tabpanel">
-              <p class="study-empty">Loading topic…</p>
+              </article>
             </div>
-          </article>
-        </div>
-        <footer class="action-bar study-reader-foot">
-          <div class="pill-row" id="study-foot-left"></div>
-          <div class="grow"></div>
-          <div id="study-foot-cta"></div>
-        </footer>
-      </section>
+            <footer class="study-reader-foot">
+              <div class="pill-row" id="study-foot-left"></div>
+              <div class="grow"></div>
+              <span class="mono" style="font-size:var(--text-xs);color:var(--ink-faint)" id="study-foot-status"></span>
+              <div id="study-foot-cta"></div>
+            </footer>
+          </section>
 
-      <section class="bay-col study-terminal-dock" id="study-terminal-dock" hidden></section>
+          <section class="bay-col study-terminal-dock" id="study-terminal-dock" hidden></section>
+        </div>
+      </div>
+
+      <!-- Slide-Over Chapters Drawer -->
+      <div class="chapters-backdrop" id="study-chapters-backdrop" hidden></div>
+      <aside class="chapters-drawer" id="study-chapters-drawer" aria-label="Course chapters" hidden>
+        <div class="chapters-drawer-head">
+          <strong style="font-family:var(--display);font-size:var(--text-md)">Course Chapters</strong>
+          <button type="button" class="btn sm ghost" id="study-chapters-close">Close</button>
+        </div>
+        <div class="chapters-drawer-scroll" id="study-topic-list">Loading curriculum…</div>
+        <div class="chapters-drawer-foot">
+          <button type="button" class="btn sm" id="study-drawer-roadmap-btn" style="flex:1">Open Full Course Map</button>
+        </div>
+      </aside>
     </div>
 
+    <!-- ==================== 5. SCENARIO STUDIO (Tabbed Workbench) ==================== -->
     <div class="view-panel" id="view-studio">
-      <section class="bay-col">
-        <div class="bay-scroll">
-          <header class="view-head">
-            <h1>Scenario Studio</h1>
-            <p>Generate verified CKA 2025/2026 scenarios with AI. Click any Heatmap cell on the right to pre-fill domain and tier.</p>
-          </header>
-          <div class="field">
-            <span>Domains</span>
-            <div class="choice-row" id="gen-domains"></div>
-          </div>
-          <div class="field">
-            <span>Difficulty</span>
-            <select class="input" id="gen-difficulty">
-              <option value="exam_standard">Exam Standard</option>
-              <option value="killer_hardcore">Killer.sh Hardcore</option>
-              <option value="boss_fight">Boss Fight</option>
-            </select>
-          </div>
-          <div class="field">
-            <span>Question count</span>
-            <div class="choice-row" id="gen-count"></div>
-          </div>
-          <div class="field">
-            <span>Extra focus (optional)</span>
-            <input class="input" id="gen-focus" placeholder="e.g. static pods, Gateway API, no Helm">
+      <div class="page-container">
+        <header class="exec-head">
+          <div>
+            <h1>Scenario Studio &amp; Bank</h1>
+            <p id="bank-line">Loading bank…</p>
           </div>
           <div class="pill-row">
-            <button type="button" class="btn primary" id="btn-generate">Generate with AI</button>
-            <button type="button" class="btn" id="btn-fill-gaps">Fill Weak Cells (5×3)</button>
-            <button type="button" class="btn" id="btn-fill-archetypes">Fill Missing Archetypes</button>
-            <button type="button" class="btn ghost" id="btn-audit-bank">Audit Legacy Bank</button>
+            <button type="button" class="btn sm" id="btn-fill-gaps">Fill Weak Cells (5×3)</button>
+            <button type="button" class="btn sm" id="btn-fill-archetypes">Fill Missing Archetypes</button>
+            <button type="button" class="btn sm ghost" id="btn-audit-bank">Audit Legacy Bank</button>
           </div>
-        </div>
-      </section>
-      <section class="bay-col">
-        <div class="bay-scroll">
-          <div class="q-subbar">
-            <div>
-              <h1 style="font-size:var(--text-xl);font-weight:650;letter-spacing:-0.02em">Bank &amp; Pipeline</h1>
-              <p id="bank-line" style="font-size:var(--text-xs);color:var(--ink-muted)">Loading bank…</p>
+        </header>
+
+        <nav class="page-tabs" aria-label="Studio sections">
+          <button type="button" class="page-tab on" id="studio-tab-pipeline">Generator &amp; Coverage</button>
+          <button type="button" class="page-tab" id="studio-tab-bank">Bank Inspector <span class="subtab-badge" id="studio-badge-draft" hidden>0</span></button>
+        </nav>
+
+        <section id="studio-pane-pipeline" class="studio-gen-grid">
+          <div class="ov-surface-card" style="padding:22px">
+            <div class="section-title"><span>Generate Verified Scenarios</span></div>
+            <div class="field">
+              <span>Domains</span>
+              <div class="choice-row" id="gen-domains"></div>
             </div>
-            <div class="subtabs">
-              <button type="button" class="subtab on" id="studio-tab-pipeline">Pipeline &amp; Coverage</button>
-              <button type="button" class="subtab" id="studio-tab-bank">Bank Inspector <span class="subtab-badge" id="studio-badge-draft" hidden>0</span></button>
+            <div class="field">
+              <span>Difficulty</span>
+              <select class="input" id="gen-difficulty">
+                <option value="exam_standard">Exam Standard</option>
+                <option value="killer_hardcore">Killer.sh Hardcore</option>
+                <option value="boss_fight">Boss Fight</option>
+              </select>
             </div>
+            <div class="field">
+              <span>Question count</span>
+              <div class="choice-row" id="gen-count"></div>
+            </div>
+            <div class="field">
+              <span>Extra focus (optional)</span>
+              <input class="input" id="gen-focus" placeholder="e.g. static pods, Gateway API, no Helm">
+            </div>
+            <button type="button" class="btn primary" id="btn-generate">Generate with AI</button>
           </div>
 
-          <div id="studio-pane-pipeline" class="stack">
-            <div>
-              <div class="section-title">Pipeline execution</div>
+          <div class="stack">
+            <div class="ov-surface-card" style="padding:20px">
+              <div class="section-title"><span>Pipeline Execution</span></div>
               <div id="gen-idle" class="progress-list"><div class="row">Idle — no active generation job.</div></div>
               <div id="gen-card" class="gen-card" hidden>
                 <div class="gen-head">
@@ -462,154 +614,169 @@
                 <div class="stage-stepper" id="gen-stepper"></div>
                 <div class="gen-bar"><div class="gen-bar-fill" id="gen-bar-fill"></div></div>
                 <div class="gen-scenarios" id="gen-scenarios"></div>
-                <details class="gen-log" style="margin-block-start:10px">
+                <details class="gen-log" style="margin-block-start:6px">
                   <summary style="cursor:pointer;font-size:var(--text-xs);color:var(--ink-muted)">Event log</summary>
                   <div class="progress-list" id="gen-log" style="max-block-size:150px;overflow:auto;margin-block-start:6px"></div>
                 </details>
               </div>
             </div>
-            <div>
-              <div class="section-title">Coverage matrix · published</div>
+
+            <div class="ov-surface-card" style="padding:20px">
+              <div class="section-title"><span>Coverage Matrix · Published</span></div>
               <div class="coverage-scroll"><div class="coverage" id="coverage-grid"></div></div>
               <p id="coverage-note" style="font-size:var(--text-xs);color:var(--ink-muted);margin-block-start:8px"></p>
             </div>
-            <div>
-              <div class="section-title">Performance by domain</div>
+
+            <div class="ov-surface-card" style="padding:20px">
+              <div class="section-title"><span>Performance by Domain</span></div>
               <div class="progress-list" id="perf-body"><div class="row">No sessions yet.</div></div>
               <p id="perf-note" style="font-size:var(--text-xs);color:var(--ink-muted);margin-block-start:8px"></p>
             </div>
           </div>
+        </section>
 
-          <div id="studio-pane-bank" class="stack" hidden>
-            <div>
-              <div class="bank-toolbar">
-                <div class="choice-row" id="bank-state-filter">
-                  <label class="choice"><input type="radio" name="bank-state" value="published" checked> Published (<span id="cnt-published">0</span>)</label>
-                  <label class="choice"><input type="radio" name="bank-state" value="draft"> Quarantine (<span id="cnt-draft">0</span>)</label>
-                  <label class="choice"><input type="radio" name="bank-state" value="retired"> Retired (<span id="cnt-retired">0</span>)</label>
-                </div>
-                <input class="input bank-search" id="bank-search" placeholder="Filter by title or topic…">
-                <button type="button" class="btn sm" id="btn-bank-refresh">Refresh</button>
-              </div>
-              <div id="bank-list" class="bank-list"><div class="row">Loading…</div></div>
+        <section id="studio-pane-bank" class="stack" hidden>
+          <div class="bank-toolbar">
+            <div class="choice-row" id="bank-state-filter">
+              <label class="choice"><input type="radio" name="bank-state" value="published" checked> Published (<span id="cnt-published">0</span>)</label>
+              <label class="choice"><input type="radio" name="bank-state" value="draft"> Quarantine (<span id="cnt-draft">0</span>)</label>
+              <label class="choice"><input type="radio" name="bank-state" value="retired"> Retired (<span id="cnt-retired">0</span>)</label>
             </div>
+            <input class="input bank-search" id="bank-search" placeholder="Filter by title or topic…">
+            <button type="button" class="btn sm" id="btn-bank-refresh">Refresh</button>
           </div>
-        </div>
-      </section>
+          <div id="bank-list" class="bank-list"><div class="row">Loading…</div></div>
+        </section>
+      </div>
     </div>
 
+    <!-- ==================== 6. SETTINGS (Tabbed Platform Console) ==================== -->
     <div class="view-panel" id="view-settings">
-      <section class="bay-col">
-        <div class="bay-scroll">
-          <header class="view-head">
-            <h1>Cluster Telemetry</h1>
-            <p>Live status of Multipass kubeadm nodes, CNI/Gateway/Metrics addons, and baseline file integrity.</p>
-          </header>
-          <div class="stack">
-            <div>
-              <div class="section-title">
-                <span>Nodes</span>
-                <button type="button" class="btn sm ghost" id="btn-health-refresh">Refresh</button>
-              </div>
-              <div id="health-summary" class="progress-list" style="margin-block-end:10px"><div class="row">Checking…</div></div>
-              <div class="node-grid" id="health-nodes"></div>
+      <div class="page-container narrow">
+        <header class="exec-head">
+          <div>
+            <h1>Cluster &amp; Platform Settings</h1>
+            <p>Manage kubeadm cluster nodes, addons, AI scenario generation provider, backups, and baseline recovery.</p>
+          </div>
+          <button type="button" class="btn sm ghost" id="btn-health-refresh">Refresh Telemetry</button>
+        </header>
+
+        <nav class="page-tabs" aria-label="Settings sections">
+          <button type="button" class="page-tab on" id="settings-tab-cluster">Cluster &amp; Nodes</button>
+          <button type="button" class="page-tab" id="settings-tab-ai">AI Provider</button>
+          <button type="button" class="page-tab" id="settings-tab-maintenance">Backup &amp; Reset</button>
+        </nav>
+
+        <!-- Tab 1: Cluster & Nodes -->
+        <section id="settings-pane-cluster" class="stack">
+          <div class="ov-surface-card" style="padding:20px">
+            <div class="section-title">
+              <span>Cluster Power Controls</span>
+              <span class="mono" id="settings-power-state">—</span>
             </div>
-            <div>
-              <div class="section-title">Cluster addons</div>
-              <div class="addon-grid" id="health-addons"></div>
-            </div>
-            <div>
-              <div class="section-title">Addon bootstrap hints</div>
-              <div id="bootstrap-body" class="progress-list"><div class="row">—</div></div>
-              <div class="pill-row" style="margin-block-start:10px">
-                <button type="button" class="btn sm primary" id="btn-install-addons">Install missing addons</button>
-              </div>
+            <div class="pill-row">
+              <button type="button" class="btn primary" id="settings-btn-power-start">Power On Cluster</button>
+              <button type="button" class="btn" id="settings-btn-power-restart">Restart Cluster</button>
+              <button type="button" class="btn danger" id="settings-btn-power-stop">Stop Cluster</button>
             </div>
           </div>
-        </div>
-      </section>
-      <section class="bay-col">
-        <div class="bay-scroll">
-          <header class="view-head">
-            <h1>Platform &amp; AI Provider</h1>
-            <p>Generation provider configuration, isolated scratch runtime, and clean baseline recovery (L2).</p>
-          </header>
-          <div class="stack">
-            <div>
-              <div class="section-title">AI provider</div>
-              <div class="field">
-                <span>Provider</span>
-                <select class="input" id="llm-provider"></select>
-              </div>
-              <div class="field">
-                <span>Base URL</span>
-                <input class="input" id="llm-base-url" placeholder="https://api.example.com/v1">
-              </div>
-              <div class="field-row">
-                <label class="field">
-                  <span>Auth mode</span>
-                  <select class="input" id="llm-auth-mode">
-                    <option value="api_key">API key</option>
-                    <option value="auth_token">Auth token</option>
-                    <option value="none">None (local Ollama)</option>
-                  </select>
-                </label>
-                <label class="field">
-                  <span>Thinking mode</span>
-                  <select class="input" id="llm-thinking">
-                    <option value="off">Off (fast default)</option>
-                    <option value="on">On (reasoning)</option>
-                  </select>
-                </label>
-              </div>
-              <div class="field">
-                <span>API key</span>
-                <input class="input" id="llm-api-key" type="password" autocomplete="off" placeholder="leave blank to keep stored key">
-                <label class="choice" style="margin-block-start:8px">
-                  <input type="checkbox" id="llm-clear-key"> Clear stored key
-                </label>
-              </div>
-              <div class="field-row">
-                <label class="field"><span>Model</span><select class="input" id="llm-model"></select></label>
-                <label class="field"><span>Fast model (flash)</span><select class="input" id="llm-model-flash"></select></label>
-              </div>
-              <div class="field-row">
-                <label class="field">
-                  <span>Custom model override (optional)</span>
-                  <input class="input" id="llm-model-custom" placeholder="e.g. qwen2.5-coder:14b">
-                </label>
-                <label class="field">
-                  <span>Timeout (seconds)</span>
-                  <input class="input" id="llm-timeout" type="number" min="5" max="600">
-                </label>
-              </div>
-              <div class="pill-row">
-                <button type="button" class="btn primary" id="btn-llm-save">Save provider</button>
-                <button type="button" class="btn sm" id="btn-llm-test">Test connection</button>
-              </div>
-              <div id="llm-body" class="progress-list" style="margin-block-start:10px"><div class="row">Loading…</div></div>
-            </div>
-            <div>
-              <div class="section-title">Terminal isolation</div>
-              <div class="progress-list">
-                <div class="row">workdir · ~/.cka-arena/scratch/&lt;tab&gt; (symlinked ./assets)</div>
-                <div class="row">kubectl · dedicated kubeconfig (cka / cka-ops / cka-edge)</div>
-                <div class="row">shell · KUBE_EDITOR=vim, alias vi=vim, k=kubectl, $do, $now · PSI vimrc</div>
-              </div>
-            </div>
-            <div class="danger-zone">
-              <div class="section-title" style="border-color:var(--fail-border);color:var(--fail)">Clean reset (L2)</div>
-              <p style="font-size:var(--text-xs);color:var(--ink-muted);margin-block-end:12px">Removes all scenario resources, restores node baseline files and restarts containerd/kubelet while keeping installed addons (~1–2 minutes).</p>
-              <button type="button" class="btn sm danger" id="btn-baseline">Run clean reset</button>
-            </div>
-            <div>
-              <div class="section-title">Portable database backup</div>
-              <div id="backup-status" class="progress-list" style="margin-block-end:10px"><div class="row">Loading backup status…</div></div>
-              <button type="button" class="btn sm" id="btn-backup-create">Create backup snapshot</button>
+
+          <div class="ov-surface-card" style="padding:20px">
+            <div class="section-title"><span>Nodes Telemetry</span></div>
+            <div id="health-summary" class="progress-list" style="margin-block-end:12px"><div class="row">Checking…</div></div>
+            <div class="node-grid" id="health-nodes"></div>
+          </div>
+
+          <div class="ov-surface-card" style="padding:20px">
+            <div class="section-title"><span>Cluster Addons &amp; Bootstrap</span></div>
+            <div class="addon-grid" id="health-addons" style="margin-block-end:14px"></div>
+            <div id="bootstrap-body" class="progress-list"><div class="row">—</div></div>
+            <div class="pill-row" style="margin-block-start:12px">
+              <button type="button" class="btn sm primary" id="btn-install-addons">Install missing addons</button>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <!-- Tab 2: AI Provider -->
+        <section id="settings-pane-ai" class="ov-surface-card" style="padding:24px" hidden>
+          <div class="section-title"><span>AI Generation Provider</span></div>
+          <div class="field">
+            <span>Provider</span>
+            <select class="input" id="llm-provider"></select>
+          </div>
+          <div class="field">
+            <span>Base URL</span>
+            <input class="input" id="llm-base-url" placeholder="https://api.example.com/v1">
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Auth mode</span>
+              <select class="input" id="llm-auth-mode">
+                <option value="api_key">API key</option>
+                <option value="auth_token">Auth token</option>
+                <option value="none">None (local Ollama)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Thinking mode</span>
+              <select class="input" id="llm-thinking">
+                <option value="off">Off (fast default)</option>
+                <option value="on">On (reasoning)</option>
+              </select>
+            </label>
+          </div>
+          <div class="field">
+            <span>API key</span>
+            <input class="input" id="llm-api-key" type="password" autocomplete="off" placeholder="leave blank to keep stored key">
+            <label class="choice" style="margin-block-start:8px">
+              <input type="checkbox" id="llm-clear-key"> Clear stored key
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Model</span><select class="input" id="llm-model"></select></label>
+            <label class="field"><span>Fast model (flash)</span><select class="input" id="llm-model-flash"></select></label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Custom model override (optional)</span>
+              <input class="input" id="llm-model-custom" placeholder="e.g. qwen2.5-coder:14b">
+            </label>
+            <label class="field">
+              <span>Timeout (seconds)</span>
+              <input class="input" id="llm-timeout" type="number" min="5" max="600">
+            </label>
+          </div>
+          <div class="pill-row">
+            <button type="button" class="btn primary" id="btn-llm-save">Save provider</button>
+            <button type="button" class="btn sm" id="btn-llm-test">Test connection</button>
+          </div>
+          <div id="llm-body" class="progress-list" style="margin-block-start:12px"><div class="row">Loading…</div></div>
+        </section>
+
+        <!-- Tab 3: Backup & Reset -->
+        <section id="settings-pane-maintenance" class="stack" hidden>
+          <div class="ov-surface-card" style="padding:20px">
+            <div class="section-title"><span>Terminal Isolation</span></div>
+            <div class="progress-list">
+              <div class="row">workdir · ~/.cka-arena/scratch/&lt;tab&gt; (symlinked ./assets)</div>
+              <div class="row">kubectl · dedicated kubeconfig (cka / cka-ops / cka-edge)</div>
+              <div class="row">shell · KUBE_EDITOR=vim, alias vi=vim, k=kubectl, $do, $now · PSI vimrc</div>
+            </div>
+          </div>
+
+          <div class="ov-surface-card" style="padding:20px">
+            <div class="section-title"><span>Portable Database Backup</span></div>
+            <div id="backup-status" class="progress-list" style="margin-block-end:12px"><div class="row">Loading backup status…</div></div>
+            <button type="button" class="btn sm" id="btn-backup-create">Create backup snapshot</button>
+          </div>
+
+          <div class="danger-zone">
+            <div class="section-title" style="border-color:var(--fail-border);color:var(--fail)">Clean reset (L2)</div>
+            <p style="font-size:var(--text-xs);color:var(--ink-muted);margin-block-end:12px">Removes all scenario resources, restores node baseline files and restarts containerd/kubelet while keeping installed addons (~1–2 minutes).</p>
+            <button type="button" class="btn sm danger" id="btn-baseline">Run clean reset</button>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </div>
@@ -617,7 +784,7 @@
 <!-- Command Palette (⌘K) -->
 <dialog id="command-palette" class="palette-dialog" closedby="any">
   <div class="palette-search-wrap">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     <input class="palette-input" id="palette-input" placeholder="Jump to view, drill, SSH node, or cluster action…" autocomplete="off">
     <kbd>ESC</kbd>
   </div>
@@ -636,6 +803,7 @@
     <p class="sub">Drawn by official CNCF CKA exam weights (Troubleshooting 30 · Cluster Arch 25 · Services &amp; Networking 20 · Workloads 15 · Storage 10).</p>
   </div>
   <div class="dialog-body">
+    <div id="practice-preflight" class="preflight-strip" hidden></div>
     <div class="field">
       <span>Mode</span>
       <div class="choice-row" id="practice-mode">
@@ -726,6 +894,7 @@
   </div>
   <div class="dialog-body">
     <div class="progress-list">
+      <div class="row"><kbd>⌥H</kbd> / <kbd>⌘⇧H</kbd> : Open Overview</div>
       <div class="row"><kbd>⌘K</kbd> : Open Command Palette</div>
       <div class="row"><kbd>⌘↵</kbd> : Run Check on active task</div>
       <div class="row"><kbd>⌘⇧↵</kbd> : Advance to Next question</div>
@@ -735,7 +904,7 @@
       <div class="row"><kbd>⌘L</kbd> : Clear active terminal screen</div>
       <div class="row"><kbd>⌘+</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> : Terminal font zoom &amp; reset</div>
       <div class="row"><kbd>Ctrl+Shift+C</kbd> / <kbd>V</kbd> : Copy selection / Paste in terminal</div>
-      <div class="row"><kbd>⌘1..5</kbd> : Switch Arena / Readiness / Studio / Settings / Study Path</div>
+      <div class="row"><kbd>⌘1..5</kbd> : Switch Exam Lab / Progress / Studio / Settings / Curriculum</div>
       <div class="row"><kbd>⌘/</kbd> : Toggle this reference</div>
     </div>
     <div class="section-title" style="margin-block-start:16px">Pre-configured Shell Profile</div>
@@ -751,7 +920,7 @@
   </div>
 </dialog>
 
-<!-- Speed Recall Blitz Modal (Study Codex) -->
+<!-- Speed Recall Blitz / FSRS Modal -->
 <dialog id="study-drill-modal" closedby="any">
   <div class="dialog-head">
     <div class="study-drill-head">
@@ -809,10 +978,68 @@
   </div>
 </dialog>
 
+<!-- Study Mode Contextual Lesson Modal -->
+<dialog id="workspace-lesson-modal" class="dialog-wide lesson-dialog" closedby="any">
+  <div class="dialog-head lesson-modal-head">
+    <div class="lesson-modal-top">
+      <div class="lesson-modal-title-wrap">
+        <span class="badge accent" id="lesson-modal-meta">Study Lesson</span>
+        <h2 id="lesson-modal-title">Topic Lesson</h2>
+      </div>
+      <button type="button" class="btn sm ghost" id="lesson-modal-x" title="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <p class="sub" id="lesson-modal-sub"></p>
+    <div class="lesson-topic-pills" id="lesson-modal-topics" hidden></div>
+    <div class="subtabs lesson-modal-tabs" id="lesson-modal-tabs"></div>
+  </div>
+  <div class="dialog-body lesson-modal-body" id="lesson-modal-body">
+    <div class="row">Loading lesson…</div>
+  </div>
+  <div class="dialog-actions">
+    <button type="button" class="btn ghost" id="lesson-modal-open-codex">Open in Curriculum →</button>
+    <button type="button" class="btn primary" id="lesson-modal-close">Back to Exercise</button>
+  </div>
+</dialog>
+
+<!-- Study Mode Live Network Topology Visualizer Modal -->
+<dialog id="workspace-topology-modal" class="dialog-wide topology-dialog" closedby="any">
+  <div class="dialog-head topo-modal-head">
+    <div class="lesson-modal-top">
+      <div class="lesson-modal-title-wrap">
+        <span class="badge accent">Study Mode · Live Cluster</span>
+        <h2>Live Network Topology</h2>
+      </div>
+      <button type="button" class="btn sm ghost" id="topo-modal-x" title="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <p class="sub" id="topo-modal-sub">Gateway / HTTPRoute / Ingress → Service → Endpoints → Pods + NetworkPolicies.</p>
+    <div class="topo-toolbar">
+      <div class="pill-row" id="topo-stats"></div>
+      <div class="topo-toolbar-actions">
+        <label class="choice" style="font-size:var(--text-xs)"><input type="checkbox" id="topo-autorefresh"> Auto-refresh (5s)</label>
+        <button type="button" class="btn sm" id="topo-refresh">Refresh</button>
+      </div>
+    </div>
+  </div>
+  <div class="dialog-body topo-modal-body">
+    <div id="topo-anomalies" class="topo-anomalies" hidden></div>
+    <div id="topo-canvas" class="topo-canvas"><div class="row">Loading topology…</div></div>
+    <div id="topo-netpol-strip" class="topo-netpol-strip" hidden></div>
+    <div id="topo-inspector" class="topo-inspector"></div>
+  </div>
+  <div class="dialog-actions">
+    <button type="button" class="btn primary" id="topo-modal-close">Close</button>
+  </div>
+</dialog>
+
+<div class="anchored-menu" id="power-menu" popover="auto"></div>
 <div class="toast" id="toast"></div>
 
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
-<script type="module" src="/static/js/app.js?v=7.0"></script>
+<script type="module" src="/static/js/app.js?v=9.2"></script>
 </body>
 </html>

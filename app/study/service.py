@@ -30,17 +30,150 @@ TOPICS: tuple[StudyTopic, ...] = tuple(
     )
 )
 TOPICS_BY_ID: dict[str, StudyTopic] = {topic.id: topic for topic in TOPICS}
-ARCHETYPE_TO_TOPIC_ID: dict[str, str] = {
-    aid: topic.id
-    for topic in TOPICS
-    for aid in topic.archetype_ids
+
+_STOP_WORDS = frozenset({
+    "the", "and", "for", "pod", "pods", "use", "with", "cluster", "kubernetes",
+    "node", "nodes", "namespace", "namespaces", "default", "from", "into",
+    "using", "that", "this", "your", "core", "config", "create", "fix",
+})
+
+
+def _tokenize(text: str) -> set[str]:
+    raw = re.findall(r"[a-z0-9]{3,}", str(text or "").lower())
+    out: set[str] = set()
+    for tok in raw:
+        if tok in _STOP_WORDS:
+            continue
+        out.add(tok)
+        if len(tok) > 4 and tok.endswith("s") and not tok.endswith(("ss", "us")):
+            stem = tok[:-1]
+            if stem not in _STOP_WORDS:
+                out.add(stem)
+    return out
+
+
+_TOPIC_ID_TOKENS: dict[str, set[str]] = {
+    t.id: _tokenize(t.id) for t in TOPICS
+}
+_TOPIC_ID_TITLE_TOKENS: dict[str, set[str]] = {
+    t.id: _tokenize(f"{t.id} {t.title}") for t in TOPICS
+}
+_TOPIC_SEARCH_TOKENS: dict[str, set[str]] = {
+    t.id: _tokenize(f"{t.id} {t.title} {t.subtitle} {' '.join(t.archetype_ids)}")
+    for t in TOPICS
+}
+
+_arch_multi: dict[str, list[str]] = defaultdict(list)
+for _topic in TOPICS:
+    for _aid in _topic.archetype_ids:
+        if _topic.id not in _arch_multi[_aid]:
+            _arch_multi[_aid].append(_topic.id)
+
+ARCHETYPE_TO_TOPIC_IDS: dict[str, tuple[str, ...]] = {
+    aid: tuple(tids) for aid, tids in _arch_multi.items()
 }
 
 
 def topic_id_for_archetype(archetype_id: str | None) -> str | None:
     if not archetype_id:
         return None
-    return ARCHETYPE_TO_TOPIC_ID.get(archetype_id)
+    candidates = ARCHETYPE_TO_TOPIC_IDS.get(archetype_id)
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    arch_tokens = _tokenize(archetype_id)
+    return min(
+        candidates,
+        key=lambda tid: (
+            -len(arch_tokens & _TOPIC_ID_TOKENS[tid]),
+            -len(arch_tokens & _TOPIC_ID_TITLE_TOKENS[tid]),
+            len(TOPICS_BY_ID[tid].archetype_ids),
+            TOPICS_BY_ID[tid].order,
+        ),
+    )
+
+
+ARCHETYPE_TO_TOPIC_ID: dict[str, str] = {
+    aid: topic_id_for_archetype(aid) or tids[0]
+    for aid, tids in ARCHETYPE_TO_TOPIC_IDS.items()
+}
+
+
+def topics_for_question(
+    archetype_id: str | None = None,
+    *,
+    domain: str = "",
+    title: str = "",
+    subtopics: list[str] | tuple[str, ...] = (),
+    prompt: str = "",
+    limit: int = 3,
+) -> list[dict[str, Any]]:
+    """Return ordered Study Path topics relevant to an exercise (primary + related)."""
+    cap = max(1, int(limit))
+    arch_tokens = _tokenize(archetype_id or "")
+    title_sub_tokens = _tokenize(f"{title} {' '.join(subtopics)}")
+    prompt_tokens = {t for t in _tokenize(prompt) if len(t) >= 4}
+    exact_set = set(ARCHETYPE_TO_TOPIC_IDS.get(archetype_id or "", ()))
+
+    scored: list[tuple[bool, int, int, StudyTopic]] = []
+    for topic in TOPICS:
+        is_exact = topic.id in exact_set
+        score = 0
+        if is_exact:
+            score += (
+                100
+                + 20 * len(arch_tokens & _TOPIC_ID_TOKENS[topic.id])
+                + 15 * len(arch_tokens & _TOPIC_ID_TITLE_TOKENS[topic.id])
+                - 2 * len(topic.archetype_ids)
+            )
+
+        id_toks = _TOPIC_ID_TOKENS[topic.id]
+        title_toks = _TOPIC_ID_TITLE_TOKENS[topic.id]
+        search_toks = _TOPIC_SEARCH_TOKENS[topic.id]
+
+        for tok in title_sub_tokens & search_toks:
+            score += 12 + (8 if tok in id_toks else 0)
+
+        prompt_hits = prompt_tokens & title_toks
+        score += min(20, 4 * len(prompt_hits))
+
+        if domain and topic.domain == domain:
+            score += 8
+
+        lm_order = int(LEARNING_META.get(topic.id, {}).get("learning_order", topic.order))
+        scored.append((is_exact, score, -lm_order, topic))
+
+    scored.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
+    has_exact = bool(exact_set)
+    min_secondary = 28 if has_exact else 16
+
+    chosen: list[StudyTopic] = []
+    for is_exact, score, _neg_ord, topic in scored:
+        if len(chosen) >= cap:
+            break
+        if is_exact or score >= min_secondary:
+            chosen.append(topic)
+
+    if not chosen and domain:
+        domain_matches = [row[3] for row in scored if row[3].domain == domain]
+        if domain_matches:
+            chosen.append(domain_matches[0])
+
+    out: list[dict[str, Any]] = []
+    for idx, topic in enumerate(chosen):
+        lm = LEARNING_META.get(topic.id, {})
+        out.append({
+            "id": topic.id,
+            "title": topic.title,
+            "subtitle": topic.subtitle,
+            "domain": topic.domain,
+            "order": topic.order,
+            "learning_order": lm.get("learning_order", topic.order),
+            "exam_frequency": topic.exam_frequency,
+            "primary": idx == 0,
+        })
+    return out
 
 STAGE_XP: dict[str, int] = {
     "theory": 25,

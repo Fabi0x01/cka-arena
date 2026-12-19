@@ -1,8 +1,8 @@
 // readiness.js — Orbital Threshold Scale Bar, 15-Min Daily FSRS Workout, Drills & Filterable 67-Archetype Skill Tree
-import { api } from "./api.js?v=7.0";
-import { el, toast, confirmDialog } from "./ui.js?v=7.0";
-import { openExamReview } from "./review.js?v=7.0";
-import { openFsrsDrillModal } from "./drills.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, confirmDialog } from "./ui.js?v=9.0";
+import { openExamReview } from "./review.js?v=9.0";
+import { openFsrsDrillModal } from "./drills.js?v=9.0";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",
@@ -14,7 +14,153 @@ const DOMAIN_SHORT = {
 
 export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onOpenCodex }) {
   let cachedData = null;
+  let cachedWorkout = null;
   let activeDomain = "all";
+  let activeTab = "overview";
+
+  function openTab(tabName = "overview", domainFilter = null) {
+    const valid = ["overview", "skills", "mocks"].includes(tabName) ? tabName : "overview";
+    activeTab = valid;
+    for (const k of ["overview", "skills", "mocks"]) {
+      el(`readiness-tab-${k}`)?.classList.toggle("on", k === valid);
+      const pane = el(`readiness-pane-${k}`);
+      if (pane) pane.hidden = k !== valid;
+    }
+    if (domainFilter) {
+      activeDomain = domainFilter;
+      if (cachedData) {
+        renderDomainFilters(cachedData.skill_tree);
+        renderSkillTree();
+      }
+    }
+  }
+
+  function renderKpis(data, workout) {
+    const grid = el("readiness-kpi-grid");
+    if (!grid || !data) return;
+    grid.innerHTML = "";
+    const addKpi = (label, value, sub, badgeText = null, badgeCls = "") => {
+      const card = document.createElement("div");
+      card.className = "kpi-card";
+      const lbl = document.createElement("span");
+      lbl.className = "label";
+      lbl.textContent = label;
+      const val = document.createElement("div");
+      val.className = "kpi-value";
+      val.textContent = value;
+      const foot = document.createElement("div");
+      foot.style.display = "flex";
+      foot.style.alignItems = "center";
+      foot.style.justifyContent = "space-between";
+      foot.style.gap = "8px";
+      const subEl = document.createElement("span");
+      subEl.className = "kpi-sub";
+      subEl.textContent = sub;
+      foot.appendChild(subEl);
+      if (badgeText) {
+        const b = document.createElement("span");
+        b.className = `badge ${badgeCls}`;
+        b.textContent = badgeText;
+        foot.appendChild(b);
+      }
+      card.append(lbl, val, foot);
+      grid.appendChild(card);
+    };
+
+    const score = Number(data.readiness_score || 0).toFixed(1);
+    const vText = data.verdict === "go" ? "READY" : data.verdict === "almost" ? "ALMOST" : "NOT YET";
+    const vCls = data.verdict === "go" ? "pass" : data.verdict === "almost" ? "warn" : "bad";
+    const pctArch = data.total_archetypes ? Math.round((data.mastered_or_passed_count / data.total_archetypes) * 100) : 0;
+    const gate = data.certification_gate;
+    addKpi("Readiness Score", `${score}%`, "pass bar 66%", vText, vCls);
+    addKpi("Archetypes Cleared", `${data.mastered_or_passed_count} / ${data.total_archetypes}`, `${pctArch}% coverage`);
+    addKpi(
+      "FSRS Retention",
+      workout?.avg_retrievability != null ? `${workout.avg_retrievability}%` : "—",
+      `${data.reviews_due ?? 0} reviews due`,
+    );
+    addKpi(
+      "Qualifying Streak",
+      gate ? `${gate.consecutive_passes} / ${gate.required_consecutive}` : "—",
+      `mocks >= ${gate?.min_score_pct ?? 75}% · 0 hints`,
+      gate?.certified ? "CERTIFIED" : "",
+      gate?.certified ? "pass" : "",
+    );
+  }
+
+  function renderDomainBars(data) {
+    const box = el("progress-domain-bars");
+    if (!box || !data) return;
+    box.innerHTML = "";
+    const tree = data.skill_tree || [];
+    for (const g of tree) {
+      const val = Math.max(0, Math.min(100, Math.round(Number(g.domain_mastery || 0))));
+      const row = document.createElement("div");
+      row.className = "domain-bar-row";
+      const head = document.createElement("div");
+      head.className = "domain-bar-head";
+      const name = document.createElement("span");
+      name.textContent = `${DOMAIN_SHORT[g.domain] || g.domain} (${g.weight_pct}% weight)`;
+      const num = document.createElement("strong");
+      num.textContent = `${val}%`;
+      num.style.color = val >= 55 ? "var(--pass)" : val > 0 ? "var(--warn)" : "var(--ink-faint)";
+      head.append(name, num);
+      const track = document.createElement("div");
+      track.className = "domain-bar-track";
+      const fill = document.createElement("div");
+      fill.className = `ov-bar-fill${val >= 55 ? " pass" : val > 0 ? " warn" : ""}`;
+      fill.style.setProperty("--p", String(val / 100));
+      const floor = document.createElement("span");
+      floor.className = "domain-bar-floor";
+      floor.title = "55% domain floor target";
+      track.append(fill, floor);
+      row.append(head, track);
+      box.appendChild(row);
+    }
+  }
+
+  function renderWeakList(data) {
+    const box = el("progress-weak-list");
+    if (!box || !data) return;
+    box.innerHTML = "";
+    let items = Array.isArray(data.weak_archetypes) ? data.weak_archetypes.slice(0, 5) : [];
+    if (!items.length && Array.isArray(data.skill_tree)) {
+      const flat = [];
+      for (const g of data.skill_tree) {
+        for (const a of g.archetypes || []) {
+          if (a.status === "weak" || a.status === "review_due") flat.push({ ...a, domain: g.domain });
+        }
+      }
+      flat.sort((a, b) => (a.mastery_score || 0) - (b.mastery_score || 0));
+      items = flat.slice(0, 5);
+    }
+    if (!items.length) {
+      box.innerHTML = '<div class="row" style="color:var(--ink-muted);font-size:var(--text-xs)">No weak archetypes flagged yet. Complete a diagnostic or mock exam to surface priorities.</div>';
+      return;
+    }
+    for (const item of items) {
+      const aid = item.id || item.archetype_id;
+      const score = Math.round(Number(item.mastery_score ?? item.accuracy_pct ?? 0));
+      const row = document.createElement("div");
+      row.className = "weak-row";
+      const info = document.createElement("div");
+      info.className = "weak-row-info";
+      const t = document.createElement("div");
+      t.className = "weak-row-title";
+      t.textContent = aid || "archetype";
+      const sub = document.createElement("div");
+      sub.className = "weak-row-sub";
+      sub.textContent = `${DOMAIN_SHORT[item.domain] || item.domain || "CKA"} · ${score}% mastery`;
+      info.append(t, sub);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn sm";
+      btn.textContent = "Practice";
+      btn.onclick = () => launchArchetypePractice(aid);
+      row.append(info, btn);
+      box.appendChild(row);
+    }
+  }
 
   async function startPresetSession(variant, count) {
     try {
@@ -321,6 +467,118 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
     }
   }
 
+  function renderCertificationGate(gate) {
+    const card = el("certification-gate-card");
+    if (!card || !gate) return;
+    card.innerHTML = "";
+
+    const head = document.createElement("div");
+    head.className = "cert-gate-head";
+    const titleWrap = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = "Certification Gate";
+    const sub = document.createElement("div");
+    sub.className = "cert-gate-sub";
+    sub.textContent = `${gate.required_consecutive} consecutive timed full mocks (≥10Q) · 0 hints · ≥${gate.min_score_pct}% each`;
+    titleWrap.append(title, sub);
+
+    const badge = document.createElement("span");
+    badge.className = `pill ${gate.certified ? "pass" : gate.consecutive_passes > 0 ? "warn" : ""}`;
+    badge.textContent = gate.certified
+      ? "CERTIFIED READY (3/3)"
+      : `STREAK ${gate.consecutive_passes}/${gate.required_consecutive}`;
+    head.append(titleWrap, badge);
+    card.appendChild(head);
+
+    const slots = document.createElement("div");
+    slots.className = "cert-slots";
+    const recentQual = (gate.qualifying_attempts || []).slice(0, gate.required_consecutive).reverse();
+    for (let i = 0; i < gate.required_consecutive; i++) {
+      const slot = document.createElement("div");
+      const att = i < gate.consecutive_passes ? recentQual[recentQual.length - gate.consecutive_passes + i] : null;
+      slot.className = `cert-slot ${att ? "pass" : "pending"}`;
+      const lbl = document.createElement("div");
+      lbl.className = "cert-slot-lbl";
+      lbl.textContent = `Mock ${i + 1}`;
+      const val = document.createElement("div");
+      val.className = "cert-slot-val";
+      val.textContent = att ? `${att.score_pct}% PASS` : "PENDING";
+      const meta = document.createElement("div");
+      meta.className = "cert-slot-meta";
+      meta.textContent = att ? `${att.duration_minutes}m · ${att.item_count}Q` : "0 hints · ≥75%";
+      slot.append(lbl, val, meta);
+      slots.appendChild(slot);
+    }
+    card.appendChild(slots);
+
+    const nextLine = document.createElement("div");
+    nextLine.className = "cert-gate-next";
+    nextLine.textContent = gate.next_step || "";
+    card.appendChild(nextLine);
+
+    const acts = document.createElement("div");
+    acts.className = "pill-row";
+    const startBtn = document.createElement("button");
+    startBtn.type = "button";
+    startBtn.className = "btn sm primary";
+    startBtn.textContent = "Start Certification Mock (15Q · Blind · 0 Hints)";
+    startBtn.onclick = async () => {
+      try {
+        const sess = await api("/api/practice", {
+          method: "POST",
+          body: { count: 15, mode: "mock_exam", variant: "blind_exam", strict_psi: true },
+        });
+        onSessionStarted?.(sess);
+        openWorkspace?.();
+        toast(`${sess.session.title} started`, "success");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    };
+    const mdBtn = document.createElement("button");
+    mdBtn.type = "button";
+    mdBtn.className = "btn sm";
+    mdBtn.textContent = "Export Report (.md)";
+    mdBtn.onclick = () => {
+      window.open("/api/readiness/report?format=markdown", "_blank", "noopener");
+    };
+    const jsonBtn = document.createElement("button");
+    jsonBtn.type = "button";
+    jsonBtn.className = "btn sm ghost";
+    jsonBtn.textContent = "Export JSON";
+    jsonBtn.onclick = async () => {
+      try {
+        const rep = await api("/api/readiness/report?format=json");
+        const blob = new Blob([JSON.stringify(rep, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = (rep.filename || "cka-readiness-report.md").replace(/\.md$/, ".json");
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    };
+    acts.append(startBtn, mdBtn, jsonBtn);
+    card.appendChild(acts);
+
+    if (gate.disqualified_recent?.length) {
+      const det = document.createElement("details");
+      det.className = "cert-disq-details";
+      const sum = document.createElement("summary");
+      sum.textContent = `${gate.disqualified_recent.length} recent mock(s) excluded from Certification Gate`;
+      det.appendChild(sum);
+      for (const d of gate.disqualified_recent) {
+        const row = document.createElement("div");
+        row.className = "bank-item-meta";
+        row.textContent = `${d.title} (${d.score_pct}%) — ${(d.disqualified_reasons || []).join(", ")}`;
+        det.appendChild(row);
+      }
+      card.appendChild(det);
+    }
+  }
+
   async function refresh() {
     const summaryEl = el("readiness-summary");
     const critEl = el("readiness-criteria");
@@ -333,9 +591,16 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
         api("/api/study-plan/today").catch(() => null),
         api("/api/readiness/workout").catch(() => null),
       ]);
-      if (workout) renderDailyWorkout(workout);
+      if (workout) {
+        cachedWorkout = workout;
+        renderDailyWorkout(workout);
+      }
       if (mission) renderDailyMission(mission);
       cachedData = data;
+      renderKpis(data, workout);
+      renderDomainBars(data);
+      renderWeakList(data);
+      renderCertificationGate(data.certification_gate);
       const badgeCls = data.verdict === "go" ? "pass" : data.verdict === "almost" ? "warn" : "bad";
       const verdictText = data.verdict === "go"
         ? "READY FOR CKA EXAM"
@@ -406,7 +671,7 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
               `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Mock exam score trend">`
               + `<line x1="8" y1="${yAt(66)}" x2="${w - 8}" y2="${yAt(66)}" stroke="var(--line-strong)" stroke-dasharray="4 3" stroke-width="1"/>`
               + `<line x1="8" y1="${yAt(80)}" x2="${w - 8}" y2="${yAt(80)}" stroke="var(--pass)" stroke-dasharray="2 3" stroke-width="1"/>`
-              + `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${poly}"/>`
+              + `<polyline fill="none" stroke="var(--accent)" stroke-width="2.2" points="${poly}"/>`
               + pts.map((m, idx) => {
                 const x = Math.round(12 + (idx / Math.max(1, pts.length - 1)) * (w - 24));
                 const col = m.score_pct >= 66 ? "var(--pass)" : "var(--fail)";
@@ -470,10 +735,19 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
       toast(error.message, "error");
     }
   });
+  el("readiness-tab-overview")?.addEventListener("click", () => openTab("overview"));
+  el("readiness-tab-skills")?.addEventListener("click", () => openTab("skills"));
+  el("readiness-tab-mocks")?.addEventListener("click", () => openTab("mocks"));
+  el("btn-jump-skills")?.addEventListener("click", () => openTab("skills"));
+  el("btn-progress-start-workout")?.addEventListener("click", () => {
+    const first = cachedWorkout?.blocks?.[0];
+    if (first) triggerWorkoutBlock(first);
+    else openFsrsDrillModal({ mode: "mixed", limit: 6, title: "15-Min FSRS Workout", onFinished: refresh });
+  });
   el("skill-search")?.addEventListener("input", renderSkillTree);
   el("skill-status-filters")?.querySelectorAll("input").forEach((inp) => {
     inp.addEventListener("change", renderSkillTree);
   });
 
-  return { refresh };
+  return { refresh, openTab };
 }

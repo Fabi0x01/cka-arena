@@ -1,7 +1,7 @@
 // drills.js — Active CKA Micro-Drills (CLI Cloze / Blank Terminal, Parsons, YAML Bug Hunt, Triage Reflex), FSRS Deck & Placement Diagnostic
-import { api } from "./api.js?v=7.0";
-import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=7.0";
-import { iconEl } from "./icons.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=9.0";
+import { iconEl } from "./icons.js?v=9.0";
 
 const KIND_LABELS = {
   cli_cloze: "CLI Muscle Memory",
@@ -168,7 +168,8 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
             inp.type = "text";
             inp.className = "drill-blank-input";
             inp.placeholder = meta.hint;
-            inp.style.setProperty("--ch", String(Math.max(8, (meta.length || 10) + 2)));
+            const ch = Math.max(10, (meta.hint || "").length + 2, (meta.length || 10) + 2);
+            inp.style.setProperty("--ch", String(ch));
             inp.autocomplete = "off";
             inp.spellcheck = false;
             inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); triggerCliSubmit(); } };

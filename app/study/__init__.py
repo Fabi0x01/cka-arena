@@ -27,6 +27,7 @@ from app.study.service import (
     submit_quiz,
     test_out_topic,
     topic_id_for_archetype,
+    topics_for_question,
     verify_practice_step,
 )
 
@@ -57,5 +58,6 @@ __all__ = [
     "submit_quiz",
     "test_out_topic",
     "topic_id_for_archetype",
+    "topics_for_question",
     "verify_practice_step",
 ]

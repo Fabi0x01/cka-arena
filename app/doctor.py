@@ -6,7 +6,40 @@ import json
 import shutil
 import time
 
-from app import cluster, config, provider
+from app import cluster, config, curriculum, provider
+from app.models import ScenarioEnvelope
+
+
+def required_addons_for_envelope(env: ScenarioEnvelope) -> list[str]:
+    """Infer cluster addons required before mounting a ScenarioEnvelope."""
+    req: set[str] = set()
+    arch = curriculum.ARCHETYPES_BY_ID.get(env.archetype_id or "")
+    if arch:
+        req.update(arch.requires_addons)
+
+    blob = "\n".join(
+        list(env.setup.manifests)
+        + list(env.solution.manifests)
+        + list(env.setup.commands)
+        + list(env.solution.commands)
+    )
+    low = blob.lower()
+    if any(tok in low for tok in ("gateway.networking.k8s.io", "kind: gateway", "kind: httproute", "kind: gatewayclass")):
+        req.add("gateway")
+    if "horizontalpodautoscaler" in low or "kubectl top" in low:
+        req.add("metrics-server")
+    if "local-path" in low:
+        req.add("local-path")
+    if "kind: networkpolicy" in low and any(c.type == "pod_exec_must_fail" for c in env.checks):
+        req.add("network_policy")
+    if any(c.type == "helm_release_state" for c in env.checks) or "helm " in low:
+        req.add("helm")
+    if "etcdctl" in low or "etcdutl" in low or any(
+        "etcdctl" in str((c.params or {}).get("command") or "") or "etcdutl" in str((c.params or {}).get("command") or "")
+        for c in env.checks
+    ):
+        req.add("etcdctl")
+    return sorted(req)
 
 
 class ClusterDoctor:
@@ -78,6 +111,108 @@ class ClusterDoctor:
         "local_path_storage": "kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/master/deploy/local-path-storage.yaml",
         "network_policy_enforcement": "install a NetworkPolicy-capable CNI (the current Weave setup has no weave-npc pods)",
     }
+
+    async def preflight(self, required_addons: list[str] | None = None) -> dict:
+        """Fast pre-flight health check: /readyz + ready nodes + only required addons."""
+        reqs = sorted({str(a).strip() for a in (required_addons or []) if str(a).strip()})
+        api_ready = await cluster.readyz(timeout=5)
+        nodes_ready = 0
+        total_nodes = len(config.VM_NAMES)
+        if api_ready:
+            nodes = await cluster.get_nodes(timeout=8)
+            if nodes:
+                total_nodes = len(nodes)
+                nodes_ready = sum(1 for n in nodes if n.get("ready"))
+
+        missing: list[dict] = []
+        warnings: list[str] = []
+        if not api_ready:
+            warnings.append("Kubernetes API (/readyz) is not responding")
+        elif nodes_ready == 0:
+            warnings.append("Zero Kubernetes nodes are in Ready state")
+
+        for addon in reqs:
+            if not api_ready and addon != "helm":
+                missing.append({
+                    "name": addon,
+                    "status": "unknown",
+                    "detail": "cluster API unreachable",
+                    "hint": self.BOOTSTRAP_HINTS.get(addon, ""),
+                })
+                continue
+            if addon == "gateway":
+                crd_ok = await cluster.crd_exists("gateways.gateway.networking.k8s.io")
+                if not crd_ok:
+                    missing.append({
+                        "name": "gateway",
+                        "status": "absent",
+                        "detail": "Gateway API CRDs not installed",
+                        "hint": self.BOOTSTRAP_HINTS["gateway_api"],
+                    })
+                else:
+                    st, detail = await self._gateway_controller_state()
+                    if st != "present":
+                        missing.append({
+                            "name": "gateway",
+                            "status": st,
+                            "detail": detail or "Gateway controller not ready",
+                            "hint": self.BOOTSTRAP_HINTS["gateway_api"],
+                        })
+            elif addon == "metrics-server":
+                st = await self._metrics_state()
+                if st != "present":
+                    missing.append({
+                        "name": "metrics-server",
+                        "status": st,
+                        "detail": f"metrics API status: {st}",
+                        "hint": self.BOOTSTRAP_HINTS["metrics-server"],
+                    })
+            elif addon == "local-path":
+                if not await cluster.storage_class_exists("local-path"):
+                    missing.append({
+                        "name": "local-path",
+                        "status": "absent",
+                        "detail": "StorageClass local-path not found",
+                        "hint": self.BOOTSTRAP_HINTS["local_path_storage"],
+                    })
+            elif addon == "network_policy":
+                st, detail = await self._network_policy_state()
+                if st != "present":
+                    missing.append({
+                        "name": "network_policy",
+                        "status": st,
+                        "detail": detail,
+                        "hint": self.BOOTSTRAP_HINTS["network_policy_enforcement"],
+                    })
+            elif addon == "helm":
+                if not shutil.which("helm"):
+                    missing.append({
+                        "name": "helm",
+                        "status": "absent",
+                        "detail": "helm CLI not found on host",
+                        "hint": "Install helm on the host machine",
+                    })
+            elif addon == "etcdctl":
+                probe = await provider.get().exec("controlplane", "command -v etcdctl", timeout=6)
+                if not probe.ok:
+                    missing.append({
+                        "name": "etcdctl",
+                        "status": "absent",
+                        "detail": "etcdctl not installed on controlplane",
+                        "hint": "Install etcdctl on controlplane",
+                    })
+
+        ok = bool(api_ready and nodes_ready > 0 and not missing)
+        return {
+            "ok": ok,
+            "api_ready": api_ready,
+            "nodes_ready": nodes_ready,
+            "total_nodes": total_nodes,
+            "required_addons": reqs,
+            "missing_addons": missing,
+            "warnings": warnings,
+            "checked_at": time.time(),
+        }
 
     async def addons(self) -> list[dict]:
         addons: list[dict] = [

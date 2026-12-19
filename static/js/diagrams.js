@@ -1,5 +1,5 @@
 // diagrams.js — Interactive 4-Step Architectural SVG Whiteboard Diagrams (Study Path 3.0)
-import { iconEl } from "./icons.js?v=7.0";
+import { iconEl } from "./icons.js?v=9.0";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BOX_W = 154;
@@ -45,7 +45,10 @@ function truncateText(str, maxLen) {
 export function renderVisualDiagram(container, diagramSpec) {
   if (!container || !diagramSpec?.nodes?.length || !diagramSpec?.steps?.length) return;
 
-  const nodesById = new Map(diagramSpec.nodes.map((n) => [n.id, n]));
+  // Spread nodes horizontally inside a wider viewBox so edge-label pills never overlap boxes
+  const X_SCALE = 1.68;
+  const scaledNodes = diagramSpec.nodes.map((n) => ({ ...n, x: Math.round(n.x * X_SCALE) }));
+  const nodesById = new Map(scaledNodes.map((n) => [n.id, n]));
   let stepIdx = 0;
 
   const card = document.createElement("div");
@@ -85,7 +88,7 @@ export function renderVisualDiagram(container, diagramSpec) {
   const stage = document.createElement("div");
   stage.className = "diagram-stage";
   const svg = svgEl("svg", {
-    viewBox: "0 0 720 260",
+    viewBox: "0 -12 1210 284",
     class: "diagram-svg",
     role: "img",
     "aria-label": diagramSpec.title || "Architecture diagram",
@@ -121,7 +124,8 @@ export function renderVisualDiagram(container, diagramSpec) {
 
   const edgesLayer = svgEl("g", { class: "dg-edges" });
   const nodesLayer = svgEl("g", { class: "dg-nodes" });
-  svg.append(edgesLayer, nodesLayer);
+  const labelsLayer = svgEl("g", { class: "dg-labels" });
+  svg.append(edgesLayer, nodesLayer, labelsLayer);
   stage.appendChild(svg);
   card.appendChild(stage);
 
@@ -153,8 +157,9 @@ export function renderVisualDiagram(container, diagramSpec) {
     prevBtn.disabled = stepIdx === 0;
     nextBtn.disabled = stepIdx >= diagramSpec.steps.length - 1;
 
-    // Render edges
+    // Render edges & elevated pill labels (above nodes so nothing clips)
     edgesLayer.innerHTML = "";
+    labelsLayer.innerHTML = "";
     for (const edge of diagramSpec.edges || []) {
       const a = nodesById.get(edge.source);
       const b = nodesById.get(edge.target);
@@ -170,21 +175,33 @@ export function renderVisualDiagram(container, diagramSpec) {
         "marker-end": `url(#${isOn ? `${uid}_arr_on` : `${uid}_arr`})`,
       }));
       if (edge.label) {
+        const lbl = truncateText(edge.label, 24);
         const mx = (pts.x1 + pts.x2) / 2;
-        const my = (pts.y1 + pts.y2) / 2 - 7;
-        g.appendChild(svgEl("text", {
+        const my = (pts.y1 + pts.y2) / 2 - 10;
+        const pw = Math.max(44, lbl.length * 6.0 + 12);
+        const ph = 18;
+        labelsLayer.appendChild(svgEl("rect", {
+          x: (mx - pw / 2).toFixed(1),
+          y: (my - 12).toFixed(1),
+          width: pw.toFixed(1),
+          height: ph,
+          rx: 5,
+          ry: 5,
+          class: `dg-label-bg${isOn ? " active" : ""}`,
+        }));
+        labelsLayer.appendChild(svgEl("text", {
           x: mx.toFixed(1),
           y: my.toFixed(1),
           "text-anchor": "middle",
-          class: "dg-edge-label",
-        }, truncateText(edge.label, 20)));
+          class: `dg-edge-label${isOn ? " active" : ""}`,
+        }, lbl));
       }
       edgesLayer.appendChild(g);
     }
 
     // Render nodes
     nodesLayer.innerHTML = "";
-    for (const n of diagramSpec.nodes) {
+    for (const n of scaledNodes) {
       const isBroken = brokenNodes.has(n.id);
       const isActive = activeNodes.has(n.id);
       const rx = n.kind === "actor" ? 12 : 6;

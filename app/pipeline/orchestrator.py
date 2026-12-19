@@ -435,16 +435,32 @@ class GenerationPipeline:
                     generator_meta=meta,
                     quality_score=q_score,
                     quality_report=q_report,
+                    enforce_quality_gate=True,
                 )
+                if result.get("quarantined_by_gate"):
+                    job["quarantined"] += 1
+                    gate_info = result.get("quality_gate") or {}
+                    reason = "; ".join(gate_info.get("blockers") or [f"score {result.get('quality_score')} < {bank.LLM_MIN_QUALITY_SCORE}"])
+                    self._update(
+                        job_id,
+                        "X",
+                        f"quarantined by quality gate (Q:{result.get('quality_score')}): {reason[:220]}",
+                        scenario=scenario,
+                        total=normalized.count,
+                        status="quarantined",
+                        question_id=result["id"],
+                    )
+                    return
+                eff_q = result.get("quality_score", q_score)
                 published.append(result["id"])
                 job["published"] = published
                 sc_entry = job["scenarios"].get(str(scenario))
-                if isinstance(sc_entry, dict) and q_score is not None:
-                    sc_entry["quality_score"] = q_score
+                if isinstance(sc_entry, dict) and eff_q is not None:
+                    sc_entry["quality_score"] = eff_q
                 self._update(
                     job_id,
                     "publish",
-                    f"published {result['id']}" + (f" (Q:{q_score})" if q_score is not None else ""),
+                    f"published {result['id']}" + (f" (Q:{eff_q})" if eff_q is not None else ""),
                     scenario=scenario,
                     total=normalized.count,
                     status="published",
@@ -522,7 +538,17 @@ class GenerationPipeline:
             return {"ok": False, "state": "draft", "error": err}
         ok, detail, _kind = await self._probe_retry(env, job_id=None, scenario=1, total=1)
         if ok:
-            bank.update_after_probe(question_id, env, state="published", probe_result={"ok": True})
+            bank.update_after_probe(
+                question_id,
+                env,
+                state="published",
+                probe_result={"ok": True},
+                enforce_quality_gate=True,
+            )
+            updated = bank.get_question(question_id)
+            if updated and updated.get("state") == "draft":
+                err_msg = updated.get("probe_error") or "quarantined by quality gate"
+                return {"ok": False, "state": "draft", "error": err_msg}
             return {"ok": True, "state": "published", "error": None}
         bank.update_after_probe(question_id, env, state="draft", probe_result={"error": detail[:800]})
         return {"ok": False, "state": "draft", "error": detail}
@@ -573,11 +599,20 @@ class GenerationPipeline:
             probe_result={"ok": True},
             quality_score=q_score,
             quality_report=q_report or None,
+            enforce_quality_gate=True,
         )
+        updated = bank.get_question(question_id)
+        if updated and updated.get("state") == "draft":
+            return {
+                "ok": False,
+                "state": "draft",
+                "error": updated.get("probe_error") or "quarantined by quality gate",
+                "quality_score": updated.get("quality_score", q_score),
+            }
         return {
             "ok": True,
             "question_id": question_id,
-            "quality_score": q_score,
+            "quality_score": (updated or {}).get("quality_score", q_score),
             "verdict": verdict,
             "issues": issues,
         }
@@ -591,7 +626,16 @@ class GenerationPipeline:
         prev_err = (row.get("probe_result") or {}).get("error") or "solvability check failed"
         ok, detail, _kind = await self._probe_retry(env, job_id=None, scenario=1, total=1)
         if ok:
-            bank.update_after_probe(question_id, env, state="published", probe_result={"ok": True})
+            bank.update_after_probe(
+                question_id,
+                env,
+                state="published",
+                probe_result={"ok": True},
+                enforce_quality_gate=True,
+            )
+            updated = bank.get_question(question_id)
+            if updated and updated.get("state") == "draft":
+                return {"ok": False, "state": "draft", "error": updated.get("probe_error") or "quarantined by quality gate"}
             return {"ok": True, "state": "published", "error": None}
         detail = detail or prev_err
         for deep in (False, True):
@@ -603,7 +647,16 @@ class GenerationPipeline:
                 continue
             ok2, detail2, _kind2 = await self._probe_retry(repaired, job_id=None, scenario=1, total=1)
             if ok2:
-                bank.update_after_probe(question_id, repaired, state="published", probe_result={"ok": True})
+                bank.update_after_probe(
+                    question_id,
+                    repaired,
+                    state="published",
+                    probe_result={"ok": True},
+                    enforce_quality_gate=True,
+                )
+                updated = bank.get_question(question_id)
+                if updated and updated.get("state") == "draft":
+                    return {"ok": False, "state": "draft", "error": updated.get("probe_error") or "quarantined by quality gate"}
                 return {"ok": True, "state": "published", "error": None}
             detail = detail2
             env = repaired

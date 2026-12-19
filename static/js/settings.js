@@ -1,9 +1,36 @@
 // settings.js — 3-node hardware telemetry cards, addon status badges, LLM provider & Clean Reset L2
-import { api } from "./api.js?v=7.0";
-import { el, toast, confirmDialog } from "./ui.js?v=7.0";
-import { iconEl } from "./icons.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, confirmDialog } from "./ui.js?v=9.0";
+import { iconEl } from "./icons.js?v=9.0";
 
-export function initSettings({ onPowerChanged }) {
+export function initSettings({ onPowerChanged, onPowerAction }) {
+  function setSettingsTab(name) {
+    const valid = ["cluster", "ai", "maintenance"].includes(name) ? name : "cluster";
+    for (const k of ["cluster", "ai", "maintenance"]) {
+      el(`settings-tab-${k}`)?.classList.toggle("on", k === valid);
+      const pane = el(`settings-pane-${k}`);
+      if (pane) pane.hidden = k !== valid;
+    }
+  }
+
+  el("settings-tab-cluster")?.addEventListener("click", () => setSettingsTab("cluster"));
+  el("settings-tab-ai")?.addEventListener("click", () => setSettingsTab("ai"));
+  el("settings-tab-maintenance")?.addEventListener("click", () => setSettingsTab("maintenance"));
+  el("settings-btn-power-start")?.addEventListener("click", () => onPowerAction?.("start"));
+  el("settings-btn-power-restart")?.addEventListener("click", () => onPowerAction?.("restart"));
+  el("settings-btn-power-stop")?.addEventListener("click", () => onPowerAction?.("stop"));
+
+  function updatePowerState(status) {
+    const st = status?.state || "unknown";
+    const lbl = el("settings-power-state");
+    if (lbl) lbl.textContent = st;
+    const bStart = el("settings-btn-power-start");
+    const bRestart = el("settings-btn-power-restart");
+    const bStop = el("settings-btn-power-stop");
+    if (bStart) bStart.disabled = st === "ready" || st === "starting";
+    if (bRestart) bRestart.disabled = st === "off" || st === "starting" || st === "stopping";
+    if (bStop) bStop.disabled = st === "off" || st === "stopping";
+  }
   async function refreshHealth() {
     const summaryEl = el("health-summary");
     const nodesEl = el("health-nodes");
@@ -310,5 +337,5 @@ export function initSettings({ onPowerChanged }) {
     await Promise.all([refreshHealth(), refreshLlm(), refreshBackup()]);
   }
 
-  return { refreshAll, refreshHealth, refreshLlm, refreshBackup };
+  return { refreshAll, refreshHealth, refreshLlm, refreshBackup, updatePowerState, setSettingsTab };
 }

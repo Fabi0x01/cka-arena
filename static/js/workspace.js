@@ -1,8 +1,10 @@
 // workspace.js — mission launcher, Markdown prompt, subtabs, Quick-Run context pills, checks, hints & postmortem
-import { api } from "./api.js?v=7.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
-import { iconEl } from "./icons.js?v=7.0";
-import { renderPrompt } from "./markdown.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
+import { iconEl } from "./icons.js?v=9.0";
+import { renderPrompt } from "./markdown.js?v=9.0";
+import { initLessonModal } from "./lesson-modal.js?v=9.0";
+import { initTopologyModal } from "./topology-modal.js?v=9.0";
 
 const failCounts = new Map();
 
@@ -18,11 +20,124 @@ function makeCopyPill(text, onAfter) {
   return span;
 }
 
-export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated, focusTerminal, sendCommand, onSubmitExam, onOpenCodex }) {
+export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated, focusTerminal, sendCommand, onSubmitExam, onOpenCodex, onOpenScratch, onLayoutChanged }) {
   let session = null;
+  let scratchOpen = false;
   let timerHandle = null;
+  let contextGuardTimer = null;
   let checking = false;
   let notesTimer = null;
+  const lessonModal = initLessonModal({ onOpenCodex, sendCommand, focusTerminal });
+  const topologyModal = initTopologyModal({ sendCommand, focusTerminal });
+
+  function resolveQuestionTopics(envelope) {
+    if (!envelope) return [];
+    if (Array.isArray(envelope.related_topics) && envelope.related_topics.length) {
+      return envelope.related_topics;
+    }
+    if (envelope.codex_topic_id) {
+      return [{ id: envelope.codex_topic_id, title: "Topic Lesson", primary: true }];
+    }
+    return [];
+  }
+
+  function openActiveLesson(topicId = null) {
+    if (!session?.active) return;
+    if (session?.session?.mode === "mock_exam") {
+      toast("Lessons are available in Study Mode only", "info");
+      return;
+    }
+    const topics = resolveQuestionTopics(session.active.envelope);
+    if (!topics.length) {
+      toast("No matching lesson found for this question", "info");
+      return;
+    }
+    lessonModal.open(topics, topicId);
+  }
+
+  function openActiveTopology() {
+    if (!session?.active || !session?.session?.id) return;
+    if (session?.session?.mode === "mock_exam") {
+      toast("Live Network Topology is available in Study Mode only", "info");
+      return;
+    }
+    topologyModal.open(session.session.id);
+  }
+
+  function stopContextGuard() {
+    if (contextGuardTimer) {
+      clearInterval(contextGuardTimer);
+      contextGuardTimer = null;
+    }
+    const banner = el("q-context-guard");
+    if (banner) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+  }
+
+  function renderContextGuard(guard) {
+    const banner = el("q-context-guard");
+    if (!banner) return;
+    if (!guard || !guard.mismatch || session?.session?.mode !== "mock_exam" || session?.session?.status !== "active") {
+      banner.hidden = true;
+      banner.innerHTML = "";
+      return;
+    }
+    banner.hidden = false;
+    banner.innerHTML = "";
+    const msg = document.createElement("span");
+    msg.textContent = `Wrong kubectl context active: "${guard.actual_context}" (task expects "${guard.expected_context}").`;
+    banner.appendChild(msg);
+    const isBlind = session?.session?.variant === "blind_exam" && session?.session?.status === "active";
+    if (!isBlind && sendCommand && guard.command) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn sm primary";
+      btn.textContent = `Switch to ${guard.expected_context}`;
+      btn.onclick = () => {
+        sendCommand(guard.command);
+        focusTerminal?.();
+        setTimeout(() => void checkContextGuardNow(), 1200);
+      };
+      banner.appendChild(btn);
+    } else if (guard.command) {
+      banner.appendChild(makeCopyPill(guard.command, focusTerminal));
+      const recheck = document.createElement("button");
+      recheck.type = "button";
+      recheck.className = "btn sm ghost";
+      recheck.textContent = "Re-check";
+      recheck.onclick = () => void checkContextGuardNow();
+      banner.appendChild(recheck);
+    }
+  }
+
+  async function checkContextGuardNow() {
+    if (!session?.session?.id || session?.session?.mode !== "mock_exam" || session?.session?.status !== "active") {
+      stopContextGuard();
+      return;
+    }
+    try {
+      const guard = await api(`/api/sessions/${session.session.id}/context-guard`);
+      renderContextGuard(guard);
+    } catch { /* ignore transient poll errors */ }
+  }
+
+  function startContextGuard() {
+    stopContextGuard();
+    if (session?.session?.mode !== "mock_exam" || session?.session?.status !== "active") return;
+    if (session?.active?.context_mismatch) {
+      renderContextGuard({
+        mismatch: true,
+        expected_context: session.active.context_name,
+        actual_context: session.active.current_kube_context,
+        command: session.active.envelope?.context_command,
+      });
+    }
+    contextGuardTimer = setInterval(() => {
+      void checkContextGuardNow();
+    }, 4000);
+  }
 
   function setSubtab(tabName) {
     const tabs = { task: el("q-tab-task"), notes: el("q-tab-notes"), hints: el("q-tab-hints") };
@@ -112,12 +227,25 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
   el("quick-weak")?.addEventListener("click", () => launchQuick("weakness_drill", 5));
   el("quick-speed")?.addEventListener("click", () => launchQuick("speed_blitz", 5));
 
+  function syncLayoutMode() {
+    const content = el("content");
+    const hasActive = Boolean(session?.active);
+    if (content) {
+      content.classList.toggle("arena-launchpad-mode", !hasActive && !scratchOpen);
+      content.classList.toggle("arena-scratch-mode", !hasActive && scratchOpen);
+    }
+    const exitScratchBtn = el("btn-exit-scratch");
+    if (exitScratchBtn) exitScratchBtn.hidden = hasActive || !scratchOpen;
+    onLayoutChanged?.();
+  }
+
   function setSession(payload) {
     const prevItem = session?.active?.item_id;
     const isNewItem = prevItem !== payload?.active?.item_id;
     const qScroll = el("q-scroll");
     const savedScroll = isNewItem ? 0 : (qScroll?.scrollTop || 0);
     session = payload;
+    scratchOpen = false;
     if (isNewItem) {
       failCounts.clear();
       const hintDrawer = el("hint-drawer");
@@ -128,13 +256,18 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       setSubtab("task");
     }
     render();
+    syncLayoutMode();
+    startContextGuard();
     if (qScroll) qScroll.scrollTop = isNewItem ? 0 : savedScroll;
     onSessionChanged?.(payload);
   }
 
   function clear() {
+    stopContextGuard();
     session = null;
+    scratchOpen = false;
     render();
+    syncLayoutMode();
     onSessionChanged?.(null);
   }
 
@@ -166,9 +299,15 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     const box = el("q-checklist");
     const badge = el("q-check-badge");
     if (!box) return;
-    const steps = extractChecklistSteps(bodyText, active.envelope);
+    const semantic = Array.isArray(active.checklist) && active.checklist.length ? active.checklist : null;
+    const steps = semantic || extractChecklistSteps(bodyText, active.envelope);
     box.innerHTML = "";
     const checkedSet = new Set(active.checked_tasks || []);
+    if (semantic) {
+      semantic.forEach((item, idx) => {
+        if (item.status === "PASS") checkedSet.add(idx);
+      });
+    }
     if (badge) badge.textContent = `${checkedSet.size}/${steps.length}`;
     if (!steps.length) {
       box.hidden = true;
@@ -177,14 +316,17 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     box.hidden = false;
     const hdr = document.createElement("div");
     hdr.className = "section-title";
-    hdr.textContent = "Task checkpoints";
+    hdr.textContent = semantic ? "Verification checkpoints (linked to live checks)" : "Task checkpoints";
     box.appendChild(hdr);
-    steps.forEach((stepText, idx) => {
+    steps.forEach((stepItem, idx) => {
+      const isSem = Boolean(semantic);
+      const stepText = isSem ? stepItem.description : stepItem;
+      const isDone = checkedSet.has(idx);
       const label = document.createElement("label");
-      label.className = "task-step" + (checkedSet.has(idx) ? " done" : "");
+      label.className = "task-step" + (isSem ? " semantic" : "") + (isDone ? " done" : "");
       const cb = document.createElement("input");
       cb.type = "checkbox";
-      cb.checked = checkedSet.has(idx);
+      cb.checked = isDone;
       cb.onchange = () => {
         if (cb.checked) checkedSet.add(idx);
         else checkedSet.delete(idx);
@@ -193,9 +335,31 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         if (badge) badge.textContent = `${checkedSet.size}/${steps.length}`;
         saveItemState(active.item_id, { checked_tasks: active.checked_tasks });
       };
+      const contentWrap = document.createElement("div");
+      contentWrap.className = "task-step-body";
+      const topLine = document.createElement("div");
+      topLine.className = "task-step-top";
       const span = document.createElement("span");
       span.textContent = stepText;
-      label.append(cb, span);
+      topLine.appendChild(span);
+      if (isSem) {
+        const idTag = document.createElement("code");
+        idTag.className = "check-id-tag";
+        idTag.textContent = stepItem.check_id;
+        const st = document.createElement("span");
+        const stVal = stepItem.status || "PENDING";
+        st.className = `pill ${stVal === "PASS" ? "pass" : stVal === "FAIL" || stVal === "ERROR" ? "bad" : ""}`;
+        st.textContent = stVal;
+        topLine.append(idTag, st);
+      }
+      contentWrap.appendChild(topLine);
+      if (isSem && stepItem.status === "FAIL" && stepItem.evidence) {
+        const evLine = document.createElement("div");
+        evLine.className = "check-evidence";
+        evLine.textContent = evidenceLine({ status: "FAIL", evidence: stepItem.evidence });
+        if (evLine.textContent) contentWrap.appendChild(evLine);
+      }
+      label.append(cb, contentWrap);
       box.appendChild(label);
     });
   }
@@ -315,6 +479,8 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     const termCheckBtn = el("btn-term-check");
     const submitExamBtn = el("btn-submit-exam");
     const hintBtn = el("btn-hint");
+    const lessonBtn = el("btn-lesson");
+    const topoBtn = el("btn-topology");
     const nextBtn = el("btn-next");
     const flagBtn = el("btn-flag");
     const retireBtn = el("btn-retire");
@@ -341,6 +507,14 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         hintBtn.hidden = false;
         hintBtn.disabled = true;
         hintBtn.textContent = "Hint";
+      }
+      if (lessonBtn) {
+        lessonBtn.hidden = true;
+        lessonBtn.disabled = true;
+      }
+      if (topoBtn) {
+        topoBtn.hidden = true;
+        topoBtn.disabled = true;
       }
       nextBtn.disabled = true;
       nextBtn.classList.remove("next-ready");
@@ -405,6 +579,27 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       };
     }
 
+    const topics = resolveQuestionTopics(envelope);
+    const showLesson = !isMock && topics.length > 0;
+    if (lessonBtn) {
+      lessonBtn.hidden = !showLesson;
+      lessonBtn.disabled = !showLesson;
+      if (showLesson) {
+        lessonBtn.innerHTML = "";
+        lessonBtn.append(
+          iconEl("bookOpen", 14),
+          document.createTextNode(topics.length > 1 ? `Lesson (${topics.length})` : "Lesson"),
+        );
+        lessonBtn.title = `Open Lesson: ${topics.map((t) => t.title).join(" · ")}`;
+      }
+    }
+
+    if (topoBtn) {
+      topoBtn.hidden = isMock;
+      topoBtn.disabled = isMock;
+      const isNet = envelope.domain === "Services & Networking" || envelope.domain === "Troubleshooting";
+      topoBtn.classList.toggle("accent-soft", !isMock && isNet);
+    }
     const docs = el("q-docs");
     const docsSection = el("q-docs-section");
     docs.innerHTML = "";
@@ -418,6 +613,14 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         anchor.rel = "noreferrer";
         anchor.append(iconEl("externalLink", 13), document.createTextNode(link.label));
         docs.appendChild(anchor);
+      }
+      if (showLesson) {
+        const lessonLink = document.createElement("button");
+        lessonLink.type = "button";
+        lessonLink.className = "btn sm";
+        lessonLink.append(iconEl("bookOpen", 13), document.createTextNode(`Open Lesson: ${topics[0].title}`));
+        lessonLink.onclick = () => openActiveLesson(topics[0].id);
+        docs.appendChild(lessonLink);
       }
       if (envelope.codex_topic_id && onOpenCodex) {
         const codexLink = document.createElement("button");
@@ -524,12 +727,16 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     const isMock = session?.session?.mode === "mock_exam";
     const priorSeconds = Number(active.active_seconds || 0);
     const enteredAt = active.last_entered_at || active.started_at;
+    const calTag = active.envelope.time_calibrated
+      ? ` (calibrated from ${active.envelope.base_estimated_minutes}m)`
+      : "";
     const tick = () => {
       const liveDelta = enteredAt ? Math.max(0, Date.now() / 1000 - enteredAt) : 0;
       const elapsed = priorSeconds + liveDelta;
       const remaining = Math.max(0, total - elapsed);
       const timer = el("q-timer");
-      timer.textContent = `${fmt(elapsed)} / ${fmt(total)}`;
+      timer.textContent = `${fmt(elapsed)} / ${fmt(total)}${active.envelope.time_calibrated ? " cal" : ""}`;
+      timer.title = `Target time: ${active.envelope.estimated_minutes}m${calTag}`;
       const isWarn = remaining <= 90 && remaining > 60;
       const isBad = remaining <= 60;
       timer.classList.toggle("warn", isWarn);
@@ -576,6 +783,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     }, 1000);
     try {
       const result = await api(`/api/sessions/${session.session.id}/check`, { method: "POST" });
+      if (result.context_guard) renderContextGuard(result.context_guard);
       setSession(result.session);
       if (!result.session?.active?.last_check && result.report) {
         renderReport(result.report);
@@ -635,8 +843,26 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         lbl.appendChild(sb);
         const txt = document.createElement("div");
         txt.style.whiteSpace = "pre-wrap";
-        txt.textContent = res.hint;
+        txt.textContent = String(res.hint || "").split("\n\nLive cluster state:\n")[0];
         card.append(lbl, txt);
+        if (Array.isArray(res.live_diagnostics) && res.live_diagnostics.length) {
+          const liveBox = document.createElement("div");
+          liveBox.className = "hint-live-box";
+          const liveHead = document.createElement("div");
+          liveHead.className = "hint-live-head";
+          const pill = document.createElement("span");
+          pill.className = "pill warn";
+          pill.textContent = "Live Cluster State";
+          liveHead.appendChild(pill);
+          liveBox.appendChild(liveHead);
+          for (const line of res.live_diagnostics) {
+            const item = document.createElement("div");
+            item.className = "hint-live-line";
+            item.textContent = line;
+            liveBox.appendChild(item);
+          }
+          card.appendChild(liveBox);
+        }
         drawer.appendChild(card);
       }
       if (el("q-hint-badge")) el("q-hint-badge").textContent = `${res.hints_used}/3`;
@@ -857,10 +1083,22 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
   el("btn-skip").onclick = skip;
   el("btn-reset").onclick = reset;
   el("btn-flag").onclick = toggleFlag;
+  el("btn-lesson")?.addEventListener("click", () => openActiveLesson());
+  el("btn-topology")?.addEventListener("click", () => openActiveTopology());
   el("btn-hint")?.addEventListener("click", requestHint);
   el("btn-submit-exam")?.addEventListener("click", () => { if (session) onSubmitExam?.(session); });
+  el("btn-open-scratch-terminal")?.addEventListener("click", () => {
+    scratchOpen = true;
+    syncLayoutMode();
+    onOpenScratch?.();
+  });
+  el("btn-exit-scratch")?.addEventListener("click", () => {
+    scratchOpen = false;
+    syncLayoutMode();
+  });
   el("btn-retire").onclick = retireActive;
   render();
+  syncLayoutMode();
 
-  return { setSession, clear, check, next, selectItem, launchQuick, get session() { return session; } };
+  return { setSession, clear, check, next, selectItem, launchQuick, openActiveLesson, openActiveTopology, get session() { return session; } };
 }

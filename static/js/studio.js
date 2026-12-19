@@ -1,6 +1,6 @@
 // studio.js — Scenario Studio, CI/CD Stepper, Clickable Heatmap 5x3, Bank Inspector & Practice <dialog>
-import { api } from "./api.js?v=7.0";
-import { el, toast, confirmDialog, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, confirmDialog, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
 
 const DOMAINS = [
   "Troubleshooting",
@@ -550,7 +550,17 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
         meta.className = "bank-item-meta";
         const dom = item.domain.replace("Cluster Architecture, Installation & Configuration", "Cluster Arch");
         const qBadge = item.quality_score != null ? ` · Q:${item.quality_score}` : "";
-        meta.textContent = `${dom} · ${item.difficulty} · ${item.source}${qBadge} · used ${item.times_used}x`;
+        const qClass = item.quality_score != null ? (item.quality_score >= 80 ? " pass" : item.quality_score >= 70 ? " warn" : " bad") : "";
+        const calTxt = item.calibrated_minutes != null && Math.abs(item.calibrated_minutes - (item.estimated_minutes || 5)) >= 0.1
+          ? ` · ${item.calibrated_minutes}m cal`
+          : "";
+        meta.textContent = `${dom} · ${item.difficulty} · ${item.source}${calTxt} · used ${item.times_used}x`;
+        if (qBadge) {
+          const qp = document.createElement("span");
+          qp.className = `pill${qClass}`;
+          qp.textContent = `Q:${item.quality_score}`;
+          meta.append(document.createTextNode(" · "), qp);
+        }
         head.append(title, meta);
         card.appendChild(head);
 
@@ -666,6 +676,35 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
     previewed = null;
     el("practice-start").disabled = true;
     el("practice-preview").innerHTML = '<div class="row">Loading live bank allocation…</div>';
+    const pfBox = el("practice-preflight");
+    if (pfBox) {
+      pfBox.hidden = false;
+      pfBox.className = "preflight-strip";
+      pfBox.textContent = "Checking cluster readiness…";
+      api("/api/cluster/preflight").then((pf) => {
+        if (!pfBox) return;
+        if (pf.ok) {
+          pfBox.className = "preflight-strip ok";
+          pfBox.textContent = `Cluster Ready (${pf.nodes_ready}/${pf.total_nodes} nodes)`;
+        } else {
+          pfBox.className = "preflight-strip bad";
+          pfBox.innerHTML = "";
+          const msg = document.createElement("span");
+          msg.textContent = pf.warnings?.[0] || "Cluster not ready for lab mounting.";
+          const link = document.createElement("button");
+          link.type = "button";
+          link.className = "btn sm ghost";
+          link.textContent = "Open Settings";
+          link.onclick = () => {
+            closePractice();
+            document.dispatchEvent(new CustomEvent("open-settings"));
+          };
+          pfBox.append(msg, link);
+        }
+      }).catch(() => {
+        if (pfBox) pfBox.hidden = true;
+      });
+    }
     openDialog(practiceDialog);
     void runPracticePreview();
   }

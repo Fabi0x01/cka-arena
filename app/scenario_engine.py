@@ -16,6 +16,17 @@ from app.validator import run_all
 
 MANAGED_LABEL = "cka-arena.io/managed"
 SCENARIO_LABEL = "cka-arena.io/scenario"
+POOL_LABEL = "cka-arena.io/pool"
+FINALIZER_STRIP_KINDS = (
+    "pods",
+    "persistentvolumeclaims",
+    "services",
+    "networkpolicies",
+    "jobs",
+    "cronjobs",
+    "httproutes",
+    "gateways",
+)
 
 TERMINAL_WAIT_REASONS = frozenset({
     "ImagePullBackOff",
@@ -113,9 +124,167 @@ def _pod_is_transitioning(pod: dict, now: float) -> bool:
     return phase in ("Pending", "Unknown", None)
 
 
+async def force_clear_namespace_finalizers(namespace: str) -> dict:
+    """Strip finalizers from stuck namespaced objects and finalize a Terminating namespace."""
+    async def _fetch_kind(kind: str) -> tuple[str, list[dict]]:
+        res = await cluster.kubectl(["get", kind, "-n", namespace, "-o", "json"], timeout=8)
+        if not res.ok or not res.out:
+            return kind, []
+        try:
+            items = json.loads(res.out).get("items") or []
+            return kind, [it for it in items if isinstance(it, dict)]
+        except ValueError:
+            return kind, []
+
+    ns_phase_res = await cluster.kubectl(
+        ["get", "namespace", namespace, "-o", "jsonpath={.status.phase}"], timeout=8
+    )
+    ns_terminating = ns_phase_res.ok and (ns_phase_res.out or "").strip() == "Terminating"
+    fetched = await asyncio.gather(*(_fetch_kind(k) for k in FINALIZER_STRIP_KINDS), return_exceptions=True)
+
+    patch_coros = []
+    cleared_objects: list[str] = []
+    for entry in fetched:
+        if isinstance(entry, Exception):
+            continue
+        kind, items = entry
+        for item in items:
+            meta = item.get("metadata") or {}
+            finalizers = meta.get("finalizers") or []
+            name = meta.get("name")
+            if not name or not finalizers:
+                continue
+            if ns_terminating or meta.get("deletionTimestamp"):
+                cleared_objects.append(f"{kind}/{name}")
+                patch_coros.append(
+                    cluster.kubectl(
+                        [
+                            "patch", kind, str(name), "-n", namespace,
+                            "--type=merge", "-p", '{"metadata":{"finalizers":null}}',
+                        ],
+                        timeout=8,
+                    )
+                )
+
+    if patch_coros:
+        await asyncio.gather(*patch_coros, return_exceptions=True)
+
+    ns_finalized = False
+    got = await cluster.kubectl(["get", "namespace", namespace, "-o", "json"], timeout=8)
+    if got.ok and got.out:
+        try:
+            data = json.loads(got.out)
+            data.setdefault("spec", {})["finalizers"] = []
+            fin_res = await cluster.kubectl(
+                ["replace", "--raw", f"/api/v1/namespaces/{namespace}/finalize", "-f", "-"],
+                timeout=12, stdin_data=json.dumps(data),
+            )
+            ns_finalized = bool(fin_res.ok)
+        except ValueError:
+            ns_finalized = False
+
+    return {
+        "namespace": namespace,
+        "objects_cleared": cleared_objects,
+        "namespace_finalized": ns_finalized,
+    }
+
+
+class NamespacePool:
+    """Pre-warms managed namespaces and accelerates teardown by clearing stuck finalizers."""
+
+    def __init__(self) -> None:
+        self._warmed: set[str] = set()
+
+    def stats(self) -> dict:
+        return {"warmed": sorted(self._warmed)}
+
+    async def prewarm(self, namespaces: list[str], *, exclude: set[str] | None = None) -> list[str]:
+        skip = exclude or set()
+        targets = [ns for ns in dict.fromkeys(namespaces) if ns and ns not in skip]
+        if not targets:
+            return []
+
+        async def _warm_one(ns: str) -> str | None:
+            phase = await cluster.kubectl(
+                ["get", "namespace", ns, "-o", "jsonpath={.status.phase}"], timeout=8
+            )
+            if phase.ok:
+                if (phase.out or "").strip() == "Active":
+                    await cluster.kubectl(
+                        ["label", "namespace", ns, f"{MANAGED_LABEL}=true", f"{POOL_LABEL}=warm", "--overwrite"],
+                        timeout=8,
+                    )
+                    self._warmed.add(ns)
+                    return ns
+                return None
+            cr = await cluster.kubectl(["create", "namespace", ns], timeout=10)
+            if cr.ok:
+                await cluster.kubectl(
+                    ["label", "namespace", ns, f"{MANAGED_LABEL}=true", f"{POOL_LABEL}=warm", "--overwrite"],
+                    timeout=8,
+                )
+                self._warmed.add(ns)
+                return ns
+            return None
+
+        results = await asyncio.gather(*(_warm_one(ns) for ns in targets), return_exceptions=True)
+        return [r for r in results if isinstance(r, str)]
+
+    async def retire(self, namespaces: list[str], *, force_finalize: bool = True) -> dict:
+        targets = [ns for ns in dict.fromkeys(namespaces) if ns]
+        if not targets:
+            return {"deleted": [], "finalized": []}
+
+        async def _delete_one(ns: str) -> str:
+            self._warmed.discard(ns)
+            res = await cluster.kubectl(
+                ["delete", "namespace", ns, "--ignore-not-found", "--wait=false"], timeout=20
+            )
+            return ns if res.ok else f"{ns}:failed"
+
+        deleted = list(await asyncio.gather(*(_delete_one(ns) for ns in targets)))
+        finalized: list[str] = []
+        if force_finalize:
+            async def _maybe_fin(ns: str) -> str | None:
+                ph = await cluster.kubectl(
+                    ["get", "namespace", ns, "-o", "jsonpath={.status.phase}"], timeout=6
+                )
+                if ph.ok and (ph.out or "").strip() == "Terminating":
+                    await force_clear_namespace_finalizers(ns)
+                    return ns
+                return None
+
+            fin_res = await asyncio.gather(*(_maybe_fin(ns) for ns in targets), return_exceptions=True)
+            finalized = [r for r in fin_res if isinstance(r, str)]
+        return {"deleted": deleted, "finalized": finalized}
+
+    async def sweep_terminating_managed(self) -> list[str]:
+        res = await cluster.kubectl(
+            ["get", "ns", "-l", f"{MANAGED_LABEL}=true", "-o", "json"], timeout=12
+        )
+        if not res.ok or not res.out:
+            return []
+        try:
+            items = json.loads(res.out).get("items") or []
+        except ValueError:
+            return []
+        terminating = [
+            str((it.get("metadata") or {}).get("name"))
+            for it in items
+            if ((it.get("status") or {}).get("phase") == "Terminating")
+            and (it.get("metadata") or {}).get("name")
+        ]
+        if not terminating:
+            return []
+        await asyncio.gather(*(force_clear_namespace_finalizers(ns) for ns in terminating), return_exceptions=True)
+        return terminating
+
+
 class ScenarioEngine:
     def __init__(self, backup_root: str | None = None) -> None:
         self.backup_root = backup_root or config.BACKUP_ROOT
+        self.pool = NamespacePool()
 
     # ------------------------------------------------------------ setup
 
@@ -176,44 +345,41 @@ class ScenarioEngine:
         return "\n---\n".join(rendered)
 
     async def _force_finalize_namespace(self, name: str) -> bool:
-        """Remove stuck kubernetes finalizer on Terminating namespaces."""
-        got = await cluster.kubectl(["get", "namespace", name, "-o", "json"], timeout=10)
-        if not got.ok:
-            return False
-        try:
-            data = json.loads(got.out)
-        except ValueError:
-            return False
-        data.setdefault("spec", {})["finalizers"] = []
-        res = await cluster.kubectl(
-            ["replace", "--raw", f"/api/v1/namespaces/{name}/finalize", "-f", "-"],
-            timeout=20, stdin_data=json.dumps(data),
-        )
-        return res.ok
+        """Remove stuck finalizers on objects and Terminating namespace."""
+        res = await force_clear_namespace_finalizers(name)
+        return bool(res.get("namespace_finalized") or res.get("objects_cleared"))
 
     async def _ensure_namespace(self, name: str, labels: list[str]) -> None:
-        """Create namespace, waiting out or force-finalizing any prior Terminating one."""
-        for _ in range(12):  # ~24s max
-            res = await cluster.kubectl(
-                ["get", "namespace", name, "-o", "jsonpath={.status.phase}"], timeout=10
-            )
-            if not res.ok:
-                break
-            if (res.out or "").strip() != "Terminating":
-                break
-            await asyncio.sleep(2)
+        """Create or claim pre-warmed namespace, fast-clearing any stuck Terminating state."""
         phase = await cluster.kubectl(
             ["get", "namespace", name, "-o", "jsonpath={.status.phase}"], timeout=10
         )
-        if phase.ok and (phase.out or "").strip() == "Terminating":
-            await self._force_finalize_namespace(name)
-            for _ in range(10):
+        cur_phase = (phase.out or "").strip() if phase.ok else ""
+        if cur_phase == "Active":
+            self.pool._warmed.discard(name)
+            res = await cluster.kubectl(["label", "namespace", name, *labels, "--overwrite"], timeout=10)
+            if not res.ok:
+                raise RuntimeError(f"failed to label namespace {name}: {res.err[:200]}")
+            return
+
+        if cur_phase == "Terminating":
+            for _ in range(4):
                 await asyncio.sleep(1)
                 check = await cluster.kubectl(
                     ["get", "namespace", name, "-o", "jsonpath={.status.phase}"], timeout=10
                 )
                 if not check.ok or (check.out or "").strip() != "Terminating":
+                    cur_phase = (check.out or "").strip() if check.ok else ""
                     break
+            if cur_phase == "Terminating":
+                await force_clear_namespace_finalizers(name)
+                for _ in range(6):
+                    await asyncio.sleep(0.5)
+                    check = await cluster.kubectl(
+                        ["get", "namespace", name, "-o", "jsonpath={.status.phase}"], timeout=10
+                    )
+                    if not check.ok or (check.out or "").strip() != "Terminating":
+                        break
         await cluster.kubectl(["create", "namespace", name], timeout=15)  # AlreadyExists ok
         res = await cluster.kubectl(["label", "namespace", name, *labels, "--overwrite"], timeout=10)
         if not res.ok:
@@ -398,12 +564,9 @@ class ScenarioEngine:
         return digest
 
     async def cleanup(self, env: ScenarioEnvelope) -> dict:
-        deleted: list[str] = []
-        for namespace in (env.cleanup.namespaces or env.setup.namespaces):
-            res = await cluster.kubectl(
-                ["delete", "namespace", namespace, "--ignore-not-found", "--wait=false"], timeout=30
-            )
-            deleted.append(namespace if res.ok else f"{namespace}:failed")
+        target_ns = list(env.cleanup.namespaces or env.setup.namespaces)
+        retire_info = await self.pool.retire(target_ns, force_finalize=True)
+        deleted = retire_info.get("deleted") or []
 
         command_results: list[dict] = []
         for raw in list(env.cleanup.commands) + list(env.cleanup.kubectl_commands):

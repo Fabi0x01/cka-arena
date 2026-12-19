@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 from app import cluster, config, provider
@@ -41,29 +42,50 @@ class Teardown:
     # ------------------------------------------------------------ L1
 
     async def cleanup_session(self) -> dict:
-        """Global managed-label sweep + pending node backup restoration + drift check."""
+        """Global managed-label sweep + finalizer clearance + node backup restoration + drift check."""
         deleted: list[str] = []
         res = await cluster.kubectl(
             ["get", "ns", "-l", f"{MANAGED_LABEL}=true", "-o", "name"], timeout=15
         )
-        for line in (res.out or "").splitlines():
-            namespace = line.strip().split("/")[-1]
-            if namespace:
-                await cluster.kubectl(
-                    ["delete", "namespace", namespace, "--ignore-not-found", "--wait=false"],
+        managed_ns = [
+            line.strip().split("/")[-1]
+            for line in (res.out or "").splitlines()
+            if line.strip().split("/")[-1]
+        ]
+        if managed_ns:
+            await asyncio.gather(
+                *(
+                    cluster.kubectl(
+                        ["delete", "namespace", ns, "--ignore-not-found", "--wait=false"],
+                        timeout=30,
+                    )
+                    for ns in managed_ns
+                ),
+                return_exceptions=True,
+            )
+            deleted.extend(managed_ns)
+
+        finalizers_cleared: list[str] = []
+        if hasattr(self.engine, "pool"):
+            try:
+                finalizers_cleared = await self.engine.pool.sweep_terminating_managed()
+            except Exception:
+                finalizers_cleared = []
+
+        await asyncio.gather(
+            cluster.kubectl(
+                ["delete", "pods", "-A", "-l", PROBE_LABEL, "--ignore-not-found", "--wait=false"],
+                timeout=30,
+            ),
+            *(
+                cluster.kubectl(
+                    ["delete", kind, "-l", f"{MANAGED_LABEL}=true", "--ignore-not-found", "--wait=false"],
                     timeout=30,
                 )
-                deleted.append(namespace)
-
-        await cluster.kubectl(
-            ["delete", "pods", "-A", "-l", PROBE_LABEL, "--ignore-not-found", "--wait=false"],
-            timeout=30,
+                for kind in CLUSTER_SCOPED_KINDS
+            ),
+            return_exceptions=True,
         )
-        for kind in CLUSTER_SCOPED_KINDS:
-            await cluster.kubectl(
-                ["delete", kind, "-l", f"{MANAGED_LABEL}=true", "--ignore-not-found", "--wait=false"],
-                timeout=30,
-            )
 
         restored: dict[str, dict] = {}
         node_provider = provider.get()
@@ -87,6 +109,7 @@ class Teardown:
         return {
             "level": "L1",
             "namespaces_deleted": deleted,
+            "finalizers_cleared": finalizers_cleared,
             "probes_deleted": True,
             "node_backups_restored": restored,
             "drift": drift,

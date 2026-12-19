@@ -10,6 +10,7 @@ llm_config.json
 .env
 .DS_Store
 .impeccable/
+.stitch/
 backups/*
 !backups/
 !backups/cka_arena_backup.db

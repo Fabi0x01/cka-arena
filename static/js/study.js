@@ -1,9 +1,9 @@
 // study.js — Study Path 3.0: Guided 6-Module Course, Visual SVG Diagrams, Annotated Worked Examples & 1-Click Live Sandbox Labs
-import { api } from "./api.js?v=7.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
-import { iconEl } from "./icons.js?v=7.0";
-import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=7.0";
-import { renderVisualDiagram } from "./diagrams.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
+import { iconEl } from "./icons.js?v=9.0";
+import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=9.0";
+import { renderVisualDiagram } from "./diagrams.js?v=9.2";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
@@ -43,6 +43,8 @@ export function initStudy({
   let activeTopicId = null;
   let activeTopic = null;
   let activeStage = "theory";
+  let viewMode = "roadmap"; // "roadmap" | "lesson"
+  let domainFilter = "all";
   let activeQuizIdx = 0;
   let statusFilter = "all";
   let studyTrack = "full";
@@ -365,6 +367,325 @@ export function initStudy({
       renderSprintButton();
     }, 1000);
     renderSprintButton();
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode === "lesson" ? "lesson" : "roadmap";
+    const roadEl = el("study-roadmap-view");
+    const lesEl = el("study-lesson-view");
+    if (roadEl) roadEl.hidden = viewMode !== "roadmap";
+    if (lesEl) lesEl.hidden = viewMode !== "lesson";
+    closeChaptersDrawer();
+    if (viewMode === "roadmap") {
+      toggleTerminalDock?.(false);
+      renderRoadmap();
+      if (roadEl) roadEl.scrollTop = 0;
+    }
+  }
+
+  function isChaptersOpen() {
+    const dr = el("study-chapters-drawer");
+    return Boolean(dr && !dr.hidden);
+  }
+
+  function openChaptersDrawer() {
+    const dr = el("study-chapters-drawer");
+    const bd = el("study-chapters-backdrop");
+    if (dr) dr.hidden = false;
+    if (bd) bd.hidden = false;
+    renderTopicList();
+    revealActiveRow();
+  }
+
+  function closeChaptersDrawer() {
+    const dr = el("study-chapters-drawer");
+    const bd = el("study-chapters-backdrop");
+    if (dr) dr.hidden = true;
+    if (bd) bd.hidden = true;
+  }
+
+  function showRoadmap() {
+    setViewMode("roadmap");
+  }
+
+  function openDomain(domain) {
+    domainFilter = domain || "all";
+    setViewMode("roadmap");
+    if (!overview) refresh();
+    else renderRoadmap();
+  }
+
+  function topicStageFlags(topic) {
+    const p = topic?.progress || {};
+    return [
+      Boolean(p.theory_done),
+      Boolean(p.practice_done),
+      (p.micro_drills_passed || 0) >= 3,
+      Boolean(p.cheatsheet_done),
+      Boolean(p.quiz_passed),
+    ];
+  }
+
+  function renderRoadmap() {
+    const spotEl = el("roadmap-spotlight");
+    const chipsEl = el("roadmap-domain-chips");
+    const modEl = el("study-roadmap-modules");
+    if (!modEl || !overview) return;
+
+    const recId = nextRecommendedForGrouping();
+    const recTopic = overview.topics.find((t) => t.id === recId) || overview.topics[0] || null;
+
+    if (spotEl) {
+      spotEl.innerHTML = "";
+      if (recTopic) {
+        const copy = document.createElement("div");
+        copy.className = "roadmap-spotlight-copy";
+        const eye = document.createElement("div");
+        eye.className = "ov-eyebrow";
+        const modLabel = recTopic.learning_module
+          ? `Module ${String(recTopic.learning_module_index || 1).padStart(2, "0")} · ${DOMAIN_LABEL[recTopic.domain] || recTopic.domain}`
+          : (DOMAIN_LABEL[recTopic.domain] || recTopic.domain);
+        eye.textContent = `Continue Learning · ${modLabel}`;
+
+        const title = document.createElement("div");
+        title.className = "roadmap-spotlight-title";
+        title.textContent = recTopic.title.replace(/`/g, "");
+
+        const sub = document.createElement("p");
+        sub.className = "roadmap-spotlight-sub";
+        sub.textContent = recTopic.subtitle.replace(/`/g, "");
+        copy.append(eye, title, sub);
+
+        const right = document.createElement("div");
+        right.className = "roadmap-spotlight-right";
+
+        const flags = topicStageFlags(recTopic);
+        const doneCnt = flags.filter(Boolean).length;
+        const dotsWrap = document.createElement("div");
+        dotsWrap.className = "roadmap-dots-wrap";
+        const dotsLbl = document.createElement("span");
+        dotsLbl.textContent = `Stage Mastery · ${doneCnt}/5`;
+        const dots = document.createElement("div");
+        dots.className = "roadmap-dots";
+        flags.forEach((f) => {
+          const d = document.createElement("span");
+          d.className = "roadmap-dot" + (f ? " done" : "");
+          dots.appendChild(d);
+        });
+        dotsWrap.append(dotsLbl, dots);
+
+        const metaBadge = document.createElement("span");
+        metaBadge.className = "badge";
+        metaBadge.textContent = recTopic.drills_due > 0
+          ? `${recTopic.drills_due} drills due`
+          : `~${recTopic.estimated_minutes} min`;
+
+        const cta = document.createElement("button");
+        cta.type = "button";
+        cta.className = "btn primary";
+        cta.textContent = "Continue Lesson →";
+        cta.onclick = () => selectTopic(recTopic.id);
+
+        right.append(dotsWrap, metaBadge, cta);
+        spotEl.append(copy, right);
+      }
+    }
+
+    if (chipsEl) {
+      chipsEl.innerHTML = "";
+      const addChip = (id, label) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "roadmap-chip" + (domainFilter === id ? " on" : "");
+        b.textContent = label;
+        b.onclick = () => {
+          domainFilter = id;
+          renderRoadmap();
+        };
+        chipsEl.appendChild(b);
+      };
+      addChip("all", "All Domains");
+      for (const sh of overview.domain_shields || []) {
+        addChip(sh.domain, `${DOMAIN_LABEL[sh.domain] || sh.domain} ${sh.weight_pct}%`);
+      }
+    }
+
+    const query = (el("study-search")?.value || "").trim().toLowerCase();
+    const filtered = orderedOverviewTopics().filter((t) => {
+      if (domainFilter !== "all" && t.domain !== domainFilter) return false;
+      if (studyTrack === "pareto" && !t.pareto_critical) return false;
+      if (statusFilter === "cleared" && !t.progress.completed && !t.progress.tested_out) return false;
+      if (statusFilter === "remaining" && (t.progress.completed || t.progress.tested_out)) return false;
+      if (query && !t.search_blob.includes(query)) return false;
+      return true;
+    });
+
+    modEl.innerHTML = "";
+    if (!filtered.length) {
+      const emp = document.createElement("div");
+      emp.className = "progress-list";
+      const row = document.createElement("div");
+      row.className = "row";
+      row.textContent = "No topics match the active filters.";
+      emp.appendChild(row);
+      modEl.appendChild(emp);
+      return;
+    }
+
+    const byGroup = new Map();
+    for (const t of filtered) {
+      const gKey = studyGrouping === "guided"
+        ? `mod:${t.learning_module_index}:${t.learning_module}`
+        : `dom:${t.domain}`;
+      if (!byGroup.has(gKey)) byGroup.set(gKey, { key: gKey, topic: t, items: [] });
+      byGroup.get(gKey).items.push(t);
+    }
+
+    let spineIdx = 0;
+    for (const grp of byGroup.values()) {
+      spineIdx += 1;
+      const firstT = grp.topic;
+      const items = grp.items;
+      const shield = overview.domain_shields.find((s) => s.domain === firstT.domain);
+      const allInGroup = studyGrouping === "guided"
+        ? overview.topics.filter((x) => x.learning_module === firstT.learning_module)
+        : overview.topics.filter((x) => x.domain === firstT.domain);
+      const doneInGroup = allInGroup.filter((x) => x.progress.completed || x.progress.tested_out).length;
+      const totalInGroup = allInGroup.length || items.length;
+      const isComplete = totalInGroup > 0 && doneInGroup === totalInGroup;
+      const hasCurrent = items.some((x) => x.id === recId);
+
+      const modSec = document.createElement("section");
+      modSec.className = "roadmap-module";
+
+      const spine = document.createElement("div");
+      spine.className = "roadmap-spine";
+      const node = document.createElement("span");
+      node.className = "roadmap-spine-node" + (isComplete ? " done" : hasCurrent ? " active" : "");
+      node.textContent = String(studyGrouping === "guided" ? (firstT.learning_module_index || spineIdx) : spineIdx).padStart(2, "0");
+      const line = document.createElement("div");
+      line.className = "roadmap-spine-line";
+      spine.append(node, line);
+
+      const body = document.createElement("div");
+      body.className = "roadmap-module-body";
+
+      const head = document.createElement("div");
+      head.className = "roadmap-module-head";
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "roadmap-module-title-wrap";
+      const h2 = document.createElement("h2");
+      h2.className = "roadmap-module-title";
+      h2.textContent = studyGrouping === "guided"
+        ? firstT.learning_module
+        : `${DOMAIN_LABEL[firstT.domain] || firstT.domain}`;
+      const progBadge = document.createElement("span");
+      progBadge.className = `badge${isComplete ? " pass" : ""}`;
+      progBadge.textContent = `${doneInGroup}/${totalInGroup} completed`;
+      titleWrap.append(h2, progBadge);
+      if (studyGrouping === "domain" && shield) {
+        const wBadge = document.createElement("span");
+        wBadge.className = "badge accent";
+        wBadge.textContent = `${shield.weight_pct}% exam weight`;
+        titleWrap.appendChild(wBadge);
+      }
+      head.appendChild(titleWrap);
+
+      if (studyGrouping === "guided" && overview.module_capstones?.length) {
+        const cap = overview.module_capstones.find((c) => c.index === firstT.learning_module_index);
+        if (cap) {
+          const capBtn = document.createElement("button");
+          capBtn.type = "button";
+          capBtn.className = `btn sm${cap.capstone_ready ? " primary" : ""}`;
+          capBtn.textContent = cap.capstone_ready ? "Module Capstone Ready" : `Capstone (${cap.labs_verified}/${cap.topics_total} labs)`;
+          capBtn.onclick = () => launchModuleCapstone(cap);
+          head.appendChild(capBtn);
+        }
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "roadmap-cards-grid";
+
+      for (const topic of items) {
+        const p = topic.progress || {};
+        const cleared = Boolean(p.completed || p.tested_out);
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "roadmap-card"
+          + (cleared ? " cleared" : "")
+          + (!cleared && topic.id === recId ? " current" : "");
+        card.onclick = () => selectTopic(topic.id);
+
+        const top = document.createElement("div");
+        top.className = "roadmap-card-top";
+        const ml = document.createElement("div");
+        ml.className = "roadmap-card-meta-left";
+        const num = document.createElement("span");
+        num.className = "roadmap-card-num";
+        num.textContent = String(studyGrouping === "guided" ? (topic.learning_order || topic.order) : topic.order).padStart(2, "0");
+        const dom = document.createElement("span");
+        dom.className = "roadmap-card-domain";
+        dom.textContent = DOMAIN_LABEL[topic.domain] || topic.domain;
+        ml.append(num, dom);
+        top.appendChild(ml);
+
+        if (topic.pareto_critical) {
+          const pp = document.createElement("span");
+          pp.className = "roadmap-pareto-pill";
+          pp.textContent = "80/20 PARETO";
+          top.appendChild(pp);
+        }
+
+        const cTitle = document.createElement("div");
+        cTitle.className = "roadmap-card-title";
+        cTitle.textContent = topic.title.replace(/`/g, "");
+
+        const cSub = document.createElement("p");
+        cSub.className = "roadmap-card-sub";
+        cSub.textContent = topic.subtitle.replace(/`/g, "");
+
+        const foot = document.createElement("div");
+        foot.className = "roadmap-card-foot";
+        const stats = document.createElement("div");
+        stats.className = "roadmap-card-stats";
+        const mins = document.createElement("span");
+        mins.textContent = `${topic.estimated_minutes} min`;
+        const rightSt = document.createElement("span");
+        if (cleared) {
+          rightSt.style.color = "var(--pass)";
+          rightSt.textContent = p.tested_out ? "Tested out" : "Mastered";
+        } else if (topic.drills_due > 0) {
+          rightSt.style.color = "var(--warn)";
+          rightSt.textContent = `${topic.drills_due} drill${topic.drills_due === 1 ? "" : "s"} due`;
+        } else if (topic.id === recId) {
+          rightSt.style.color = "var(--link)";
+          rightSt.textContent = "Up next";
+        } else {
+          rightSt.textContent = `${topicStageFlags(topic).filter(Boolean).length}/5 stages`;
+        }
+        stats.append(mins, rightSt);
+
+        const strip = document.createElement("div");
+        strip.className = "roadmap-stage-strip";
+        topicStageFlags(topic).forEach((done) => {
+          const seg = document.createElement("span");
+          seg.className = "roadmap-stage-seg" + (done ? " done" : "");
+          strip.appendChild(seg);
+        });
+
+        const legend = document.createElement("div");
+        legend.className = "roadmap-stage-legend";
+        legend.textContent = "Learn · Lab · Drills · Cheat · Quiz";
+
+        foot.append(stats, strip, legend);
+        card.append(top, cTitle, cSub, foot);
+        grid.appendChild(card);
+      }
+
+      body.append(head, grid);
+      modSec.append(spine, body);
+      modEl.appendChild(modSec);
+    }
   }
 
   function renderPath() {
@@ -697,6 +1018,7 @@ export function initStudy({
       toast(progressToast(res, `${label} complete`, rankUp), "success", res.newly_completed || rankUp ? 5000 : 2600);
       renderPath();
       renderTopicList();
+      renderRoadmap();
       renderReader();
       resetReaderScroll();
     } catch (error) {
@@ -734,6 +1056,7 @@ export function initStudy({
       }
       renderPath();
       renderTopicList();
+      renderRoadmap();
       renderReader();
     } catch (error) {
       toast(error.message, "error");
@@ -1582,6 +1905,11 @@ export function initStudy({
     if (!activeTopic) return;
     const p = activeTopic.progress;
     STAGE_LIST.forEach((st, idx) => {
+      if (idx > 0) {
+        const connector = document.createElement("span");
+        connector.className = "lesson-step-line";
+        tabsEl.appendChild(connector);
+      }
       const done = st.id === "drills"
         ? (p.micro_drills_passed || 0) >= 3
         : Boolean(p[STAGE_DONE_FLAG[st.id]]);
@@ -1591,12 +1919,14 @@ export function initStudy({
       btn.role = "tab";
       btn.id = `study-tab-${st.id}`;
       btn.dataset.stage = st.id;
-      btn.className = done ? "passed" : "";
+      btn.className = "lesson-step-btn" + (done ? " passed" : "") + (isSelected ? " active" : "");
       btn.setAttribute("aria-selected", String(isSelected));
       btn.tabIndex = isSelected ? 0 : -1;
-      if (isSelected) btn.setAttribute("focusgroupstart", "");
-      if (done) btn.appendChild(iconEl("checkCircle", 13));
-      btn.appendChild(document.createTextNode(st.label));
+      const num = document.createElement("span");
+      num.className = "lesson-step-num";
+      if (done) num.appendChild(iconEl("check", 11));
+      else num.textContent = String(idx + 1);
+      btn.append(num, document.createTextNode(st.label));
       if (st.id === "quiz") {
         const badge = document.createElement("span");
         badge.className = "study-tab-count";
@@ -1807,6 +2137,7 @@ export function initStudy({
   async function selectTopic(topicId) {
     activeTopicId = topicId;
     activeFlowIdx = 0;
+    setViewMode("lesson");
     try {
       const topic = await api(`/api/study/topics/${encodeURIComponent(topicId)}`);
       if (activeTopicId !== topicId) return;
@@ -1847,11 +2178,12 @@ export function initStudy({
     try {
       overview = await api("/api/study/overview");
       renderPath();
-      const targetId = activeTopicId || nextRecommendedForGrouping() || overview.recommended_topic_id || overview.topics[0]?.id;
-      if (targetId) {
-        await selectTopic(targetId);
+      renderRoadmap();
+      renderTopicList();
+      if (viewMode === "lesson" && activeTopicId) {
+        await selectTopic(activeTopicId);
       } else {
-        renderTopicList();
+        setViewMode(viewMode);
       }
     } catch (error) {
       toast(`Failed to load the study path: ${error.message}`, "error");
@@ -1865,6 +2197,7 @@ export function initStudy({
       studyTrack = res.track;
       renderPath();
       renderTopicList();
+      renderRoadmap();
       toast(nextTrack === "pareto" ? "Pareto 80/20 Fast-Track active" : "Showing all 40 topics");
     } catch (error) {
       toast(error.message, "error");
@@ -1904,6 +2237,7 @@ export function initStudy({
     }
     renderPath();
     renderTopicList();
+    renderRoadmap();
     renderReader();
     toast("Guided Learning Path order active");
   });
@@ -1914,6 +2248,7 @@ export function initStudy({
     if (activeTopic?.domain) openDomains.add(`dom:${activeTopic.domain}`);
     renderPath();
     renderTopicList();
+    renderRoadmap();
     renderReader();
     toast("Grouped by CNCF Exam Domains");
   });
@@ -1940,6 +2275,7 @@ export function initStudy({
       activeTopic.progress = res.progress;
       renderPath();
       renderTopicList();
+      renderRoadmap();
       renderHeaderControls(activeTopic);
       toast(nextVal ? "Topic marked Tested Out" : "Test-Out cleared", "success");
     } catch (err) {
@@ -1952,13 +2288,23 @@ export function initStudy({
     if (activeStage === "practice") renderStageBody();
   });
 
+  el("study-back-roadmap")?.addEventListener("click", () => setViewMode("roadmap"));
+  el("study-drawer-roadmap-btn")?.addEventListener("click", () => setViewMode("roadmap"));
+  el("study-chapters-btn")?.addEventListener("click", () => openChaptersDrawer());
+  el("study-chapters-close")?.addEventListener("click", () => closeChaptersDrawer());
+  el("study-chapters-backdrop")?.addEventListener("click", () => closeChaptersDrawer());
+
   el("study-status-select")?.addEventListener("change", (ev) => {
     statusFilter = ev.target.value || "all";
     renderTopicList();
+    renderRoadmap();
   });
   el("study-search")?.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(renderTopicList, 120);
+    searchTimer = setTimeout(() => {
+      renderTopicList();
+      renderRoadmap();
+    }, 120);
   });
   el("study-prev").onclick = () => {
     const { prevId } = prevNextForActive();
@@ -1997,5 +2343,5 @@ export function initStudy({
     }
   });
 
-  return { refresh, selectTopic, openRecommended, openSpeedRecall };
+  return { refresh, selectTopic, openRecommended, openSpeedRecall, showRoadmap, openDomain, closeChaptersDrawer, isChaptersOpen };
 }

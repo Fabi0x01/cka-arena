@@ -1,6 +1,6 @@
 // review.js — Post-Mock Exam Detailed Review modal
-import { api } from "./api.js?v=7.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=7.0";
+import { api } from "./api.js?v=9.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
 
 let bound = false;
 
