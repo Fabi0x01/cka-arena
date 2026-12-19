@@ -1,24 +1,14 @@
-// home.js — CKA Pass Command Center v2 (100% real API data, zero fabricated metrics)
-import { api } from "./api.js?v=9.0";
-import { el, toast } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
+// home.js — KubePlane v3 Overview (Live 3-Node Topology Strip, CNCF Blueprint Table, Focus Queue & Certification Gate)
+import { api } from "./api.js?v=10.0";
+import { el } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
 
-const DOMAIN_SHORT = {
+const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
-  "Cluster Architecture, Installation & Configuration": "Cluster Architecture",
+  "Cluster Architecture, Installation & Configuration": "Cluster Architecture, Installation & Configuration",
   "Services & Networking": "Services & Networking",
   "Workloads & Scheduling": "Workloads & Scheduling",
   "Storage": "Storage",
-};
-
-const CLUSTER_LABEL = {
-  ready: "Online · 3/3 Ready",
-  off: "Offline",
-  starting: "Starting…",
-  stopping: "Stopping…",
-  degraded: "Degraded",
-  daemon_down: "Daemon Down",
-  unknown: "Checking…",
 };
 
 function mk(tag, className, text) {
@@ -33,12 +23,6 @@ function fmtCrit(crit, unit = "%", invert = false) {
   return invert ? `${crit.value}x` : `${crit.value}${unit}`;
 }
 
-function critRatio(crit, invert = false) {
-  if (!crit || crit.value === null || crit.value === undefined) return 0;
-  if (invert) return Math.max(0.08, Math.min(1, crit.target / Math.max(0.2, crit.value)));
-  return Math.max(0, Math.min(1, crit.value / Math.max(1, crit.target)));
-}
-
 export function initHome({
   onNavigate,
   onOpenTopic,
@@ -46,6 +30,7 @@ export function initHome({
   onOpenProgressTab,
   onLaunchQuick,
   onLaunchArchetype,
+  onOpenScratch,
   onOpenDrills,
   onPowerAction,
   getActiveSession,
@@ -68,7 +53,7 @@ export function initHome({
       onOpenDrills?.({
         mode: block.mode || "mixed",
         limit: block.limit || 6,
-        title: block.title || "FSRS Active Drills",
+        title: block.title || "FSRS active drills",
       });
     } else if (block.action_type === "practice_archetype" && block.archetype_id) {
       onLaunchArchetype?.(block.archetype_id);
@@ -89,7 +74,7 @@ export function initHome({
     const cState = clusterStatus?.state || "unknown";
     const sess = activeSession?.session?.status === "active" ? activeSession.session : null;
 
-    // 0. Active Session Banner (only when a session is active)
+    // Active session banner
     if (sess) {
       const banner = mk("div", "ov-active-banner");
       const left = mk("div", "ov-active-left");
@@ -98,254 +83,63 @@ export function initHome({
       const passed = sess.counts?.passed ?? 0;
       const total = sess.counts?.total ?? 0;
       txtWrap.append(
-        mk("strong", "", `Active session: ${sess.title || "Practice Session"}`),
+        mk("strong", "", `Active session: ${sess.title || "Practice session"}`),
         document.createElement("br"),
-        mk("span", "ov-active-sub", `${passed}/${total} passed · mode: ${sess.variant || sess.mode}`),
+        mk("span", "ov-active-sub", `${passed}/${total} passed (${sess.variant || sess.mode})`),
       );
       left.appendChild(txtWrap);
-      const resumeBtn = mk("button", "btn sm primary", "Resume in Exam Lab →");
+      const resumeBtn = mk("button", "btn sm primary", "Resume in Exam Lab");
       resumeBtn.type = "button";
       resumeBtn.onclick = () => onNavigate?.(null);
       banner.append(left, resumeBtn);
       root.appendChild(banner);
     }
 
-    // 1. Asymmetric 7/5 Hero + Certification Gate Readiness Card
-    const heroGrid = mk("section", "ov-hero-grid");
+    // 1. Operational Command Header (sentence case, zero ALL-CAPS eyebrows)
+    const cmdHead = mk("section", "ov-cmd-head");
+    const cmdLeft = mk("div", "ov-cmd-left");
+    const titleRow = mk("div", "ov-cmd-title-row");
+    titleRow.appendChild(mk("h1", "ov-cmd-title", "Cluster exam readiness"));
 
-    const heroCard = mk("div", "ov-hero-card");
-    const heroTop = mk("div", "ov-hero-top");
-    heroTop.appendChild(mk("span", "ov-eyebrow", "CKA Pass Command Center"));
-
-    const datePill = mk("button", "ov-target-pill");
-    datePill.type = "button";
+    const dateBtn = mk("button", "ov-date-btn");
+    dateBtn.type = "button";
     const dateLabel = p?.exam_target_date
-      ? (p.days_remaining != null ? `Exam: ${p.exam_target_date} (${p.days_remaining}d left)` : `Exam: ${p.exam_target_date}`)
-      : "Set Exam Date";
-    datePill.append(iconEl("clock", 12), document.createTextNode(dateLabel));
-    datePill.title = "Set or update your target CKA exam date";
-    datePill.onclick = () => onOpenProgressTab?.("overview");
-    heroTop.appendChild(datePill);
+      ? (p.days_remaining != null ? `Exam ${p.exam_target_date} (${p.days_remaining}d left)` : `Exam ${p.exam_target_date}`)
+      : "Set exam date";
+    dateBtn.append(iconEl("clock", 12), document.createTextNode(dateLabel));
+    dateBtn.onclick = () => onOpenProgressTab?.("overview");
+    titleRow.appendChild(dateBtn);
 
-    const h1 = mk("h1", "ov-title", "Build exam-ready Kubernetes instincts.");
-    const sub = mk(
-      "p",
-      "ov-sub",
-      "Train inside a realistic 3-node kubeadm control plane paired with a 6-module visual course and an FSRS active-recall loop built to pass the CNCF CKA exam.",
-    );
+    const cmdSub = mk("div", "ov-cmd-sub");
+    const addStat = (val, text) => {
+      const sp = mk("span");
+      sp.append(mk("strong", "", val), document.createTextNode(` ${text}`));
+      cmdSub.appendChild(sp);
+    };
+    addStat(s ? `${s.completed_topics}/${s.total_topics}` : "—", "topics cleared");
+    addStat(r ? `${r.mastered_or_passed_count}/${r.total_archetypes}` : "—", "archetypes");
+    addStat(cov?.published != null ? String(cov.published) : "—", "published labs");
+    if (s?.streak_days) addStat(`${s.streak_days}d`, "streak");
+    cmdLeft.append(titleRow, cmdSub);
 
     const recTopic = s?.topics?.find((t) => t.id === s?.recommended_topic_id) || s?.topics?.[0] || null;
-    const actions = mk("div", "ov-hero-actions");
-
-    const resumeBtn = mk("button", "btn lg primary");
-    resumeBtn.type = "button";
-    resumeBtn.append(
-      iconEl("play", 14),
-      document.createTextNode(recTopic ? "Resume Next Lesson" : "Open Curriculum"),
-    );
-    resumeBtn.onclick = () => (recTopic ? onOpenTopic?.(recTopic.id) : onNavigate?.("study"));
-
-    const mockBtn = mk("button", "btn lg");
+    const cmdActions = mk("div", "pill-row");
+    const mockBtn = mk("button", "btn lg", "Start 120m mock exam");
     mockBtn.type = "button";
-    mockBtn.append(iconEl("clock", 14), document.createTextNode("Launch 120m Blind Mock"));
     mockBtn.onclick = () => onLaunchQuick?.("blind_exam", 15);
-    actions.append(resumeBtn, mockBtn);
+    const nextBtn = mk("button", "btn lg primary", recTopic ? "Continue next lesson" : "Open curriculum");
+    nextBtn.type = "button";
+    nextBtn.onclick = () => (recTopic ? onOpenTopic?.(recTopic.id) : onNavigate?.("study"));
+    cmdActions.append(mockBtn, nextBtn);
 
-    const metaRow = mk("div", "ov-hero-meta");
-    const addMeta = (val, lbl) => {
-      const sp = mk("span");
-      sp.append(mk("strong", "", val), document.createTextNode(lbl));
-      metaRow.appendChild(sp);
-    };
-    addMeta(s ? `${s.completed_topics}/${s.total_topics}` : "—", "Topics Cleared");
-    addMeta(r ? `${r.mastered_or_passed_count}/${r.total_archetypes}` : "—", "Archetypes");
-    addMeta(cov?.published != null ? String(cov.published) : "—", "Published Labs");
-    addMeta(s?.streak_days != null ? `${s.streak_days}d` : "—", "Streak");
+    cmdHead.append(cmdLeft, cmdActions);
+    root.appendChild(cmdHead);
 
-    heroCard.append(heroTop, h1, sub, actions, metaRow);
+    // 2. Signature Visual Centerpiece: Live 3-Node Kubernetes Cluster Topology Strip
+    const strip = mk("section", "topo-strip");
+    strip.setAttribute("aria-label", "Cluster node topology");
+    const chain = mk("div", "topo-nodes-chain");
 
-    // Right: Certification Gate Readiness Card
-    const gateCard = mk("aside", "ov-gate-card");
-    const gHead = mk("div", "ov-gate-head");
-    gHead.appendChild(mk("span", "label", "Certification Gate Readiness"));
-    const verdict = r?.verdict || "building";
-    const verdictText = verdict === "go" ? "READY" : verdict === "almost" ? "ALMOST READY" : r ? "NOT YET" : "SYNCING";
-    const verdictCls = verdict === "go" ? "pass" : verdict === "almost" ? "accent" : "bad";
-    gHead.appendChild(mk("span", `badge ${r ? verdictCls : ""}`, verdictText));
-
-    const scoreRow = mk("div", "ov-score-row");
-    scoreRow.append(
-      mk("span", "ov-score-val", r ? `${Number(r.readiness_score || 0).toFixed(1)}%` : "—"),
-      mk("span", "ov-score-lbl", "composite · pass bar 66%"),
-    );
-
-    const milestones = mk("div", "ov-milestones");
-    const critSpecs = [
-      ["Mock Avg >= 75%", r?.criteria?.mock_exam_avg, "%", false],
-      ["Domain Floor >= 55%", r?.criteria?.domain_floor, "%", false],
-      ["Syllabus >= 85%", r?.criteria?.syllabus_coverage_pct, "%", false],
-      ["Pacing <= 1.0x", r?.criteria?.median_pacing_ratio, "", true],
-    ];
-    for (const [label, crit, unit, inv] of critSpecs) {
-      const m = mk("div", `ov-milestone${crit?.ok ? " ok" : ""}`);
-      const mTop = mk("div", "ov-milestone-top");
-      mTop.append(mk("span", "", label), mk("strong", "", fmtCrit(crit, unit, inv)));
-      const track = mk("div", "ov-bar-track");
-      const fill = mk("div", `ov-bar-fill${crit?.ok ? " pass" : ""}`);
-      fill.style.setProperty("--p", String(critRatio(crit, inv)));
-      track.appendChild(fill);
-      m.append(mTop, track);
-      milestones.appendChild(m);
-    }
-
-    const gate = r?.certification_gate;
-    const streakStrip = mk("div", "ov-streak-strip");
-    streakStrip.append(
-      mk("span", "", "Qualifying Mock Streak (3× >= 75%, 0 hints)"),
-      mk("strong", "", gate ? `${gate.consecutive_passes} / ${gate.required_consecutive}` : "—"),
-    );
-
-    gateCard.append(gHead, scoreRow, milestones, streakStrip);
-    heroGrid.append(heroCard, gateCard);
-    root.appendChild(heroGrid);
-
-    // 2. Horizontal 3-Step Daily 15-Min Focus Plan Playlist
-    const workoutCard = mk("section", "ov-surface-card");
-    workoutCard.style.padding = "20px 22px";
-    const wHead = mk("div", "ov-section-head");
-    const wTitleWrap = mk("div", "ov-section-title");
-    wTitleWrap.appendChild(document.createTextNode("Today's 15-Min Focus Plan"));
-    const metaParts = [];
-    if (r?.reviews_due != null) metaParts.push(`${r.reviews_due} SRS reviews`);
-    if (w?.drills_due != null) metaParts.push(`${w.drills_due} drills due`);
-    if (w?.avg_retrievability != null) metaParts.push(`${w.avg_retrievability}% avg recall`);
-    if (metaParts.length) wTitleWrap.appendChild(mk("span", "ov-section-meta", metaParts.join(" · ")));
-    const wLink = mk("button", "ov-section-link", "Open Progress →");
-    wLink.type = "button";
-    wLink.onclick = () => onOpenProgressTab?.("overview");
-    wHead.append(wTitleWrap, wLink);
-
-    const wGrid = mk("div", "ov-workout-grid");
-    const blocks = (w?.blocks || []).slice(0, 3);
-    if (blocks.length) {
-      blocks.forEach((b, idx) => {
-        const step = mk("div", "ov-workout-step");
-        const info = mk("div", "ov-workout-step-info");
-        const stTitle = mk("div", "ov-workout-step-title");
-        stTitle.append(
-          mk("span", "", String(idx + 1).padStart(2, "0")),
-          document.createTextNode(`${b.title} · ${b.minutes} min`),
-        );
-        info.append(stTitle, mk("div", "ov-workout-step-desc", b.detail || ""));
-        const btn = mk("button", `btn sm${idx === 0 ? " primary" : ""}`, idx === 0 ? "Start" : idx === 1 ? "Practice" : "Open");
-        btn.type = "button";
-        btn.onclick = () => triggerWorkoutBlock(b);
-        step.append(info, btn);
-        wGrid.appendChild(step);
-      });
-    } else {
-      const emptyStep = mk("div", "ov-workout-step");
-      emptyStep.style.gridColumn = "1 / -1";
-      const info = mk("div", "ov-workout-step-info");
-      info.append(
-        mk("div", "ov-workout-step-title", "Loading daily interleaved workout…"),
-        mk("div", "ov-workout-step-desc", "Combines FSRS active recall drills, weak archetypes, and live verification."),
-      );
-      emptyStep.appendChild(info);
-      wGrid.appendChild(emptyStep);
-    }
-    workoutCard.append(wHead, wGrid);
-    root.appendChild(workoutCard);
-
-    // 3. CNCF Exam Domain Mastery (Proportional 30/25/20/15/10 bar + 5 domain cards)
-    const domCard = mk("section", "ov-surface-card");
-    domCard.style.padding = "22px";
-    const dHead = mk("div", "ov-section-head");
-    const dTitle = mk("div");
-    dTitle.append(
-      mk("div", "ov-section-title", "CNCF Exam Domain Mastery"),
-      mk("div", "ov-section-meta", "Weighted by official CKA blueprint — click any domain to open its Curriculum roadmap"),
-    );
-    dHead.append(dTitle, mk("span", "ov-section-meta", "30% / 25% / 20% / 15% / 10%"));
-
-    const shields = s?.domain_shields || [
-      { domain: "Troubleshooting", weight_pct: 30, completed: 0, total: 0, progress_ratio: 0 },
-      { domain: "Cluster Architecture, Installation & Configuration", weight_pct: 25, completed: 0, total: 0, progress_ratio: 0 },
-      { domain: "Services & Networking", weight_pct: 20, completed: 0, total: 0, progress_ratio: 0 },
-      { domain: "Workloads & Scheduling", weight_pct: 15, completed: 0, total: 0, progress_ratio: 0 },
-      { domain: "Storage", weight_pct: 10, completed: 0, total: 0, progress_ratio: 0 },
-    ];
-
-    const weightBar = mk("div", "ov-weight-bar");
-    for (const sh of shields) {
-      const seg = mk("div", "ov-weight-seg");
-      seg.style.flex = String(sh.weight_pct || 10);
-      const ratio = sh.total ? sh.completed / sh.total : (sh.progress_ratio || 0);
-      const fill = mk("div", `ov-weight-seg-fill${ratio >= 1 ? " pass" : ""}`);
-      fill.style.setProperty("--p", String(Math.max(0.06, Math.min(1, ratio))));
-      seg.title = `${DOMAIN_SHORT[sh.domain] || sh.domain}: ${sh.completed}/${sh.total} topics`;
-      seg.appendChild(fill);
-      weightBar.appendChild(seg);
-    }
-
-    const domGrid = mk("div", "ov-domains-grid");
-    for (const sh of shields) {
-      const card = mk("button", "ov-domain-card");
-      card.type = "button";
-      card.onclick = () => onOpenDomain?.(sh.domain);
-      const top = mk("div", "ov-domain-top");
-      top.append(mk("span", "", `${sh.weight_pct}%`), iconEl("arrowRight", 13));
-      const body = mk("div");
-      const ratio = sh.total ? sh.completed / sh.total : (sh.progress_ratio || 0);
-      body.append(
-        mk("div", "ov-domain-name", DOMAIN_SHORT[sh.domain] || sh.domain),
-        mk("div", "ov-domain-meta", sh.total ? `${sh.completed} / ${sh.total} topics` : "loading"),
-      );
-      const track = mk("div", "ov-bar-track");
-      const fill = mk("div", `ov-bar-fill${ratio >= 1 ? " pass" : ""}`);
-      fill.style.setProperty("--p", String(Math.max(0, Math.min(1, ratio))));
-      track.appendChild(fill);
-      card.append(top, body, track);
-      domGrid.appendChild(card);
-    }
-
-    domCard.append(dHead, weightBar, domGrid);
-    root.appendChild(domCard);
-
-    // 4. Bottom 8/4 Split: Quick Exam Launch + 3-Node Cluster Control
-    const bottomGrid = mk("section", "ov-bottom-grid");
-
-    const launchCard = mk("div", "ov-surface-card");
-    launchCard.style.padding = "22px";
-    const lHead = mk("div", "ov-section-head");
-    lHead.append(
-      mk("div", "ov-section-title", "Quick Exam Launch"),
-      mk("span", "ov-section-meta", "Live 3-node kubeadm"),
-    );
-    const lGrid = mk("div", "ov-launch-grid");
-    for (const [title, subText, iconName, fn] of [
-      ["Blind Mock 120m", "15 tasks · Full exam", "clock", () => onLaunchQuick?.("blind_exam", 15)],
-      ["Weakness Drill", "5 tasks · Targeted", "zap", () => onLaunchQuick?.("weakness_drill", 5)],
-      ["Speed Sprint", "5 tasks · Rapid CLI", "play", () => onLaunchQuick?.("speed_blitz", 5)],
-    ]) {
-      const btn = mk("button", "ov-launch-btn");
-      btn.type = "button";
-      btn.onclick = fn;
-      const left = mk("div");
-      left.append(mk("strong", "", title), mk("small", "", subText));
-      btn.append(left, iconEl(iconName, 16));
-      lGrid.appendChild(btn);
-    }
-    launchCard.append(lHead, lGrid);
-
-    const clusterCard = mk("div", "ov-surface-card");
-    clusterCard.style.padding = "22px";
-    const cHead = mk("div", "ov-section-head");
-    cHead.append(
-      mk("div", "ov-section-title", "3-Node Cluster Control"),
-      mk("span", "ov-section-meta", CLUSTER_LABEL[cState] || cState),
-    );
-    const nodesList = mk("div", "ov-nodes-list");
     const vms = Array.isArray(clusterStatus?.vms) && clusterStatus.vms.length
       ? clusterStatus.vms
       : [
@@ -353,15 +147,31 @@ export function initHome({
           { name: "node01", state: cState === "ready" ? "running" : cState === "off" ? "stopped" : cState },
           { name: "node02", state: cState === "ready" ? "running" : cState === "off" ? "stopped" : cState },
         ];
-    for (const vm of vms.slice(0, 3)) {
-      const row = mk("div", "ov-node-row");
+
+    vms.slice(0, 3).forEach((vm, idx) => {
+      if (idx > 0) chain.appendChild(mk("div", "topo-connector"));
       const rawSt = String(vm.state || "unknown").toLowerCase();
-      const cls = rawSt === "running" || rawSt === "ready" ? "ready" : rawSt === "daemon_down" ? "down" : rawSt.includes("start") || rawSt.includes("stop") ? "warn" : "";
-      row.append(mk("span", "", vm.name), mk("span", `ov-node-state ${cls}`, rawSt));
-      nodesList.appendChild(row);
-    }
-    const cActs = mk("div", "ov-cluster-actions");
-    const btnStart = mk("button", "btn sm primary", "Power On");
+      const cls = rawSt === "running" || rawSt === "ready" ? "ready" : rawSt === "daemon_down" ? "down" : (rawSt.includes("start") || rawSt.includes("stop") || rawSt === "degraded") ? "warn" : "";
+      const box = mk("div", `topo-node-box${cls === "ready" ? " ready" : cls === "down" ? " down" : ""}`);
+
+      const top = mk("div", "topo-node-top");
+      const nameWrap = mk("span", "topo-node-name");
+      nameWrap.append(mk("span", `topo-dot ${cls}`), document.createTextNode(vm.name));
+      const stateLabel = rawSt === "running" || rawSt === "ready" ? "Ready" : rawSt === "stopped" || rawSt === "off" ? "Stopped" : rawSt;
+      top.append(nameWrap, mk("span", `topo-node-state ${cls}`, stateLabel));
+
+      const tags = mk("div", "topo-node-tags");
+      const isCp = String(vm.name).includes("control");
+      const comps = isCp ? ["apiserver", "etcd", "scheduler"] : ["kubelet", "containerd", "worker"];
+      for (const comp of comps) {
+        tags.appendChild(mk("span", "topo-comp-tag", comp));
+      }
+      box.append(top, tags);
+      chain.appendChild(box);
+    });
+
+    const controls = mk("div", "topo-controls");
+    const btnStart = mk("button", "btn sm primary", "Power on");
     btnStart.type = "button";
     btnStart.disabled = cState === "ready" || cState === "starting";
     btnStart.onclick = () => onPowerAction?.("start");
@@ -373,11 +183,174 @@ export function initHome({
     btnStop.type = "button";
     btnStop.disabled = cState === "off" || cState === "stopping";
     btnStop.onclick = () => onPowerAction?.("stop");
-    cActs.append(btnStart, btnRestart, btnStop);
-    clusterCard.append(cHead, nodesList, cActs);
+    controls.append(btnStart, btnRestart, btnStop);
 
-    bottomGrid.append(launchCard, clusterCard);
-    root.appendChild(bottomGrid);
+    strip.append(chain, controls);
+    root.appendChild(strip);
+
+    // 3. 62 / 38 Two-Column Engineering Workspace
+    const mainGrid = mk("section", "ov-main-grid");
+    const leftCol = mk("div", "stack");
+    const rightCol = mk("div", "stack");
+
+    // Left Panel 1: CNCF Exam Blueprint Table (`kubectl get` style)
+    const bpPanel = mk("section", "kp-panel");
+    const bpHead = mk("div", "kp-panel-head");
+    bpHead.append(
+      mk("span", "kp-panel-title", "CNCF exam blueprint"),
+      mk("span", "kp-panel-meta", "Official weights (click row to open syllabus)"),
+    );
+    const tbl = mk("table", "bp-table");
+    const thead = mk("thead");
+    const hr = mk("tr");
+    for (const h of ["Domain", "Weight", "Topics", "Mastery"]) {
+      hr.appendChild(mk("th", "", h));
+    }
+    thead.appendChild(hr);
+    const tbody = mk("tbody");
+    const shields = s?.domain_shields || [
+      { domain: "Troubleshooting", weight_pct: 30, completed: 0, total: 0, progress_ratio: 0 },
+      { domain: "Cluster Architecture, Installation & Configuration", weight_pct: 25, completed: 0, total: 0, progress_ratio: 0 },
+      { domain: "Services & Networking", weight_pct: 20, completed: 0, total: 0, progress_ratio: 0 },
+      { domain: "Workloads & Scheduling", weight_pct: 15, completed: 0, total: 0, progress_ratio: 0 },
+      { domain: "Storage", weight_pct: 10, completed: 0, total: 0, progress_ratio: 0 },
+    ];
+    for (const sh of shields) {
+      const tr = mk("tr");
+      tr.onclick = () => onOpenDomain?.(sh.domain);
+      tr.title = `Open ${sh.domain} in Curriculum`;
+      const ratio = sh.total ? sh.completed / sh.total : (sh.progress_ratio || 0);
+      const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+      const tdDom = mk("td", "bp-domain", DOMAIN_LABEL[sh.domain] || sh.domain);
+      const tdW = mk("td", "bp-weight", `${sh.weight_pct}%`);
+      const tdT = mk("td", "bp-topics", sh.total ? `${sh.completed}/${sh.total}` : "—");
+      const tdM = mk("td");
+      const mCell = mk("div", "bp-mastery-cell");
+      const track = mk("div", "kp-bar-track");
+      const fill = mk("div", `kp-bar-fill${pct >= 100 ? " pass" : ""}`);
+      fill.style.setProperty("--p", String(Math.max(0, Math.min(1, ratio))));
+      track.appendChild(fill);
+      mCell.append(track, mk("span", "bp-pct", `${pct}%`));
+      tdM.appendChild(mCell);
+      tr.append(tdDom, tdW, tdT, tdM);
+      tbody.appendChild(tr);
+    }
+    tbl.append(thead, tbody);
+    bpPanel.append(bpHead, tbl);
+    leftCol.appendChild(bpPanel);
+
+    // Left Panel 2: Today's 15-minute focus queue
+    const qPanel = mk("section", "kp-panel");
+    const qHead = mk("div", "kp-panel-head");
+    const qMetaBits = [];
+    if (r?.reviews_due != null) qMetaBits.push(`${r.reviews_due} reviews due`);
+    if (w?.drills_due != null) qMetaBits.push(`${w.drills_due} drills due`);
+    if (w?.avg_retrievability != null) qMetaBits.push(`${w.avg_retrievability}% recall`);
+    qHead.append(
+      mk("span", "kp-panel-title", "Today's 15-minute focus queue"),
+      mk("span", "kp-panel-meta", qMetaBits.join(", ") || "Daily plan"),
+    );
+    const qList = mk("div", "kp-list");
+    const blocks = (w?.blocks || []).slice(0, 3);
+    if (blocks.length) {
+      blocks.forEach((b, idx) => {
+        const row = mk("div", "kp-list-row");
+        const info = mk("div", "queue-row-info");
+        info.appendChild(mk("span", "queue-row-title", b.title));
+        const sub = mk("div", "queue-row-sub");
+        sub.append(mk("span", "badge", `${b.minutes} min`), mk("span", "", b.detail || ""));
+        info.appendChild(sub);
+        const btn = mk("button", `btn sm${idx === 0 ? " primary" : ""}`, idx === 0 ? "Start" : idx === 1 ? "Practice" : "Open");
+        btn.type = "button";
+        btn.onclick = () => triggerWorkoutBlock(b);
+        row.append(info, btn);
+        qList.appendChild(row);
+      });
+    } else {
+      const row = mk("div", "kp-list-row");
+      row.appendChild(mk("span", "kp-panel-meta", "Loading daily workout queue…"));
+      qList.appendChild(row);
+    }
+    qPanel.append(qHead, qList);
+    leftCol.appendChild(qPanel);
+
+    // Right Panel 1: Certification Gate
+    const gPanel = mk("section", "kp-panel");
+    const gHead = mk("div", "kp-panel-head");
+    const verdict = r?.verdict || "building";
+    const vText = verdict === "go" ? "Ready" : verdict === "almost" ? "Almost ready" : r ? "Not ready" : "Syncing";
+    const vCls = verdict === "go" ? "pass" : verdict === "almost" ? "warn" : "bad";
+    gHead.append(
+      mk("span", "kp-panel-title", "Certification gate"),
+      mk("span", `badge ${r ? vCls : ""}`, vText),
+    );
+    const gBody = mk("div", "kp-panel-body");
+    const scoreRow = mk("div", "gate-score-row");
+    scoreRow.append(
+      mk("span", "gate-score-val", r ? `${Number(r.readiness_score || 0).toFixed(1)}%` : "—"),
+      mk("span", "kp-panel-meta", "Pass bar 66%"),
+    );
+
+    const gateRows = mk("div", "gate-rows");
+    for (const [label, crit, unit, inv] of [
+      ["Mock exam avg (>= 75%)", r?.criteria?.mock_exam_avg, "%", false],
+      ["Domain floor (>= 55%)", r?.criteria?.domain_floor, "%", false],
+      ["Syllabus coverage (>= 85%)", r?.criteria?.syllabus_coverage_pct, "%", false],
+      ["Median pacing (<= 1.0x)", r?.criteria?.median_pacing_ratio, "", true],
+    ]) {
+      const gr = mk("div", "gate-row");
+      gr.append(
+        mk("span", "", label),
+        mk("strong", crit?.ok ? "ok" : (crit?.value != null ? "miss" : ""), fmtCrit(crit, unit, inv)),
+      );
+      gateRows.appendChild(gr);
+    }
+
+    const gate = r?.certification_gate;
+    const slotLabelRow = mk("div", "gate-score-row");
+    slotLabelRow.append(
+      mk("span", "label", "Qualifying mock slots"),
+      mk("span", "kp-panel-meta", gate ? `${gate.consecutive_passes} of ${gate.required_consecutive} mocks` : "—"),
+    );
+    const slots = mk("div", "gate-slots");
+    const req = gate?.required_consecutive || 3;
+    const passes = gate?.consecutive_passes || 0;
+    const recentQual = (gate?.qualifying_attempts || []).slice(0, req).reverse();
+    for (let i = 0; i < req; i += 1) {
+      const att = i < passes ? recentQual[recentQual.length - passes + i] : null;
+      slots.appendChild(mk("div", `gate-slot${att ? " pass" : ""}`, att ? `${att.score_pct}% pass` : `Slot ${i + 1}`));
+    }
+    gBody.append(scoreRow, gateRows, slotLabelRow, slots);
+    gPanel.append(gHead, gBody);
+    rightCol.appendChild(gPanel);
+
+    // Right Panel 2: Quick launch command rows
+    const lPanel = mk("section", "kp-panel");
+    const lHead = mk("div", "kp-panel-head");
+    lHead.append(
+      mk("span", "kp-panel-title", "Quick launch"),
+      mk("span", "kp-panel-meta", "Exam Lab"),
+    );
+    const lList = mk("div", "kp-list");
+    for (const [label, meta, iconName, fn] of [
+      ["Blind mock 120m", "15 tasks", "clock", () => onLaunchQuick?.("blind_exam", 15)],
+      ["Weakness drill", "5 tasks", "zap", () => onLaunchQuick?.("weakness_drill", 5)],
+      ["Speed blitz", "5 tasks", "play", () => onLaunchQuick?.("speed_blitz", 5)],
+      ["Scratch terminal", "kubectl", "terminal", () => onOpenScratch?.()],
+    ]) {
+      const btn = mk("button", "kp-list-row-btn");
+      btn.type = "button";
+      btn.onclick = fn;
+      const l = mk("span", "kp-list-left");
+      l.append(iconEl(iconName, 14), document.createTextNode(label));
+      btn.append(l, mk("span", "kp-list-meta", meta));
+      lList.appendChild(btn);
+    }
+    lPanel.append(lHead, lList);
+    rightCol.appendChild(lPanel);
+
+    mainGrid.append(leftCol, rightCol);
+    root.appendChild(mainGrid);
   }
 
   async function refresh() {

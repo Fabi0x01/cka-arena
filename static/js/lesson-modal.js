@@ -1,8 +1,8 @@
 // lesson-modal.js — In-place contextual Study Mode Lesson overlay for the active Arena question
-import { api } from "./api.js?v=9.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
-import { renderVisualDiagram } from "./diagrams.js?v=9.0";
+import { api } from "./api.js?v=10.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
+import { renderVisualDiagram } from "./diagrams.js?v=10.0";
 
 function appendCodeTokens(parent, text, { copyable = false } = {}) {
   const segs = String(text || "").split(/(`[^`]+`)/g);

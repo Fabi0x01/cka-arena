@@ -44,7 +44,7 @@
     background: var(--canvas);
     color: var(--ink);
     font-size: var(--text-base);
-    line-height: 1.55;
+    line-height: 1.52;
     text-align: start;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -52,7 +52,8 @@
   }
 
   h1, h2, h3 {
-    font-family: var(--display);
+    font-family: var(--sans);
+    letter-spacing: -0.015em;
   }
 
   ::selection {
@@ -87,10 +88,10 @@
   .readiness-score,
   .crit-value,
   .cell,
-  .ov-score-val,
-  .kpi-value,
-  .roadmap-card-num,
-  .home-domain-pct {
+  .stat-strip-val,
+  .gate-score-val,
+  .syl-num,
+  .bp-pct {
     font-variant-numeric: tabular-nums;
   }
 

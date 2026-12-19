@@ -1,10 +1,10 @@
 // workspace.js — mission launcher, Markdown prompt, subtabs, Quick-Run context pills, checks, hints & postmortem
-import { api } from "./api.js?v=9.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
-import { renderPrompt } from "./markdown.js?v=9.0";
-import { initLessonModal } from "./lesson-modal.js?v=9.0";
-import { initTopologyModal } from "./topology-modal.js?v=9.0";
+import { api } from "./api.js?v=10.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
+import { renderPrompt } from "./markdown.js?v=10.0";
+import { initLessonModal } from "./lesson-modal.js?v=10.0";
+import { initTopologyModal } from "./topology-modal.js?v=10.0";
 
 const failCounts = new Map();
 
@@ -1100,5 +1100,11 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
   render();
   syncLayoutMode();
 
-  return { setSession, clear, check, next, selectItem, launchQuick, openActiveLesson, openActiveTopology, get session() { return session; } };
+  function openScratch() {
+    scratchOpen = true;
+    syncLayoutMode();
+    onOpenScratch?.();
+  }
+
+  return { setSession, clear, check, next, selectItem, launchQuick, openActiveLesson, openActiveTopology, openScratch, get session() { return session; } };
 }

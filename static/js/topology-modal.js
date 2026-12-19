@@ -1,7 +1,7 @@
 // topology-modal.js — Live Network Topology Visualizer (Feature #9)
-import { api } from "./api.js?v=9.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
+import { api } from "./api.js?v=10.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
 
 export function initTopologyModal({ sendCommand, focusTerminal }) {
   const dialog = el("workspace-topology-modal");

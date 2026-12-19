@@ -1,18 +1,18 @@
 // app.js — Carbon Control Plane v2 Top-Nav shell, Exam Focus Mode morph, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=9.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
-import { initPower } from "./power.js?v=9.0";
-import { initTerminal } from "./terminal.js?v=9.0";
-import { initWorkspace } from "./workspace.js?v=9.0";
-import { initStudio } from "./studio.js?v=9.0";
-import { initReadiness } from "./readiness.js?v=9.0";
-import { initStudy } from "./study.js?v=9.2";
-import { initSettings } from "./settings.js?v=9.0";
-import { initPalette } from "./palette.js?v=9.0";
-import { initHome } from "./home.js?v=9.0";
-import { openExamReview } from "./review.js?v=9.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=9.0";
+import { api, createEventBus } from "./api.js?v=10.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
+import { initPower } from "./power.js?v=10.0";
+import { initTerminal } from "./terminal.js?v=10.0";
+import { initWorkspace } from "./workspace.js?v=10.0";
+import { initStudio } from "./studio.js?v=10.0";
+import { initReadiness } from "./readiness.js?v=10.0";
+import { initStudy } from "./study.js?v=10.2";
+import { initSettings } from "./settings.js?v=10.0";
+import { initPalette } from "./palette.js?v=10.0";
+import { initHome } from "./home.js?v=10.0";
+import { openExamReview } from "./review.js?v=10.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=10.0";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: "home" };
@@ -214,6 +214,10 @@ const home = initHome({
       toast(error.message, "error");
     }
   },
+  onOpenScratch: () => {
+    showPanel(null);
+    workspace.openScratch?.();
+  },
   onOpenDrills: (opts = {}) => {
     openFsrsDrillModal({
       ...opts,
@@ -236,24 +240,6 @@ bus.on("cluster.reset.done", (event) => {
 });
 
 // ------------------------------------------------------------ views & View Transitions
-
-const PANEL_TITLES = {
-  home: "Mission Hub",
-  null: "Arena",
-  readiness: "CKA Readiness",
-  studio: "Scenario Studio",
-  settings: "Cluster & Settings",
-  study: "Study Path",
-};
-
-const PANEL_SUBTITLES = {
-  home: "Local CKA Training Studio",
-  null: "Live Practice & Exam Console",
-  readiness: "Go/No-Go Telemetry & Skill Tree",
-  studio: "AI Scenario Pipeline & Bank",
-  settings: "Cluster Nodes & AI Provider",
-  study: "40-Topic Visual Course",
-};
 
 function applyPanelDOM(name) {
   state.panel = name || null;

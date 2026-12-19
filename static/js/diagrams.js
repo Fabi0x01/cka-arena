@@ -1,5 +1,5 @@
 // diagrams.js — Interactive 4-Step Architectural SVG Whiteboard Diagrams (Study Path 3.0)
-import { iconEl } from "./icons.js?v=9.0";
+import { iconEl } from "./icons.js?v=10.0";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BOX_W = 154;

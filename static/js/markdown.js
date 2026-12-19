@@ -1,6 +1,6 @@
 // markdown.js — safe DOM-based prompt renderer (headings, code blocks, numbered steps, copy-pills)
-import { copyText } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
+import { copyText } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
 
 function makeInlineCopyPill(text, focusAfter) {
   const span = document.createElement("span");

@@ -1,9 +1,9 @@
 // study.js — Study Path 3.0: Guided 6-Module Course, Visual SVG Diagrams, Annotated Worked Examples & 1-Click Live Sandbox Labs
-import { api } from "./api.js?v=9.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=9.0";
-import { iconEl } from "./icons.js?v=9.0";
-import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=9.0";
-import { renderVisualDiagram } from "./diagrams.js?v=9.2";
+import { api } from "./api.js?v=10.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
+import { iconEl } from "./icons.js?v=10.0";
+import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=10.0";
+import { renderVisualDiagram } from "./diagrams.js?v=10.0";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
@@ -69,6 +69,8 @@ export function initStudy({
   let stagePending = false;
   let quizPending = false;
   const openDomains = new Set();
+  const expandedRoadmapGroups = new Set();
+  let expandAllRoadmap = false;
 
   const drillDialog = el("study-drill-modal");
   if (drillDialog) {
@@ -207,7 +209,7 @@ export function initStudy({
     if (heading) {
       const h = document.createElement("h2");
       h.className = "study-h";
-      h.textContent = heading;
+      appendCodeTokens(h, heading);
       sec.appendChild(h);
     }
     return sec;
@@ -410,6 +412,9 @@ export function initStudy({
 
   function openDomain(domain) {
     domainFilter = domain || "all";
+    expandedRoadmapGroups.clear();
+    const sel = el("roadmap-domain-select");
+    if (sel) sel.value = domainFilter;
     setViewMode("roadmap");
     if (!overview) refresh();
     else renderRoadmap();
@@ -427,90 +432,55 @@ export function initStudy({
   }
 
   function renderRoadmap() {
-    const spotEl = el("roadmap-spotlight");
-    const chipsEl = el("roadmap-domain-chips");
+    const ctxEl = el("spotlight-ctx");
+    const titleElSpot = el("spotlight-title");
+    const ctaEl = el("spotlight-cta");
+    const domainSel = el("roadmap-domain-select");
+    const expandBtn = el("study-expand-all");
     const modEl = el("study-roadmap-modules");
     if (!modEl || !overview) return;
 
     const recId = nextRecommendedForGrouping();
     const recTopic = overview.topics.find((t) => t.id === recId) || overview.topics[0] || null;
 
-    if (spotEl) {
-      spotEl.innerHTML = "";
+    if (ctxEl && titleElSpot && ctaEl) {
       if (recTopic) {
-        const copy = document.createElement("div");
-        copy.className = "roadmap-spotlight-copy";
-        const eye = document.createElement("div");
-        eye.className = "ov-eyebrow";
         const modLabel = recTopic.learning_module
-          ? `Module ${String(recTopic.learning_module_index || 1).padStart(2, "0")} · ${DOMAIN_LABEL[recTopic.domain] || recTopic.domain}`
+          ? `Module ${recTopic.learning_module_index || 1}: ${recTopic.learning_module}`
           : (DOMAIN_LABEL[recTopic.domain] || recTopic.domain);
-        eye.textContent = `Continue Learning · ${modLabel}`;
-
-        const title = document.createElement("div");
-        title.className = "roadmap-spotlight-title";
-        title.textContent = recTopic.title.replace(/`/g, "");
-
-        const sub = document.createElement("p");
-        sub.className = "roadmap-spotlight-sub";
-        sub.textContent = recTopic.subtitle.replace(/`/g, "");
-        copy.append(eye, title, sub);
-
-        const right = document.createElement("div");
-        right.className = "roadmap-spotlight-right";
-
-        const flags = topicStageFlags(recTopic);
-        const doneCnt = flags.filter(Boolean).length;
-        const dotsWrap = document.createElement("div");
-        dotsWrap.className = "roadmap-dots-wrap";
-        const dotsLbl = document.createElement("span");
-        dotsLbl.textContent = `Stage Mastery · ${doneCnt}/5`;
-        const dots = document.createElement("div");
-        dots.className = "roadmap-dots";
-        flags.forEach((f) => {
-          const d = document.createElement("span");
-          d.className = "roadmap-dot" + (f ? " done" : "");
-          dots.appendChild(d);
-        });
-        dotsWrap.append(dotsLbl, dots);
-
-        const metaBadge = document.createElement("span");
-        metaBadge.className = "badge";
-        metaBadge.textContent = recTopic.drills_due > 0
-          ? `${recTopic.drills_due} drills due`
-          : `~${recTopic.estimated_minutes} min`;
-
-        const cta = document.createElement("button");
-        cta.type = "button";
-        cta.className = "btn primary";
-        cta.textContent = "Continue Lesson →";
-        cta.onclick = () => selectTopic(recTopic.id);
-
-        right.append(dotsWrap, metaBadge, cta);
-        spotEl.append(copy, right);
+        ctxEl.textContent = `Up next · ${modLabel}`;
+        titleElSpot.textContent = recTopic.title.replace(/`/g, "");
+        ctaEl.hidden = false;
+        ctaEl.onclick = () => selectTopic(recTopic.id);
+      } else {
+        ctxEl.textContent = "Up next";
+        titleElSpot.textContent = "All topics cleared";
+        ctaEl.hidden = true;
       }
     }
 
-    if (chipsEl) {
-      chipsEl.innerHTML = "";
-      const addChip = (id, label) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "roadmap-chip" + (domainFilter === id ? " on" : "");
-        b.textContent = label;
-        b.onclick = () => {
-          domainFilter = id;
-          renderRoadmap();
-        };
-        chipsEl.appendChild(b);
-      };
-      addChip("all", "All Domains");
-      for (const sh of overview.domain_shields || []) {
-        addChip(sh.domain, `${DOMAIN_LABEL[sh.domain] || sh.domain} ${sh.weight_pct}%`);
+    if (domainSel) {
+      if (domainSel.options.length <= 1 && overview.domain_shields?.length) {
+        for (const sh of overview.domain_shields) {
+          const short = {
+            "Troubleshooting": "Troubleshooting",
+            "Cluster Architecture, Installation & Configuration": "Architecture",
+            "Services & Networking": "Networking",
+            "Workloads & Scheduling": "Workloads",
+            "Storage": "Storage",
+          }[sh.domain] || sh.domain;
+          const opt = document.createElement("option");
+          opt.value = sh.domain;
+          opt.textContent = `${short} (${sh.weight_pct}%)`;
+          domainSel.appendChild(opt);
+        }
       }
+      domainSel.value = domainFilter;
     }
 
     const query = (el("study-search")?.value || "").trim().toLowerCase();
+    const isFiltering = Boolean(query) || domainFilter !== "all" || statusFilter !== "all" || studyTrack === "pareto";
+
     const filtered = orderedOverviewTopics().filter((t) => {
       if (domainFilter !== "all" && t.domain !== domainFilter) return false;
       if (studyTrack === "pareto" && !t.pareto_critical) return false;
@@ -519,6 +489,10 @@ export function initStudy({
       if (query && !t.search_blob.includes(query)) return false;
       return true;
     });
+
+    if (expandBtn) {
+      expandBtn.textContent = expandAllRoadmap ? "Collapse all" : "Expand all";
+    }
 
     modEl.innerHTML = "";
     if (!filtered.length) {
@@ -541,9 +515,19 @@ export function initStudy({
       byGroup.get(gKey).items.push(t);
     }
 
-    let spineIdx = 0;
+    if (!expandedRoadmapGroups.size && !isFiltering && recTopic) {
+      const recKey = studyGrouping === "guided"
+        ? `mod:${recTopic.learning_module_index}:${recTopic.learning_module}`
+        : `dom:${recTopic.domain}`;
+      if (byGroup.has(recKey)) expandedRoadmapGroups.add(recKey);
+      else {
+        const firstKey = byGroup.keys().next().value;
+        if (firstKey) expandedRoadmapGroups.add(firstKey);
+      }
+    }
+
     for (const grp of byGroup.values()) {
-      spineIdx += 1;
+      const gKey = grp.key;
       const firstT = grp.topic;
       const items = grp.items;
       const shield = overview.domain_shields.find((s) => s.domain === firstT.domain);
@@ -553,138 +537,150 @@ export function initStudy({
       const doneInGroup = allInGroup.filter((x) => x.progress.completed || x.progress.tested_out).length;
       const totalInGroup = allInGroup.length || items.length;
       const isComplete = totalInGroup > 0 && doneInGroup === totalInGroup;
-      const hasCurrent = items.some((x) => x.id === recId);
+      const ratio = totalInGroup ? doneInGroup / totalInGroup : 0;
 
-      const modSec = document.createElement("section");
-      modSec.className = "roadmap-module";
+      const panel = document.createElement("details");
+      panel.className = "syl-module-panel";
+      const shouldOpen = expandAllRoadmap || isFiltering || expandedRoadmapGroups.has(gKey);
+      panel.open = shouldOpen;
+      let ready = false;
+      panel.addEventListener("toggle", () => {
+        if (!ready || isFiltering || expandAllRoadmap) return;
+        if (panel.open) expandedRoadmapGroups.add(gKey);
+        else expandedRoadmapGroups.delete(gKey);
+      });
 
-      const spine = document.createElement("div");
-      spine.className = "roadmap-spine";
-      const node = document.createElement("span");
-      node.className = "roadmap-spine-node" + (isComplete ? " done" : hasCurrent ? " active" : "");
-      node.textContent = String(studyGrouping === "guided" ? (firstT.learning_module_index || spineIdx) : spineIdx).padStart(2, "0");
-      const line = document.createElement("div");
-      line.className = "roadmap-spine-line";
-      spine.append(node, line);
+      const summary = document.createElement("summary");
+      summary.className = "syl-module-summary";
 
-      const body = document.createElement("div");
-      body.className = "roadmap-module-body";
-
-      const head = document.createElement("div");
-      head.className = "roadmap-module-head";
-      const titleWrap = document.createElement("div");
-      titleWrap.className = "roadmap-module-title-wrap";
-      const h2 = document.createElement("h2");
-      h2.className = "roadmap-module-title";
-      h2.textContent = studyGrouping === "guided"
-        ? firstT.learning_module
-        : `${DOMAIN_LABEL[firstT.domain] || firstT.domain}`;
-      const progBadge = document.createElement("span");
-      progBadge.className = `badge${isComplete ? " pass" : ""}`;
-      progBadge.textContent = `${doneInGroup}/${totalInGroup} completed`;
-      titleWrap.append(h2, progBadge);
+      const leftHead = document.createElement("div");
+      leftHead.className = "syl-mod-left";
+      const chev = document.createElement("span");
+      chev.className = "syl-chevron";
+      chev.setAttribute("aria-hidden", "true");
+      const titleEl = document.createElement("span");
+      titleEl.className = "syl-mod-title";
+      titleEl.textContent = studyGrouping === "guided"
+        ? `Module ${firstT.learning_module_index}: ${firstT.learning_module}`
+        : (DOMAIN_LABEL[firstT.domain] || firstT.domain);
+      leftHead.append(chev, titleEl);
       if (studyGrouping === "domain" && shield) {
-        const wBadge = document.createElement("span");
-        wBadge.className = "badge accent";
-        wBadge.textContent = `${shield.weight_pct}% exam weight`;
-        titleWrap.appendChild(wBadge);
+        const wb = document.createElement("span");
+        wb.className = "syl-mod-weight";
+        wb.textContent = `${shield.weight_pct}%`;
+        leftHead.appendChild(wb);
       }
-      head.appendChild(titleWrap);
+
+      const rightHead = document.createElement("div");
+      rightHead.className = "syl-mod-right";
+      const progCount = document.createElement("span");
+      progCount.className = `syl-mod-count${isComplete ? " done" : ""}`;
+      progCount.textContent = `${doneInGroup}/${totalInGroup}`;
+      const modBar = document.createElement("div");
+      modBar.className = "syl-mod-bar";
+      const modBarFill = document.createElement("div");
+      modBarFill.className = `syl-mod-bar-fill${isComplete ? " done" : ""}`;
+      modBarFill.style.setProperty("--p", String(ratio));
+      modBar.appendChild(modBarFill);
+      rightHead.append(progCount, modBar);
 
       if (studyGrouping === "guided" && overview.module_capstones?.length) {
         const cap = overview.module_capstones.find((c) => c.index === firstT.learning_module_index);
         if (cap) {
           const capBtn = document.createElement("button");
           capBtn.type = "button";
-          capBtn.className = `btn sm${cap.capstone_ready ? " primary" : ""}`;
-          capBtn.textContent = cap.capstone_ready ? "Module Capstone Ready" : `Capstone (${cap.labs_verified}/${cap.topics_total} labs)`;
-          capBtn.onclick = () => launchModuleCapstone(cap);
-          head.appendChild(capBtn);
+          capBtn.className = `btn sm ${cap.capstone_ready ? "primary" : "ghost"}`;
+          capBtn.textContent = cap.capstone_ready ? "Capstone" : `Capstone ${cap.labs_verified}/${cap.topics_total}`;
+          capBtn.title = cap.capstone_ready
+            ? "Launch module capstone exam"
+            : `Verify ${cap.topics_total} module labs to unlock capstone exam`;
+          capBtn.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            launchModuleCapstone(cap);
+          };
+          rightHead.appendChild(capBtn);
         }
       }
 
-      const grid = document.createElement("div");
-      grid.className = "roadmap-cards-grid";
+      summary.append(leftHead, rightHead);
+
+      const list = document.createElement("div");
+      list.className = "syl-module-list";
 
       for (const topic of items) {
         const p = topic.progress || {};
         const cleared = Boolean(p.completed || p.tested_out);
-        const card = document.createElement("button");
-        card.type = "button";
-        card.className = "roadmap-card"
-          + (cleared ? " cleared" : "")
-          + (!cleared && topic.id === recId ? " current" : "");
-        card.onclick = () => selectTopic(topic.id);
+        const flags = topicStageFlags(topic);
+        const doneStages = flags.filter(Boolean).length;
 
-        const top = document.createElement("div");
-        top.className = "roadmap-card-top";
-        const ml = document.createElement("div");
-        ml.className = "roadmap-card-meta-left";
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "syl-row" + (cleared ? " cleared" : "");
+        row.title = topic.subtitle.replace(/`/g, "");
+        row.onclick = () => selectTopic(topic.id);
+
+        const main = document.createElement("div");
+        main.className = "syl-row-main";
         const num = document.createElement("span");
-        num.className = "roadmap-card-num";
+        num.className = "syl-num";
         num.textContent = String(studyGrouping === "guided" ? (topic.learning_order || topic.order) : topic.order).padStart(2, "0");
-        const dom = document.createElement("span");
-        dom.className = "roadmap-card-domain";
-        dom.textContent = DOMAIN_LABEL[topic.domain] || topic.domain;
-        ml.append(num, dom);
-        top.appendChild(ml);
-
-        if (topic.pareto_critical) {
-          const pp = document.createElement("span");
-          pp.className = "roadmap-pareto-pill";
-          pp.textContent = "80/20 PARETO";
-          top.appendChild(pp);
-        }
-
-        const cTitle = document.createElement("div");
-        cTitle.className = "roadmap-card-title";
+        const cTitle = document.createElement("span");
+        cTitle.className = "syl-topic-title";
         cTitle.textContent = topic.title.replace(/`/g, "");
+        main.append(num, cTitle);
 
-        const cSub = document.createElement("p");
-        cSub.className = "roadmap-card-sub";
-        cSub.textContent = topic.subtitle.replace(/`/g, "");
+        const meta = document.createElement("div");
+        meta.className = "syl-row-meta";
 
-        const foot = document.createElement("div");
-        foot.className = "roadmap-card-foot";
-        const stats = document.createElement("div");
-        stats.className = "roadmap-card-stats";
-        const mins = document.createElement("span");
-        mins.textContent = `${topic.estimated_minutes} min`;
-        const rightSt = document.createElement("span");
-        if (cleared) {
-          rightSt.style.color = "var(--pass)";
-          rightSt.textContent = p.tested_out ? "Tested out" : "Mastered";
-        } else if (topic.drills_due > 0) {
-          rightSt.style.color = "var(--warn)";
-          rightSt.textContent = `${topic.drills_due} drill${topic.drills_due === 1 ? "" : "s"} due`;
-        } else if (topic.id === recId) {
-          rightSt.style.color = "var(--link)";
-          rightSt.textContent = "Up next";
-        } else {
-          rightSt.textContent = `${topicStageFlags(topic).filter(Boolean).length}/5 stages`;
+        if (!cleared && topic.id === recId) {
+          const nextTag = document.createElement("span");
+          nextTag.className = "syl-next-tag";
+          nextTag.textContent = "Next";
+          meta.appendChild(nextTag);
         }
-        stats.append(mins, rightSt);
+        if (topic.pareto_critical && studyTrack !== "pareto") {
+          const hy = document.createElement("span");
+          hy.className = "syl-yield-tag";
+          hy.textContent = "80/20";
+          meta.appendChild(hy);
+        }
+        if (!cleared && topic.drills_due > 0) {
+          const ds = document.createElement("span");
+          ds.className = "syl-due";
+          ds.textContent = `${topic.drills_due} due`;
+          meta.appendChild(ds);
+        }
 
-        const strip = document.createElement("div");
-        strip.className = "roadmap-stage-strip";
-        topicStageFlags(topic).forEach((done) => {
-          const seg = document.createElement("span");
-          seg.className = "roadmap-stage-seg" + (done ? " done" : "");
-          strip.appendChild(seg);
-        });
+        const statusCell = document.createElement("span");
+        statusCell.className = "syl-status-cell";
+        if (cleared) {
+          const done = document.createElement("span");
+          done.className = "syl-done-text";
+          done.append(iconEl("check", 12), document.createTextNode(p.tested_out ? "Tested out" : "Done"));
+          statusCell.appendChild(done);
+        } else if (doneStages > 0) {
+          const strip = document.createElement("div");
+          strip.className = "syl-stage-bar";
+          strip.title = `Stages: ${doneStages}/5 (Learn, Guided Lab, Drills, Cheat sheet, Quiz)`;
+          flags.forEach((f) => {
+            const seg = document.createElement("span");
+            seg.className = "syl-stage-seg" + (f ? " done" : "");
+            strip.appendChild(seg);
+          });
+          statusCell.appendChild(strip);
+        } else {
+          statusCell.textContent = `${topic.estimated_minutes}m`;
+        }
 
-        const legend = document.createElement("div");
-        legend.className = "roadmap-stage-legend";
-        legend.textContent = "Learn · Lab · Drills · Cheat · Quiz";
-
-        foot.append(stats, strip, legend);
-        card.append(top, cTitle, cSub, foot);
-        grid.appendChild(card);
+        meta.appendChild(statusCell);
+        row.append(main, meta);
+        list.appendChild(row);
       }
 
-      body.append(head, grid);
-      modSec.append(spine, body);
-      modEl.appendChild(modSec);
+      panel.append(summary, list);
+      modEl.appendChild(panel);
+      ready = true;
     }
   }
 
@@ -697,7 +693,7 @@ export function initStudy({
     el("study-group-domain")?.classList.toggle("on", studyGrouping === "domain");
 
     const count = el("study-path-count");
-    if (count) count.textContent = `${overview.completed_topics} / ${overview.total_topics}`;
+    if (count) count.textContent = `${overview.completed_topics}/${overview.total_topics}`;
     const ratio = overview.total_topics ? overview.completed_topics / overview.total_topics : 0;
     el("study-path-fill")?.style.setProperty("--p", String(ratio));
     el("study-path-bar")?.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
@@ -2232,6 +2228,7 @@ export function initStudy({
     studyGrouping = "guided";
     localStorage.setItem("cka_study_grouping", "guided");
     openDomains.clear();
+    expandedRoadmapGroups.clear();
     if (activeTopic?.learning_module_index && activeTopic?.learning_module) {
       openDomains.add(`mod:${activeTopic.learning_module_index}:${activeTopic.learning_module}`);
     }
@@ -2245,6 +2242,7 @@ export function initStudy({
     studyGrouping = "domain";
     localStorage.setItem("cka_study_grouping", "domain");
     openDomains.clear();
+    expandedRoadmapGroups.clear();
     if (activeTopic?.domain) openDomains.add(`dom:${activeTopic.domain}`);
     renderPath();
     renderTopicList();
@@ -2294,6 +2292,15 @@ export function initStudy({
   el("study-chapters-close")?.addEventListener("click", () => closeChaptersDrawer());
   el("study-chapters-backdrop")?.addEventListener("click", () => closeChaptersDrawer());
 
+  el("roadmap-domain-select")?.addEventListener("change", (ev) => {
+    domainFilter = ev.target.value || "all";
+    renderRoadmap();
+  });
+  el("study-expand-all")?.addEventListener("click", () => {
+    expandAllRoadmap = !expandAllRoadmap;
+    if (!expandAllRoadmap) expandedRoadmapGroups.clear();
+    renderRoadmap();
+  });
   el("study-status-select")?.addEventListener("change", (ev) => {
     statusFilter = ev.target.value || "all";
     renderTopicList();

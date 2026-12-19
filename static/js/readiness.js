@@ -1,8 +1,8 @@
 // readiness.js — Orbital Threshold Scale Bar, 15-Min Daily FSRS Workout, Drills & Filterable 67-Archetype Skill Tree
-import { api } from "./api.js?v=9.0";
-import { el, toast, confirmDialog } from "./ui.js?v=9.0";
-import { openExamReview } from "./review.js?v=9.0";
-import { openFsrsDrillModal } from "./drills.js?v=9.0";
+import { api } from "./api.js?v=10.0";
+import { el, toast, confirmDialog } from "./ui.js?v=10.0";
+import { openExamReview } from "./review.js?v=10.0";
+import { openFsrsDrillModal } from "./drills.js?v=10.0";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",
@@ -41,20 +41,16 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
     grid.innerHTML = "";
     const addKpi = (label, value, sub, badgeText = null, badgeCls = "") => {
       const card = document.createElement("div");
-      card.className = "kpi-card";
+      card.className = "stat-strip-cell";
       const lbl = document.createElement("span");
-      lbl.className = "label";
+      lbl.className = "stat-strip-lbl";
       lbl.textContent = label;
       const val = document.createElement("div");
-      val.className = "kpi-value";
+      val.className = "stat-strip-val";
       val.textContent = value;
       const foot = document.createElement("div");
-      foot.style.display = "flex";
-      foot.style.alignItems = "center";
-      foot.style.justifyContent = "space-between";
-      foot.style.gap = "8px";
+      foot.className = "stat-strip-foot";
       const subEl = document.createElement("span");
-      subEl.className = "kpi-sub";
       subEl.textContent = sub;
       foot.appendChild(subEl);
       if (badgeText) {
@@ -68,22 +64,22 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
     };
 
     const score = Number(data.readiness_score || 0).toFixed(1);
-    const vText = data.verdict === "go" ? "READY" : data.verdict === "almost" ? "ALMOST" : "NOT YET";
+    const vText = data.verdict === "go" ? "Ready" : data.verdict === "almost" ? "Almost" : "Not ready";
     const vCls = data.verdict === "go" ? "pass" : data.verdict === "almost" ? "warn" : "bad";
     const pctArch = data.total_archetypes ? Math.round((data.mastered_or_passed_count / data.total_archetypes) * 100) : 0;
     const gate = data.certification_gate;
-    addKpi("Readiness Score", `${score}%`, "pass bar 66%", vText, vCls);
-    addKpi("Archetypes Cleared", `${data.mastered_or_passed_count} / ${data.total_archetypes}`, `${pctArch}% coverage`);
+    addKpi("Readiness score", `${score}%`, "Pass bar 66%", vText, vCls);
+    addKpi("Archetypes cleared", `${data.mastered_or_passed_count} / ${data.total_archetypes}`, `${pctArch}% coverage`);
     addKpi(
-      "FSRS Retention",
+      "FSRS retention",
       workout?.avg_retrievability != null ? `${workout.avg_retrievability}%` : "—",
       `${data.reviews_due ?? 0} reviews due`,
     );
     addKpi(
-      "Qualifying Streak",
+      "Qualifying streak",
       gate ? `${gate.consecutive_passes} / ${gate.required_consecutive}` : "—",
-      `mocks >= ${gate?.min_score_pct ?? 75}% · 0 hints`,
-      gate?.certified ? "CERTIFIED" : "",
+      `Mocks >= ${gate?.min_score_pct ?? 75}%, 0 hints`,
+      gate?.certified ? "Certified" : "",
       gate?.certified ? "pass" : "",
     );
   }
@@ -108,7 +104,7 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
       const track = document.createElement("div");
       track.className = "domain-bar-track";
       const fill = document.createElement("div");
-      fill.className = `ov-bar-fill${val >= 55 ? " pass" : val > 0 ? " warn" : ""}`;
+      fill.className = `kp-bar-fill${val >= 55 ? " pass" : val > 0 ? " warn" : ""}`;
       fill.style.setProperty("--p", String(val / 100));
       const floor = document.createElement("span");
       floor.className = "domain-bar-floor";
