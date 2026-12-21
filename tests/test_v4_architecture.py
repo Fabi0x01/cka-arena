@@ -475,10 +475,10 @@ def test_feedback_feeds_planner_and_architect_reviewer_v2(tmp_path, monkeypatch)
             }), {"provider": "mock", "model": "mock"}
 
         monkeypatch.setattr(gp.client, "complete", rev_complete)
-        verdict, issues, _meta = await gp._review(q, "exam_standard")
+        verdict, issues, _meta, rev_report = await gp._review(q, "exam_standard")
         assert verdict == "patch"
-        assert gp._last_review_report is not None
-        assert gp._last_review_report["quality_score"] == 74
+        assert rev_report is not None
+        assert rev_report["quality_score"] == 74
         assert "Port 8080 missing in prompt" in issues
 
         # Test polish_question upgrades schema and stores quality_score
@@ -559,7 +559,13 @@ def test_phase3_mock_normalization_prev_history_review_and_prefs(tmp_path, monke
 
     test_svc = SessionService(FakeEng(), FakeDoc())  # type: ignore[arg-type]
     monkeypatch.setattr(main, "sessions", test_svc)
-    monkeypatch.setattr(main, "lease", type("L", (), {"ensure_for_practice": lambda self: None})())
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def _noop_acq(_owner):
+        yield
+
+    monkeypatch.setattr(main, "lease", type("L", (), {"ensure_for_practice": lambda self: None, "acquire": lambda self, o: _noop_acq(o)})())
 
     client = TestClient(main.app)
     r_pref = client.put("/api/settings/preferences", json={"exam_target_date": "2026-12-20", "strict_psi_default": True})

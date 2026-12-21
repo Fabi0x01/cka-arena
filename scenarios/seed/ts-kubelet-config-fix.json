@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-kubelet-config-fix",
+  "title": "Diagnose Broken Worker Registration",
+  "domain": "Troubleshooting",
+  "subtopics": ["kubelet", "kubelet.conf", "NotReady", "systemd"],
+  "difficulty": "killer_hardcore",
+  "weight": 8,
+  "estimated_minutes": 7,
+  "prompt": "Worker node `node01` is reporting `NotReady` even though the host is reachable and container runtime is running.\n\nPerform the following tasks:\n1. SSH to `node01` and inspect node daemon logs (`journalctl -u kubelet -n 50 --no-pager`).\n2. Fix the broken API server connection configuration in `/etc/kubernetes/kubelet.conf` and restart the kubelet service.\n3. Verify `node01` transitions back to `Ready=True`.",
+  "copy_tokens": ["node01", "NotReady", "/etc/kubernetes/kubelet.conf", "Ready"],
+  "docs_links": [
+    {"label": "Troubleshoot Worker Nodes", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/"}
+  ],
+  "hints": [
+    "Look for connection refused errors mentioning port `6444` inside `sudo journalctl -u kubelet -n 40 --no-pager` on `node01`.",
+    "Update `:6444` back to `:6443` in `/etc/kubernetes/kubelet.conf`, then run `sudo systemctl restart kubelet`."
+  ],
+  "fast_solution_commands": [
+    "ssh node01 'sudo journalctl -u kubelet -n 40 --no-pager'",
+    "ssh node01 'sudo sed -i \"s|:6444|:6443|g\" /etc/kubernetes/kubelet.conf && sudo systemctl restart kubelet'"
+  ],
+  "setup": {
+    "namespaces": ["cka-ts-kbl"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: node-probe\n  namespace: cka-ts-kbl\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: node-probe\n  template:\n    metadata:\n      labels:\n        app: node-probe\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: node-probe-svc\n  namespace: cka-ts-kbl\nspec:\n  selector:\n    app: node-probe\n  ports:\n  - port: 80\n    targetPort: 80\n"
+    ],
+    "node_commands": [
+      {
+        "node": "node01",
+        "sudo": true,
+        "backup_paths": ["/etc/kubernetes/kubelet.conf"],
+        "command": "sed -i 's|:6443|:6444|g' /etc/kubernetes/kubelet.conf && systemctl restart kubelet"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-kubelet-conf-port",
+      "description": "`/etc/kubernetes/kubelet.conf` connects to API server port `6443`",
+      "type": "host_file_contains",
+      "params": {"location": "node01", "path": "/etc/kubernetes/kubelet.conf", "regex_patterns": ["server:\\s*https://[^\\s:]+:6443"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-kubelet-active",
+      "description": "kubelet service is active on `node01`",
+      "type": "node_command_exit_zero",
+      "params": {"node": "node01", "command": "systemctl is-active kubelet", "stdout_contains": "active"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-node-ready",
+      "description": "Node `node01` reports `Ready=True`",
+      "type": "node_status_ready",
+      "params": {"node_name": "node01"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-probe-ready",
+      "description": "Deployment `node-probe` in `cka-ts-kbl` is Ready",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-ts-kbl", "name": "node-probe", "min_ready_replicas": 1},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [],
+    "node_commands": [
+      {
+        "node": "node01",
+        "sudo": true,
+        "backup_paths": ["/etc/kubernetes/kubelet.conf"],
+        "command": "sed -i 's|:6444|:6443|g' /etc/kubernetes/kubelet.conf && systemctl restart kubelet"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-ts-kbl"],
+    "node_commands": [
+      {
+        "node": "node01",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "sed -i 's|:6444|:6443|g' /etc/kubernetes/kubelet.conf && systemctl restart kubelet"
+      }
+    ]
+  },
+  "reference_solution": "Correct `:6444` to `:6443` in `/etc/kubernetes/kubelet.conf` on `node01` and restart kubelet.",
+  "destructive": true,
+  "archetype_id": "ts-node-pressure-eviction",
+  "context_command": "kubectl config use-context cka",
+  "ssh_target": "node01"
+}

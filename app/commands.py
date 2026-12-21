@@ -1,8 +1,9 @@
-"""Dispatcher de comandos de ferramentas locais (kubectl/helm) — setup/solution/cleanup."""
+"""Local tool command dispatcher (kubectl/helm) for setup/solution/cleanup."""
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import shlex
 
 from app import cluster, config, provider
@@ -18,15 +19,23 @@ class CommandRejected(ValueError):
 
 
 def resolve_asset_token(token: str) -> str:
-    """Resolve relative asset paths (assets/... or scenarios/seed/assets/...) to an existing path."""
+    """Resolve relative asset paths (assets/... or scenarios/seed/assets/...) safely within asset roots."""
     for prefix in ("scenarios/seed/assets/", "assets/"):
         if token.startswith(prefix):
             rel = token[len(prefix):]
+            if not rel or Path(rel).is_absolute():
+                raise CommandRejected(f"invalid asset path: {token}")
             for base in (config.ASSETS_DIR, config.SOURCE_ASSETS_DIR):
-                candidate = base / rel
+                root = base.resolve()
+                candidate = (base / rel).resolve()
+                if not candidate.is_relative_to(root):
+                    raise CommandRejected(f"asset path escapes root: {token}")
                 if candidate.exists():
                     return str(candidate)
-            fallback = config.SOURCE_ASSETS_DIR / rel
+            root = config.SOURCE_ASSETS_DIR.resolve()
+            fallback = (config.SOURCE_ASSETS_DIR / rel).resolve()
+            if not fallback.is_relative_to(root):
+                raise CommandRejected(f"asset path escapes root: {token}")
             return str(fallback)
     return token
 
@@ -76,7 +85,10 @@ def _translate_kubectl_node_tokens(tokens: list[str]) -> list[str]:
 
 
 async def run_tool_command(raw: str, *, timeout: float = 120) -> ProcResult:
-    tokens = [resolve_asset_token(t) for t in shlex.split(raw)]
+    try:
+        tokens = [resolve_asset_token(t) for t in shlex.split(raw)]
+    except ValueError as exc:
+        raise CommandRejected(f"invalid command quoting: {exc}") from exc
     if not tokens:
         raise CommandRejected("empty command")
     tool = tokens[0]
@@ -85,11 +97,14 @@ async def run_tool_command(raw: str, *, timeout: float = 120) -> ProcResult:
     if tool == "kubectl":
         tokens = _translate_kubectl_node_tokens(tokens)
         return await cluster.kubectl(tokens[1:], timeout=timeout)
-    # helm/rede: sempre o kubeconfig dedicado — nunca o ~/.kube/config do usuário
+    # helm/network: always use the dedicated kubeconfig — never ~/.kube/config
     env = {**os.environ, "KUBECONFIG": str(config.KUBECONFIG_PATH)}
     return await run_local(tokens, timeout=timeout, env=env)
 
 
 def tool_allowed(raw: str) -> bool:
-    tokens = shlex.split(raw)
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        return False
     return bool(tokens) and tokens[0] in ALLOWED_TOOLS

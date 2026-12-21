@@ -1,7 +1,7 @@
 // terminal.js — xterm.js + tabs + WebSocket PTY + native [popover="auto"] menu + scrollback find
-import { api } from "./api.js?v=10.0";
-import { el, toast } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
 
 const THEME_DARK = {
   background: "#070A0F",
@@ -66,25 +66,31 @@ export function initTerminal() {
   function renderTabs() {
     tabsEl.innerHTML = "";
     for (const tab of tabs.values()) {
+      const wrap = document.createElement("div");
+      wrap.className = "tab" + (tab.id === activeId ? " active" : "");
+
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "tab" + (tab.id === activeId ? " active" : "");
+      button.className = "tab-label-btn";
       button.appendChild(iconEl("terminal", 13));
       const lbl = document.createElement("span");
       lbl.textContent = tab.label;
       button.appendChild(lbl);
       button.onclick = () => activate(tab.id);
 
-      const kill = document.createElement("span");
+      const kill = document.createElement("button");
+      kill.type = "button";
       kill.className = "kill";
       kill.title = "Close tab";
+      kill.setAttribute("aria-label", `Close ${tab.label}`);
       kill.appendChild(iconEl("x", 12));
       kill.onclick = (event) => {
         event.stopPropagation();
         closeTab(tab.id);
       };
-      button.appendChild(kill);
-      tabsEl.appendChild(button);
+
+      wrap.append(button, kill);
+      tabsEl.appendChild(wrap);
     }
 
     const add = document.createElement("button");
@@ -199,7 +205,7 @@ export function initTerminal() {
           );
           return false;
         }
-        if (ev.metaKey && !ev.ctrlKey && ["k", "l", "b", "f", "\\", "/", "1", "2", "3", "4", "5", "enter", "=", "+", "-", "0"].includes(key)) {
+        if (ev.metaKey && !ev.ctrlKey && ["k", "l", "b", "f", "\\", "/", "1", "2", "3", "4", "5", "6", "enter", "=", "+", "-", "0"].includes(key)) {
           return false;
         }
         return true;
@@ -209,14 +215,16 @@ export function initTerminal() {
         holder.remove();
         return tabs.get(info.tab_id);
       }
-      const tab = { id: info.tab_id, preset, node, label, holder, term, fit, ws: null, userClosed: false };
+      const tab = { id: info.tab_id, preset, node, label, holder, term, fit, ws: null, ro: null, userClosed: false };
       tabs.set(tab.id, tab);
       term.onData((data) => {
         if (tab.ws?.readyState === 1) tab.ws.send(JSON.stringify({ type: "input", data }));
       });
-      new ResizeObserver(() => {
+      const ro = new ResizeObserver(() => {
         if (activeId === tab.id) fitTab(tab);
-      }).observe(holder);
+      });
+      ro.observe(holder);
+      tab.ro = ro;
       await connect(tab);
       activate(tab.id);
       return tab;
@@ -230,8 +238,10 @@ export function initTerminal() {
     const tab = tabs.get(tabId);
     if (!tab) return;
     tab.userClosed = true;
+    try { tab.ro?.disconnect(); } catch { /* noop */ }
     try { tab.ws?.close(); } catch { /* noop */ }
     try { await api(`/api/terminal/tabs/${tabId}`, { method: "DELETE" }); } catch { /* noop */ }
+    try { tab.term?.dispose(); } catch { /* noop */ }
     tab.holder.remove();
     tabs.delete(tabId);
     if (activeId === tabId) {

@@ -39,7 +39,7 @@ class SandboxRecipe:
 
 
 def lab_root() -> Path:
-    return Path.home() / ".cka-arena" / "study-labs"
+    return config.CKA_DIR / "study-labs"
 
 
 def workdir_for(topic_id: str) -> Path:
@@ -60,24 +60,60 @@ def _load_all_recipes() -> dict[str, SandboxRecipe]:
 ALL_RECIPES: dict[str, SandboxRecipe] = _load_all_recipes()
 
 
+def _provider_tokens() -> dict[str, str]:
+    from app import provider as provider_mod
+
+    p_name = provider_mod.provider_name()
+    cp = provider_mod.resolve_node_name("controlplane")
+    n1 = provider_mod.resolve_node_name("node01")
+    n2 = provider_mod.resolve_node_name("node02")
+    if p_name == "kind":
+        exec_cp = f"docker exec {cp} sh -c"
+        exec_1 = f"docker exec {n1} sh -c"
+    else:
+        exec_cp = "ssh -o ConnectTimeout=5 cka-controlplane"
+        exec_1 = "ssh -o ConnectTimeout=5 cka-node01"
+    return {
+        "__NODE_CP__": cp,
+        "__NODE_1__": n1,
+        "__NODE_2__": n2,
+        "__ETCD_POD__": f"etcd-{cp}",
+        "__NODE_EXEC_CP__": exec_cp,
+        "__NODE_EXEC_1__": exec_1,
+    }
+
+
 def _render_str(text: str, recipe: SandboxRecipe, workdir: Path) -> str:
-    return (
+    out = (
         str(text)
         .replace("__WORKDIR__", str(workdir))
         .replace("__NS__", recipe.namespace)
     )
+    if "__NODE_" in out or "__ETCD_POD__" in out:
+        for tok, val in _provider_tokens().items():
+            out = out.replace(tok, val)
+    return out
 
 
 def _kubectl_env() -> dict[str, str]:
     env = dict(os.environ)
-    if config.KUBECONFIG_PATH.exists():
-        env["KUBECONFIG"] = str(config.KUBECONFIG_PATH)
+    env["KUBECONFIG"] = str(config.KUBECONFIG_PATH)
     return env
+
+
+def _kubectl_base() -> list[str]:
+    return [
+        "kubectl",
+        "--kubeconfig",
+        str(config.KUBECONFIG_PATH),
+        "--context",
+        config.KUBECTL_CONTEXT,
+    ]
 
 
 def _run_bash(cmd: str, cwd: Path, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", "-lc", cmd],
+        ["bash", "-c", cmd],
         cwd=str(cwd),
         capture_output=True,
         text=True,
@@ -135,7 +171,7 @@ def start_sandbox(topic_id: str) -> dict[str, Any]:
         ns = recipe.namespace
         try:
             del_res = subprocess.run(
-                ["kubectl", "delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=45s"],
+                [*_kubectl_base(), "delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=45s"],
                 capture_output=True,
                 text=True,
                 timeout=50,
@@ -144,7 +180,7 @@ def start_sandbox(topic_id: str) -> dict[str, Any]:
             if del_res.returncode != 0 and del_res.stderr.strip():
                 logs.append(f"Namespace pre-clean note: {del_res.stderr.strip()[:200]}")
             mk_res = subprocess.run(
-                ["kubectl", "create", "namespace", ns],
+                [*_kubectl_base(), "create", "namespace", ns],
                 capture_output=True,
                 text=True,
                 timeout=15,
@@ -160,6 +196,21 @@ def start_sandbox(topic_id: str) -> dict[str, Any]:
                     "message": mk_res.stderr.strip() or "Failed to create sandbox namespace — is the cluster running?",
                     "log": "\n".join(logs),
                 }
+            subprocess.run(
+                [
+                    *_kubectl_base(),
+                    "label",
+                    "namespace",
+                    ns,
+                    "cka-arena.io/managed=true",
+                    "cka-arena.io/sandbox=true",
+                    "--overwrite",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                env=env,
+            )
             logs.append(f"Created clean namespace {ns}")
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
             return {
@@ -174,7 +225,7 @@ def start_sandbox(topic_id: str) -> dict[str, Any]:
 
     if recipe.setup_yaml.strip():
         rendered_yaml = _render_str(recipe.setup_yaml, recipe, wd)
-        args = ["kubectl", "apply", "-f", "-"]
+        args = [*_kubectl_base(), "apply", "-f", "-"]
         if recipe.namespace:
             args.extend(["-n", recipe.namespace])
         try:
@@ -345,13 +396,13 @@ def cleanup_sandbox(topic_id: str) -> dict[str, Any]:
     for raw_cmd in recipe.cleanup_cmds:
         cmd = _render_str(raw_cmd, recipe, wd)
         try:
-            subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=15, env=env)
+            subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=15, env=env)
         except Exception:
             pass
     if recipe.namespace:
         try:
             subprocess.run(
-                ["kubectl", "delete", "namespace", recipe.namespace, "--ignore-not-found", "--wait=false"],
+                [*_kubectl_base(), "delete", "namespace", recipe.namespace, "--ignore-not-found", "--wait=false"],
                 capture_output=True,
                 text=True,
                 timeout=15,

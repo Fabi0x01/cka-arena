@@ -1,7 +1,7 @@
 {
   "schema_version": "1.2",
   "id": "seed-sn-service-targetport",
-  "title": "Fix a Service targetPort",
+  "title": "Restore Failing ClusterIP Routing",
   "domain": "Services & Networking",
   "subtopics": [
     "Service",
@@ -16,7 +16,6 @@
     "web-svc",
     "cka-sn-port",
     "80",
-    "8080",
     "ClusterIP"
   ],
   "docs_links": [

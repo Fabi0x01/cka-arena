@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-bf-broken-app-stack",
+  "title": "Boss Fight: Restore Multi-Layer Checkout Outage",
+  "domain": "Troubleshooting",
+  "subtopics": ["NetworkPolicy", "Service", "Deployment", "targetPort"],
+  "difficulty": "boss_fight",
+  "weight": 12,
+  "estimated_minutes": 10,
+  "prompt": "Following a hurried deployment in namespace `cka-bf-shop`, worker capacity dropped (`node02` is `NotReady`) and frontend client `shop-client` receives connection failures when calling `http://checkout-svc.cka-bf-shop.svc.cluster.local`.\n\nPerform the following tasks:\n1. Restore worker node `node02` to `Ready=True` so full cluster capacity returns.\n2. Repair Deployment `checkout-api` (keep `image: nginx:1.27-alpine` and `2` ready replicas).\n3. Fix Service `checkout-svc` forwarding on port `80` and update NetworkPolicy `checkout-lock` so `role=shop-client` can reach `checkout-api` on TCP port `80` while unrelated Pods remain blocked.\n4. Confirm `shop-client` receives HTTP `200` from `http://checkout-svc.cka-bf-shop.svc.cluster.local`.",
+  "copy_tokens": ["cka-bf-shop", "node02", "shop-client", "checkout-svc", "checkout-api", "checkout-lock"],
+  "docs_links": [
+    {"label": "Debug Services", "url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/"},
+    {"label": "Network Policies", "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"}
+  ],
+  "hints": [
+    "Trace top-down: `k -n cka-bf-shop get deploy,pod,svc,endpointslice,netpol`.",
+    "Three independent breaks exist: wrong `configMap` / readiness path on `checkout-api`, wrong `targetPort` on `checkout-svc`, and overly restrictive `checkout-lock` NetworkPolicy blocking `role=shop-client`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-bf-shop get deploy,pod,svc,endpointslice,netpol",
+    "k -n cka-bf-shop exec shop-client -- curl -sS --max-time 4 http://checkout-svc.cka-bf-shop.svc.cluster.local"
+  ],
+  "setup": {
+    "namespaces": ["cka-bf-shop"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: checkout-api\n  namespace: cka-bf-shop\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: checkout-api\n  template:\n    metadata:\n      labels:\n        app: checkout-api\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n        readinessProbe:\n          httpGet:\n            path: /missing-health\n            port: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: checkout-svc\n  namespace: cka-bf-shop\nspec:\n  selector:\n    app: checkout-api\n  ports:\n  - port: 80\n    targetPort: 9090\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: checkout-lock\n  namespace: cka-bf-shop\nspec:\n  podSelector:\n    matchLabels:\n      app: checkout-api\n  policyTypes:\n  - Ingress\n  ingress:\n  - from:\n    - podSelector:\n        matchLabels:\n          role: nobody\n    ports:\n    - protocol: TCP\n      port: 80\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: shop-client\n  namespace: cka-bf-shop\n  labels:\n    role: shop-client\nspec:\n  containers:\n  - name: c\n    image: curlimages/curl:8.10.1\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: rogue-client\n  namespace: cka-bf-shop\n  labels:\n    role: rogue\nspec:\n  containers:\n  - name: c\n    image: curlimages/curl:8.10.1\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ],
+    "node_commands": [
+      {
+        "node": "node02",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "systemctl stop kubelet"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-deploy-ready",
+      "description": "Deployment `checkout-api` has 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-bf-shop", "name": "checkout-api", "min_ready_replicas": 2, "expected_image": "nginx:1.27-alpine"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-svc-ep",
+      "description": "Service `checkout-svc` exposes at least 2 ready endpoints",
+      "type": "service_endpoints_ready",
+      "params": {"namespace": "cka-bf-shop", "service_name": "checkout-svc", "min_ready_addresses": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-client-ok",
+      "description": "`shop-client` receives HTTP 200 from `checkout-svc`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-bf-shop", "pod_name": "shop-client", "command": ["curl", "-sS", "--max-time", "4", "-o", "/dev/null", "-w", "%{http_code}", "http://checkout-svc.cka-bf-shop.svc.cluster.local"], "stdout_contains": "200"},
+      "weight_ratio": 1.5
+    },
+    {
+      "id": "chk-node02-ready",
+      "description": "Node `node02` reports `Ready=True`",
+      "type": "node_status_ready",
+      "params": {"node_name": "node02"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-np-exists",
+      "description": "NetworkPolicy `checkout-lock` remains present",
+      "type": "kubectl_resource_exists",
+      "params": {"kind": "networkpolicy", "name": "checkout-lock", "namespace": "cka-bf-shop"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-rogue-blocked",
+      "description": "`rogue-client` remains blocked by NetworkPolicy",
+      "type": "pod_exec_must_fail",
+      "params": {"namespace": "cka-bf-shop", "pod_name": "rogue-client", "command": ["curl", "-sS", "--max-time", "3", "http://checkout-svc.cka-bf-shop.svc.cluster.local"]},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: checkout-api\n  namespace: cka-bf-shop\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: checkout-api\n  template:\n    metadata:\n      labels:\n        app: checkout-api\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n        readinessProbe:\n          httpGet:\n            path: /\n            port: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: checkout-svc\n  namespace: cka-bf-shop\nspec:\n  selector:\n    app: checkout-api\n  ports:\n  - port: 80\n    targetPort: 80\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: checkout-lock\n  namespace: cka-bf-shop\nspec:\n  podSelector:\n    matchLabels:\n      app: checkout-api\n  policyTypes:\n  - Ingress\n  ingress:\n  - from:\n    - podSelector:\n        matchLabels:\n          role: shop-client\n    ports:\n    - protocol: TCP\n      port: 80\n"
+    ],
+    "commands": [],
+    "node_commands": [
+      {
+        "node": "node02",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "systemctl start kubelet"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-bf-shop"],
+    "node_commands": [
+      {
+        "node": "node02",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "systemctl start kubelet"
+      }
+    ]
+  },
+  "reference_solution": "Fix the readiness probe path (`/missing-health` -> `/`) on `checkout-api`, fix `targetPort` (`9090` -> `80`) on `checkout-svc`, and allow `role: shop-client` in NetworkPolicy `checkout-lock`.",
+  "destructive": false,
+  "archetype_id": "ts-service-port-mismatch",
+  "context_command": "kubectl config use-context cka"
+}

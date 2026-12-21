@@ -185,13 +185,7 @@ TOPIC_MAX_XP = sum(STAGE_XP.values())  # 120
 MAX_TOTAL_XP = TOPIC_MAX_XP * len(TOPICS)  # 4800
 DAILY_TOPIC_GOAL = 3
 
-CNCF_WEIGHTS: dict[str, int] = {
-    "Troubleshooting": 30,
-    "Cluster Architecture, Installation & Configuration": 25,
-    "Services & Networking": 20,
-    "Workloads & Scheduling": 15,
-    "Storage": 10,
-}
+from app.models import CNCF_WEIGHTS
 
 RANKS: tuple[tuple[int, str, str], ...] = (
     (0, "L1", "Cluster Cadet"),
@@ -311,9 +305,7 @@ def _progress_dict(row: dict[str, Any] | None, quiz_count: int = 3) -> dict[str,
 
 def is_pareto_critical(topic: StudyTopic) -> bool:
     """High-ROI 80/20 track (~18 highest-frequency/weight CKA topics)."""
-    return topic.exam_frequency == "Critical" or (
-        topic.domain == "Troubleshooting" and topic.exam_frequency == "High"
-    )
+    return topic.exam_frequency == "Critical"
 
 
 def get_study_track() -> str:
@@ -1153,9 +1145,17 @@ def verify_practice_step(topic_id: str, step_index: int) -> dict[str, Any]:
     cmd1 = shlex.split(stages[0])
     if cmd1[0] == "k":
         cmd1[0] = "kubectl"
+    if cmd1[0] == "kubectl":
+        cmd1 = [
+            "kubectl",
+            "--kubeconfig",
+            str(config.KUBECONFIG_PATH),
+            "--context",
+            config.KUBECTL_CONTEXT,
+            *cmd1[1:],
+        ]
     env = dict(os.environ)
-    if config.KUBECONFIG_PATH.exists():
-        env.setdefault("KUBECONFIG", str(config.KUBECONFIG_PATH))
+    env["KUBECONFIG"] = str(config.KUBECONFIG_PATH)
 
     try:
         p1 = subprocess.run(cmd1, capture_output=True, text=True, timeout=10, env=env)

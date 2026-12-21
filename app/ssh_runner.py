@@ -63,12 +63,12 @@ async def list_vms() -> dict[str, dict]:
     """{name: {state, ips}} — levanta RuntimeError se o daemon estiver fora."""
     res = await multipass(["list", "--format", "json"], timeout=20)
     if not res.ok:
-        raise RuntimeError(f"multipass list falhou: {res.err.strip() or res.out.strip()}")
+        raise RuntimeError(f"multipass list failed: {res.err.strip() or res.out.strip()}")
     data = None
     try:
         data = json.loads(res.out)
     except ValueError as exc:
-        raise RuntimeError(f"multipass list retornou JSON inválido: {exc}") from exc
+        raise RuntimeError(f"multipass list returned invalid JSON: {exc}") from exc
     vms: dict[str, dict] = {}
     for item in (data or {}).get("list", []):
         ips = [ip for ip in (item.get("ipv4") or []) if ip and ip != "--"]
@@ -258,7 +258,21 @@ def write_managed_ssh_config(ips: dict[str, str], path: Path | None = None) -> s
         new = (base + "\n\n" if base else "") + render_ssh_block(ips)
     new = new.strip("\n") + "\n"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(new)
+    import os
+    import tempfile
+
+    fd, tmp_name = tempfile.mkstemp(prefix=".ssh_config.", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(new)
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return new
 
 
@@ -269,7 +283,7 @@ _SERVER_RE = re.compile(r"(?m)^(\s*server:\s*)https://\S+\s*$")
 
 def rewrite_kubeconfig_server(text: str, ip: str) -> str:
     if not _SERVER_RE.search(text):
-        raise ValueError("linha 'server:' não encontrada no kubeconfig")
+        raise ValueError("missing 'server:' line in kubeconfig")
     return _SERVER_RE.sub(lambda m: f"{m.group(1)}https://{ip}:6443", text, count=1)
 
 
@@ -286,7 +300,7 @@ async def fetch_admin_conf(ip: str, password: str | None = None) -> str:
     )
     if res.ok and "apiVersion:" in res.out:
         return res.out
-    raise RuntimeError(f"não foi possível ler admin.conf em {ip}: {res.err.strip()[:300]}")
+    raise RuntimeError(f"could not read admin.conf on {ip}: {res.err.strip()[:300]}")
 
 
 def ensure_exam_contexts(kubeconfig_path: Path | None = None) -> list[str]:
@@ -375,7 +389,7 @@ async def wait_vm_ips(timeout_s: float = 240, interval: float = 3) -> dict[str, 
         if len(resolved) == len(config.VM_NAMES):
             return resolved
         await asyncio.sleep(interval)
-    raise RuntimeError(f"SSH não ficou disponível nos 3 nós a tempo. {last_error[:200]}")
+    raise RuntimeError(f"SSH did not become available on all 3 nodes in time. {last_error[:200]}")
 
 
 async def run_local(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import time
@@ -185,6 +186,7 @@ async def lifespan(app_instance: FastAPI):
         yield
     finally:
         prune_task.cancel()
+        terminals.close_all()
         await pipeline.client.aclose()
 
 
@@ -212,8 +214,13 @@ async def generic_exception_handler(_: Request, exc: Exception) -> JSONResponse:
 
 @app.middleware("http")
 async def optional_token_auth(request: Request, call_next):
-    if config.API_TOKEN and request.url.path.startswith("/api") and request.url.path != "/api/events":
-        if request.headers.get("authorization") != f"Bearer {config.API_TOKEN}":
+    if config.API_TOKEN and request.url.path.startswith("/api"):
+        auth_header = request.headers.get("authorization", "")
+        expected = f"Bearer {config.API_TOKEN}"
+        query_tok = request.query_params.get("token", "")
+        header_ok = hmac.compare_digest(auth_header, expected)
+        query_ok = request.url.path == "/api/events" and hmac.compare_digest(query_tok, config.API_TOKEN)
+        if not (header_ok or query_ok):
             return JSONResponse(err_body("unauthorized", "invalid or missing token"), status_code=401)
     response = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith(("/static/css/", "/static/js/")):
@@ -591,10 +598,10 @@ async def recalibrate_bank_times():
 async def reprobe_bank_question(question_id: str):
     try:
         lease.ensure_for_generation()
+        async with lease.acquire(f"reprobe:{question_id}"):
+            return await pipeline.reprobe_question(question_id)
     except ClusterBusyError as exc:
         return JSONResponse(err_body(exc.owner, exc.detail), status_code=409)
-    try:
-        return await pipeline.reprobe_question(question_id)
     except ValueError as exc:
         return JSONResponse(err_body("not_found", str(exc)), status_code=404)
 
@@ -603,10 +610,10 @@ async def reprobe_bank_question(question_id: str):
 async def repair_bank_question(question_id: str):
     try:
         lease.ensure_for_generation()
+        async with lease.acquire(f"repair:{question_id}"):
+            return await pipeline.repair_question(question_id)
     except ClusterBusyError as exc:
         return JSONResponse(err_body(exc.owner, exc.detail), status_code=409)
-    try:
-        return await pipeline.repair_question(question_id)
     except ValueError as exc:
         return JSONResponse(err_body("not_found", str(exc)), status_code=404)
 
@@ -615,10 +622,10 @@ async def repair_bank_question(question_id: str):
 async def polish_bank_question(question_id: str):
     try:
         lease.ensure_for_generation()
+        async with lease.acquire(f"polish:{question_id}"):
+            return await pipeline.polish_question(question_id)
     except ClusterBusyError as exc:
         return JSONResponse(err_body(exc.owner, exc.detail), status_code=409)
-    try:
-        return await pipeline.polish_question(question_id)
     except ValueError as exc:
         return JSONResponse(err_body("not_found", str(exc)), status_code=404)
 
@@ -717,7 +724,7 @@ async def get_study_fsrs_drills(domain: str | None = None, limit: int = 10, mode
 @app.post("/api/study/topics/{topic_id}/verify-step")
 async def verify_study_practice_step(topic_id: str, body: StudyVerifyStepRequest):
     try:
-        return study.verify_practice_step(topic_id, body.step_index)
+        return await asyncio.to_thread(study.verify_practice_step, topic_id, body.step_index)
     except KeyError:
         return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
     except ValueError as exc:
@@ -727,7 +734,11 @@ async def verify_study_practice_step(topic_id: str, body: StudyVerifyStepRequest
 @app.post("/api/study/topics/{topic_id}/sandbox/start")
 async def start_study_sandbox(topic_id: str):
     try:
-        return await asyncio.to_thread(study.sandbox.start_sandbox, topic_id)
+        lease.ensure_for_sandbox()
+        async with lease.acquire(f"sandbox:{topic_id}"):
+            return await asyncio.to_thread(study.sandbox.start_sandbox, topic_id)
+    except ClusterBusyError as exc:
+        return JSONResponse(err_body(exc.owner, exc.detail), status_code=409)
     except KeyError:
         return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
 
@@ -749,7 +760,11 @@ async def verify_study_sandbox(topic_id: str, body: StudySandboxVerifyRequest):
 @app.post("/api/study/topics/{topic_id}/sandbox/cleanup")
 async def cleanup_study_sandbox(topic_id: str):
     try:
-        return await asyncio.to_thread(study.sandbox.cleanup_sandbox, topic_id)
+        lease.ensure_for_sandbox()
+        async with lease.acquire(f"sandbox-cleanup:{topic_id}"):
+            return await asyncio.to_thread(study.sandbox.cleanup_sandbox, topic_id)
+    except ClusterBusyError as exc:
+        return JSONResponse(err_body(exc.owner, exc.detail), status_code=409)
     except KeyError:
         return JSONResponse(err_body("not_found", f"study topic {topic_id} not found"), status_code=404)
 
@@ -820,16 +835,17 @@ async def session_prev(session_id: str):
 async def practice(body: PracticeRequest):
     try:
         lease.ensure_for_practice()
-        return await sessions.create(
-            body.count,
-            domains=body.domains,
-            difficulty=body.difficulty,
-            mode=body.mode,
-            variant=body.variant,
-            archetype_id=body.archetype_id,
-            allow_destructive=body.allow_destructive,
-            strict_psi=body.strict_psi,
-        )
+        async with lease.acquire("practice"):
+            return await sessions.create(
+                body.count,
+                domains=body.domains,
+                difficulty=body.difficulty,
+                mode=body.mode,
+                variant=body.variant,
+                archetype_id=body.archetype_id,
+                allow_destructive=body.allow_destructive,
+                strict_psi=body.strict_psi,
+            )
     except ClusterBusyError as exc:
         return JSONResponse(err_body(exc.owner, exc.detail), status_code=409)
     except SessionError as exc:
@@ -1034,9 +1050,16 @@ async def close_terminal_tab(tab_id: str):
 @app.websocket("/ws/terminal/{tab_id}")
 async def terminal_ws(websocket: WebSocket, tab_id: str):
     origin = websocket.headers.get("origin")
-    if origin and origin not in ALLOWED_ORIGINS and not config.ALLOW_REMOTE:
+    if (not origin or origin not in ALLOWED_ORIGINS) and not config.ALLOW_REMOTE:
         await websocket.close(code=4403)
         return
+    if config.API_TOKEN:
+        auth_header = websocket.headers.get("authorization", "")
+        query_tok = websocket.query_params.get("token", "")
+        expected = f"Bearer {config.API_TOKEN}"
+        if not (hmac.compare_digest(auth_header, expected) or hmac.compare_digest(query_tok, config.API_TOKEN)):
+            await websocket.close(code=4401)
+            return
     session = terminals.get(tab_id)
     if not session or session.exit_status is not None:
         await websocket.close(code=4404)
@@ -1100,7 +1123,8 @@ async def reset_baseline():
 
     async def run_reset() -> None:
         try:
-            result = await reset_teardown.reset_clean()
+            async with lease.acquire("reset"):
+                result = await reset_teardown.reset_clean()
             broker.publish("cluster.reset.done", {
                 "ok": True,
                 "level": result.get("level"),

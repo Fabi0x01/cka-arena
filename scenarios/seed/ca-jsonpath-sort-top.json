@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-jsonpath-sort-top",
+  "title": "Extract Sorted Cluster Inventory with JSONPath",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["jsonpath", "sort-by", "custom-columns", "kubeconfig", "context"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "Using the active `cka` kubeconfig context, an automated audit script expects a sorted snapshot of cluster PersistentVolumes written to local file `/opt/cka/pv-inventory.txt`.\n\nPerform the following tasks:\n1. Confirm context `cka` is active, list all `PersistentVolume` objects sorted by capacity ascending (`.spec.capacity.storage`), and write their names and capacities using `custom-columns` or JSONPath to `/opt/cka/pv-inventory.txt`.\n2. Ensure `/opt/cka/pv-inventory.txt` contains both `pv-small` and `pv-large` with `pv-small` appearing before `pv-large`.",
+  "copy_tokens": ["/opt/cka/pv-inventory.txt", "pv-small", "pv-large", ".spec.capacity.storage"],
+  "docs_links": [
+    {"label": "JSONPath Support", "url": "https://kubernetes.io/docs/reference/kubectl/jsonpath/"}
+  ],
+  "hints": [
+    "Use `kubectl get pv --sort-by=.spec.capacity.storage -o custom-columns=NAME:.metadata.name,CAP:.spec.capacity.storage`.",
+    "Create the directory first if needed: `mkdir -p /opt/cka`."
+  ],
+  "fast_solution_commands": [
+    "mkdir -p /opt/cka && k get pv --sort-by=.spec.capacity.storage -o custom-columns=NAME:.metadata.name,CAP:.spec.capacity.storage > /opt/cka/pv-inventory.txt"
+  ],
+  "setup": {
+    "namespaces": [],
+    "manifests": [
+      "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-large\nspec:\n  capacity:\n    storage: 5Gi\n  accessModes: [ReadWriteOnce]\n  hostPath:\n    path: /tmp/cka-jp-large\n---\napiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-small\nspec:\n  capacity:\n    storage: 500Mi\n  accessModes: [ReadWriteOnce]\n  hostPath:\n    path: /tmp/cka-jp-small\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-file-order",
+      "description": "`/opt/cka/pv-inventory.txt` lists `pv-small` before `pv-large`",
+      "type": "host_file_contains",
+      "params": {"location": "host", "path": "/opt/cka/pv-inventory.txt", "regex_patterns": ["pv-small[\\s\\S]*pv-large"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-file-caps",
+      "description": "`/opt/cka/pv-inventory.txt` includes capacities `500Mi` and `5Gi`",
+      "type": "host_file_contains",
+      "params": {"location": "host", "path": "/opt/cka/pv-inventory.txt", "regex_patterns": ["500Mi", "5Gi"]},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl get pv --sort-by=.spec.capacity.storage -o custom-columns=NAME:.metadata.name,CAP:.spec.capacity.storage > /opt/cka/pv-inventory.txt"
+    ]
+  },
+  "cleanup": {
+    "namespaces": [],
+    "commands": [
+      "kubectl delete pv pv-small pv-large --ignore-not-found"
+    ]
+  },
+  "reference_solution": "Run `mkdir -p /opt/cka && kubectl get pv --sort-by=.spec.capacity.storage -o custom-columns=NAME:.metadata.name,CAP:.spec.capacity.storage > /opt/cka/pv-inventory.txt`.",
+  "destructive": false,
+  "archetype_id": "ca-user-kubeconfig-context",
+  "context_command": "kubectl config use-context cka"
+}

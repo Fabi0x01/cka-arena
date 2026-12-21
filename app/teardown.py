@@ -117,9 +117,6 @@ class Teardown:
 
     # ------------------------------------------------------------ L2 (clean reset)
 
-    async def reset_baseline(self) -> dict:
-        return await self.reset_clean()
-
     async def _restore_node_taints(self) -> None:
         """Remove scenario taints, scenario node labels, and uncordon cordoned nodes vs baseline."""
         await cluster.kubectl(

@@ -314,33 +314,44 @@ class TerminalSession:
         master_fd, slave_fd = pty.openpty()
         self.master_fd = master_fd
         self._set_winsize(120, 30)
-        pid = os.fork()
-        if pid == 0:  # ---- child
+        import subprocess
+
+        env = terminal_env(self.workdir)
+        env["CKA_ARENA_TAB"] = self.tab_id
+        if self.preset == "node" and self.node:
+            # multipass -> `ssh cka-<node>`; kind -> `docker exec -it <ctr> bash`
+            cmd = provider.get().terminal_command(self.node)
+            cwd = None
+        else:
+            cwd = str(self.workdir) if self.workdir is not None else None
+            shell = _resolve_host_shell(env)
+            if os.path.basename(shell) == "bash" and self.workdir is not None:
+                cmd = [shell, "--rcfile", str(self.workdir / ".bashrc"), "-i"]
+            else:
+                cmd = [shell, "-l"]
+
+        def _setup_ctty() -> None:
+            os.setsid()
+            fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                cwd=cwd,
+                env=env,
+                preexec_fn=_setup_ctty,
+                close_fds=True,
+            )
+        finally:
             try:
-                os.setsid()
-                fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
-                os.dup2(slave_fd, 0)
-                os.dup2(slave_fd, 1)
-                os.dup2(slave_fd, 2)
-                os.close(master_fd)
                 os.close(slave_fd)
-                env = terminal_env(self.workdir)
-                env["CKA_ARENA_TAB"] = self.tab_id
-                if self.preset == "node" and self.node:
-                    # multipass → `ssh cka-<node>`; kind → `docker exec -it <ctr> bash`
-                    cmd = provider.get().terminal_command(self.node)
-                    os.execvpe(cmd[0], cmd, env)
-                if self.workdir is not None:
-                    os.chdir(self.workdir)
-                shell = _resolve_host_shell(env)
-                if os.path.basename(shell) == "bash" and self.workdir is not None:
-                    os.execvpe(shell, [shell, "--rcfile", str(self.workdir / ".bashrc"), "-i"], env)
-                else:
-                    os.execvpe(shell, [shell, "-l"], env)
-            except Exception:
-                os._exit(127)
-        os.close(slave_fd)
-        self.pid = pid
+            except OSError:
+                pass
+        self._proc = proc
+        self.pid = proc.pid
         self._loop = asyncio.get_running_loop()
         self._loop.add_reader(self.master_fd, self._on_readable)
 
@@ -423,12 +434,26 @@ class TerminalSession:
         if self.pid > 0:
             try:
                 os.killpg(self.pid, signal.SIGHUP)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
-            try:
-                os.waitpid(self.pid, os.WNOHANG)
-            except ChildProcessError:
-                pass
+            proc = getattr(self, "_proc", None)
+            if proc is not None:
+                try:
+                    proc.wait(timeout=0.5)
+                except Exception:
+                    try:
+                        os.killpg(self.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                    try:
+                        proc.wait(timeout=0.5)
+                    except Exception:
+                        pass
+            else:
+                try:
+                    os.waitpid(self.pid, os.WNOHANG)
+                except ChildProcessError:
+                    pass
         if self.master_fd >= 0:
             try:
                 os.close(self.master_fd)
@@ -458,13 +483,15 @@ class TerminalRegistry:
 
     def create(self, preset: str, node: str | None = None, *, strict_psi: bool = False) -> TerminalSession:
         if preset not in ("host", "node"):
-            raise TerminalError(f"preset inválido: {preset}")
+            raise TerminalError(f"invalid preset: {preset}")
+        if preset == "node" and node not in config.VM_NAMES:
+            raise TerminalError(f"invalid node: {node}")
         alive = [s for s in self._sessions.values() if s.exit_status is None]
         if len(alive) >= MAX_TABS:
-            raise TerminalError(f"limite de {MAX_TABS} abas ativas")
+            raise TerminalError(f"limit of {MAX_TABS} active tabs reached")
         tab_id = uuid.uuid4().hex[:10]
         session = TerminalSession(tab_id=tab_id, preset=preset, node=node, strict_psi=strict_psi)
-        self._sessions[tab_id] = session  # shell só nasce quando o xterm conecta (spawn lazy)
+        self._sessions[tab_id] = session  # shell spawns lazily when xterm connects
         return session
 
     def get(self, tab_id: str) -> TerminalSession | None:
@@ -474,14 +501,25 @@ class TerminalRegistry:
         return [s.info() for s in self._sessions.values() if s.exit_status is None]
 
     def close(self, tab_id: str) -> bool:
-        session = self._sessions.get(tab_id)
+        session = self._sessions.pop(tab_id, None)
         if not session:
             return False
         session.close()
         return True
 
+    def close_all(self) -> int:
+        """Close and evict all terminal sessions (called on server shutdown)."""
+        sessions = list(self._sessions.values())
+        self._sessions.clear()
+        for session in sessions:
+            try:
+                session.close()
+            except Exception:
+                pass
+        return len(sessions)
+
     def prune_idle(self) -> list[str]:
-        """Fecha PTYs sem assinantes (reload tem 120s de graça) e shells ociosos (30 min)."""
+        """Close PTYs with no subscribers (120s grace on reload) and idle shells (30 min)."""
         now = time.time()
         closed: list[str] = []
         for tab_id, session in list(self._sessions.items()):
@@ -490,6 +528,7 @@ class TerminalRegistry:
             expired = idle > IDLE_TIMEOUT_S
             if session.exit_status is not None or abandoned or expired:
                 session.close()
+                self._sessions.pop(tab_id, None)
                 closed.append(tab_id)
         return closed
 
@@ -505,9 +544,12 @@ class TerminalRegistry:
             log_file = session.workdir / ".cmd_history.log"
             if not log_file.is_file():
                 continue
+            drain_file = log_file.with_name(f".cmd_history.{uuid.uuid4().hex[:8]}.drain")
             try:
-                raw_lines = log_file.read_text(errors="replace").splitlines()
-                log_file.write_text("")
+                os.replace(log_file, drain_file)
+                log_file.touch(exist_ok=True)
+                raw_lines = drain_file.read_text(errors="replace").splitlines()
+                drain_file.unlink(missing_ok=True)
             except OSError:
                 continue
             for line in raw_lines:

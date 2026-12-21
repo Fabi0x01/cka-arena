@@ -12,11 +12,14 @@ from app.ssh_runner import ProcResult, _run
 
 
 def kubectl_cmd(args: list[str]) -> list[str]:
-    base = ["kubectl"]
-    if config.KUBECONFIG_PATH.exists():
-        base += ["--kubeconfig", str(config.KUBECONFIG_PATH)]
-    base += ["--context", config.KUBECTL_CONTEXT]
-    return base + args
+    return [
+        "kubectl",
+        "--kubeconfig",
+        str(config.KUBECONFIG_PATH),
+        "--context",
+        config.KUBECTL_CONTEXT,
+        *args,
+    ]
 
 
 async def kubectl(
@@ -30,10 +33,13 @@ async def kubectl(
 
 async def current_context(*, timeout: float = 8) -> str | None:
     """Return the active kubeconfig context name (used to verify student context switching)."""
-    cmd = ["kubectl"]
-    if config.KUBECONFIG_PATH.exists():
-        cmd += ["--kubeconfig", str(config.KUBECONFIG_PATH)]
-    cmd += ["config", "current-context"]
+    cmd = [
+        "kubectl",
+        "--kubeconfig",
+        str(config.KUBECONFIG_PATH),
+        "config",
+        "current-context",
+    ]
     res = await _run(cmd, timeout=timeout)
     if not res.ok:
         return None

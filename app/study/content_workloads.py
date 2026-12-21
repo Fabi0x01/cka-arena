@@ -443,7 +443,7 @@ WORKLOAD_TOPICS: tuple[StudyTopic, ...] = (
         title="Node Capacity Math, QoS Eviction, `metrics-server` & HPA vs VPA",
         subtitle="Compute node headroom safely, predict OOM/eviction order, rank top consumers, and choose autoscalers.",
         estimated_minutes=6,
-        exam_frequency="Critical",
+        exam_frequency="High",
         archetype_ids=("wl-resources-cpu", "wl-hpa-autoscale"),
         summary=(
             "Real CKA exams test practical capacity planning: dividing a node's remaining free `Allocatable` CPU/memory cleanly across replicas "

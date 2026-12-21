@@ -294,7 +294,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
         title="Ingress, `IngressClass`, PathTypes (`Prefix`/`Exact`) & TLS",
         subtitle="Create `networking.k8s.io/v1` Ingress rules fast via CLI and troubleshoot 404/502/503 responses.",
         estimated_minutes=5,
-        exam_frequency="Critical",
+        exam_frequency="High",
         archetype_ids=("sn-ingress-to-gateway-migration", "sn-expose-clusterip"),
         summary=(
             "Ingress (`networking.k8s.io/v1`) exposes HTTP/HTTPS host and path routes via an Ingress Controller (`nginx`, `traefik`, etc.) "
@@ -600,7 +600,7 @@ NETWORK_TOPICS: tuple[StudyTopic, ...] = (
         title="Migrating Legacy Ingress to Gateway API",
         subtitle="Convert Ingress hosts, pathTypes, TLS secrets, and path rewrites onto Gateway + HTTPRoute.",
         estimated_minutes=5,
-        exam_frequency="Critical",
+        exam_frequency="High",
         archetype_ids=("sn-ingress-to-gateway-migration",),
         summary=(
             "A top CKA 2025/2026 task gives you an existing `networking.k8s.io/v1` `Ingress` and asks you to translate it "

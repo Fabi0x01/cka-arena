@@ -1,10 +1,10 @@
 // workspace.js — mission launcher, Markdown prompt, subtabs, Quick-Run context pills, checks, hints & postmortem
-import { api } from "./api.js?v=10.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
-import { renderPrompt } from "./markdown.js?v=10.0";
-import { initLessonModal } from "./lesson-modal.js?v=10.0";
-import { initTopologyModal } from "./topology-modal.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
+import { renderPrompt } from "./markdown.js?v=11.0";
+import { initLessonModal } from "./lesson-modal.js?v=11.0";
+import { initTopologyModal } from "./topology-modal.js?v=11.0";
 
 const failCounts = new Map();
 
@@ -626,7 +626,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         const codexLink = document.createElement("button");
         codexLink.type = "button";
         codexLink.className = "btn sm ghost";
-        codexLink.textContent = "Study Concept in Codex →";
+        codexLink.textContent = "Open lesson in Curriculum";
         codexLink.onclick = () => onOpenCodex(envelope.codex_topic_id);
         docs.appendChild(codexLink);
       }
@@ -651,7 +651,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     if (el("q-hint-badge")) el("q-hint-badge").textContent = `${usedHints}/3`;
     if (hintBtn) {
       hintBtn.hidden = isBlindActive;
-      hintBtn.disabled = done || isBlindActive;
+      hintBtn.disabled = done || isBlindActive || usedHints >= 3;
       hintBtn.innerHTML = "";
       hintBtn.append(
         iconEl("lightbulb", 14),
@@ -662,7 +662,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     const canAdvance = done || isMock;
     nextBtn.disabled = !canAdvance;
     nextBtn.classList.toggle("next-ready", done);
-    nextBtn.textContent = "Next →";
+    nextBtn.textContent = "Next";
 
     if (active.last_check && !isBlindActive) {
       renderReport(active.last_check);
@@ -695,13 +695,19 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     summary.style.cursor = "pointer";
     summary.style.color = "var(--ink-muted)";
     summary.style.fontSize = "var(--text-xs)";
+    const cp = document.createElement("button");
+    cp.type = "button";
+    cp.className = "btn sm ghost";
+    cp.style.marginBlockStart = "6px";
+    cp.textContent = "Copy solution";
+    cp.onclick = () => copyText(solution, cp);
     const pre = document.createElement("pre");
     pre.className = "code-block";
-    pre.style.marginBlockStart = "8px";
+    pre.style.marginBlockStart = "6px";
     pre.style.border = "1px solid var(--line-subtle)";
     pre.style.borderRadius = "var(--r-sm)";
     pre.textContent = solution;
-    details.append(summary, pre);
+    details.append(summary, cp, pre);
     drawer.appendChild(details);
   }
 
@@ -811,12 +817,17 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         termButton.textContent = "Check";
         termButton.disabled = inactive;
       }
+      focusTerminal?.();
     }
   }
 
   async function requestHint() {
     if (!session?.active) return;
     const current = Number(session.active.hints_used || 0);
+    if (current >= 3) {
+      toast("All 3 progressive hints are already revealed.", "info");
+      return;
+    }
     const nextLevel = Math.min(3, current + 1);
     const btn = el("btn-hint");
     if (btn) btn.disabled = true;
@@ -869,12 +880,13 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       if (btn) {
         btn.innerHTML = "";
         btn.append(iconEl("lightbulb", 14), document.createTextNode(`Hint (L${res.hints_used}/3)`));
+        btn.disabled = res.hints_used >= 3;
       }
-      setSubtab("hints");
     } catch (error) {
       toast(error.message, "error");
     } finally {
-      if (btn) btn.disabled = session?.active?.item_state !== "active";
+      const usedNow = Number(session?.active?.hints_used || 0);
+      if (btn) btn.disabled = session?.active?.item_state !== "active" || usedNow >= 3;
     }
   }
 

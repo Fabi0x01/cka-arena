@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-sn-ingress-tls-pathtype",
+  "title": "Configure Multi-Path Ingress with TLS Termination",
+  "domain": "Services & Networking",
+  "subtopics": ["Ingress", "TLS", "pathType"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Services `api-svc` and `web-svc` in namespace `cka-ing` need unified HTTP/TLS routing behind Ingress `portal-ing`.\n\nPerform the following tasks:\n1. Create Ingress `portal-ing` in namespace `cka-ing` with `ingressClassName: nginx`, host `portal.example.com`, `pathType: Prefix` routing `/api` to `api-svc:80` and `/` to `web-svc:80`.\n2. Configure TLS on host `portal.example.com` referencing Secret `portal-tls`.",
+  "copy_tokens": ["cka-ing", "portal-ing", "nginx", "portal.example.com", "/api", "api-svc", "web-svc", "portal-tls"],
+  "docs_links": [
+    {"label": "Ingress", "url": "https://kubernetes.io/docs/concepts/services-networking/ingress/"}
+  ],
+  "hints": [
+    "Use `k -n cka-ing create ingress portal-ing --class=nginx --rule=\"portal.example.com/api=api-svc:80,tls=portal-tls\" --rule=\"portal.example.com/=web-svc:80\" $do`.",
+    "Verify `spec.rules[0].http.paths[].pathType` is `Prefix` and `spec.tls[0].secretName` is `portal-tls`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-ing create ingress portal-ing --class=nginx --rule='portal.example.com/api=api-svc:80,tls=portal-tls' --rule='portal.example.com/=web-svc:80'"
+  ],
+  "setup": {
+    "namespaces": ["cka-ing"],
+    "manifests": [
+      "apiVersion: v1\nkind: Secret\nmetadata:\n  name: portal-tls\n  namespace: cka-ing\ntype: kubernetes.io/tls\nstringData:\n  tls.crt: dummy-cert\n  tls.key: dummy-key\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-ing-class",
+      "description": "Ingress `portal-ing` uses `ingressClassName: nginx`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "ingress", "name": "portal-ing", "namespace": "cka-ing", "jsonpath": "{.spec.ingressClassName}", "operator": "equals", "expected": "nginx"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-ing-tls",
+      "description": "Ingress TLS references Secret `portal-tls`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "ingress", "name": "portal-ing", "namespace": "cka-ing", "jsonpath": "{.spec.tls[0].secretName}", "operator": "equals", "expected": "portal-tls"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-ing-backends",
+      "description": "Ingress routes `/api` to `api-svc` and `/` to `web-svc`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "ingress", "name": "portal-ing", "namespace": "cka-ing", "jsonpath": "{.spec.rules[0].http.paths[*].backend.service.name}", "operator": "contains", "expected": "api-svc"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: portal-ing\n  namespace: cka-ing\nspec:\n  ingressClassName: nginx\n  tls:\n  - hosts:\n    - portal.example.com\n    secretName: portal-tls\n  rules:\n  - host: portal.example.com\n    http:\n      paths:\n      - path: /api\n        pathType: Prefix\n        backend:\n          service:\n            name: api-svc\n            port:\n              number: 80\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: web-svc\n            port:\n              number: 80\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-ing"]
+  },
+  "reference_solution": "Create Ingress `portal-ing` with `ingressClassName: nginx`, TLS Secret `portal-tls`, and Prefix rules for `/api` -> `api-svc:80` and `/` -> `web-svc:80`.",
+  "destructive": false,
+  "archetype_id": "sn-expose-clusterip",
+  "context_command": "kubectl config use-context cka-edge"
+}

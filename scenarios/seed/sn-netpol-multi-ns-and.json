@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-sn-netpol-multi-ns-and",
+  "title": "Restrict Cross-Namespace Ingress with Combined Selectors",
+  "domain": "Services & Networking",
+  "subtopics": ["NetworkPolicy", "namespaceSelector", "podSelector"],
+  "difficulty": "killer_hardcore",
+  "weight": 8,
+  "estimated_minutes": 6,
+  "prompt": "Backend Service `db-api` in namespace `cka-np-db` must only accept TCP traffic on port `80` from Pods labeled `role=frontend` residing in namespaces labeled `env=prod`.\n\nPerform the following tasks:\n1. Create NetworkPolicy `allow-prod-frontend` in namespace `cka-np-db` selecting Pods with `app=db-api`.\n2. Allow ingress on TCP port `80` ONLY when BOTH namespace label `env=prod` AND pod label `role=frontend` match (logical AND, not OR).\n3. Confirm allowed client `prod-fe` succeeds while `prod-batch` and `dev-fe` are blocked.",
+  "copy_tokens": ["db-api", "cka-np-db", "allow-prod-frontend", "role=frontend", "env=prod", "app=db-api"],
+  "docs_links": [
+    {"label": "Network Policies", "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"}
+  ],
+  "hints": [
+    "In NetworkPolicy `from:`, two separate `-` list items mean OR; put `namespaceSelector` and `podSelector` under the SAME `-` list entry for logical AND.",
+    "Include `policyTypes: [Ingress]` and `ports: [{protocol: TCP, port: 80}]`."
+  ],
+  "fast_solution_commands": [
+    "k get ns --show-labels | grep cka-np",
+    "k apply -f allow-prod-frontend.yaml"
+  ],
+  "setup": {
+    "namespaces": ["cka-np-db", "cka-np-prod", "cka-np-dev"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: db-api\n  namespace: cka-np-db\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: db-api\n  template:\n    metadata:\n      labels:\n        app: db-api\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: db-api\n  namespace: cka-np-db\nspec:\n  selector:\n    app: db-api\n  ports:\n  - port: 80\n    targetPort: 80\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: prod-fe\n  namespace: cka-np-prod\n  labels:\n    role: frontend\nspec:\n  containers:\n  - name: c\n    image: curlimages/curl:8.10.1\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: prod-batch\n  namespace: cka-np-prod\n  labels:\n    role: batch\nspec:\n  containers:\n  - name: c\n    image: curlimages/curl:8.10.1\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: dev-fe\n  namespace: cka-np-dev\n  labels:\n    role: frontend\nspec:\n  containers:\n  - name: c\n    image: curlimages/curl:8.10.1\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ],
+    "commands": [
+      "kubectl label namespace cka-np-prod env=prod --overwrite",
+      "kubectl label namespace cka-np-dev env=dev --overwrite"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-np-exists",
+      "description": "NetworkPolicy `allow-prod-frontend` exists in `cka-np-db`",
+      "type": "kubectl_resource_exists",
+      "params": {"kind": "networkpolicy", "name": "allow-prod-frontend", "namespace": "cka-np-db"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-allow-prod-fe",
+      "description": "`prod-fe` in `cka-np-prod` (`env=prod`, `role=frontend`) can reach `db-api`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-np-prod", "pod_name": "prod-fe", "command": ["curl", "-sS", "--max-time", "4", "http://db-api.cka-np-db.svc.cluster.local"], "stdout_contains": "nginx"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-deny-prod-batch",
+      "description": "`prod-batch` in `cka-np-prod` (`role=batch`) is blocked",
+      "type": "pod_exec_must_fail",
+      "params": {"namespace": "cka-np-prod", "pod_name": "prod-batch", "command": ["curl", "-sS", "--max-time", "3", "http://db-api.cka-np-db.svc.cluster.local"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-deny-dev-fe",
+      "description": "`dev-fe` in `cka-np-dev` (`env=dev`) is blocked",
+      "type": "pod_exec_must_fail",
+      "params": {"namespace": "cka-np-dev", "pod_name": "dev-fe", "command": ["curl", "-sS", "--max-time", "3", "http://db-api.cka-np-db.svc.cluster.local"]},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: allow-prod-frontend\n  namespace: cka-np-db\nspec:\n  podSelector:\n    matchLabels:\n      app: db-api\n  policyTypes:\n  - Ingress\n  ingress:\n  - from:\n    - namespaceSelector:\n        matchLabels:\n          env: prod\n      podSelector:\n        matchLabels:\n          role: frontend\n    ports:\n    - protocol: TCP\n      port: 80\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-np-db", "cka-np-prod", "cka-np-dev"]
+  },
+  "reference_solution": "Combine `namespaceSelector` (`env: prod`) and `podSelector` (`role: frontend`) under a single `-` item inside `ingress[0].from`.",
+  "destructive": false,
+  "archetype_id": "sn-networkpolicy-multi-ns",
+  "context_command": "kubectl config use-context cka-ops"
+}

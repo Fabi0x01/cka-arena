@@ -418,7 +418,7 @@ ensure_docker_registry_ready() {
   [ "$SKIP_CLUSTER" = "1" ] && return 0
 
   local ctr_count kind_img_ver
-  kind_img_ver="${CKA_KIND_NODE_VER:-v1.31.2@sha256:18fbefc20a7113353c7b75b5c869d7145a6abd6269154825872dc59c1329912e}"
+  kind_img_ver="${CKA_KIND_NODE_VER:-v1.34.0}"
   ctr_count="$(_run_with_docker_group docker ps -a --filter "label=io.x-k8s.kind.cluster=cka" -q 2>/dev/null | wc -l | tr -d '[:space:]')"
   if [ "${ctr_count:-0}" -ge 3 ]; then return 0; fi
   if _run_with_docker_group docker image inspect "mirror.gcr.io/kindest/node:${kind_img_ver}" >/dev/null 2>&1 \
@@ -602,7 +602,7 @@ run_cluster() {
     warn "  2. MTU timeout/reset:       sudo ip link set dev eth0 mtu 1350"
     warn "  3. DNS lookup failure:      set [network] generateResolvConf=false in /etc/wsl.conf + nameserver 1.1.1.1 in /etc/resolv.conf"
     warn "  4. Stale Docker login/VPN:  docker logout && disconnect VPN (or set HTTP_PROXY/HTTPS_PROXY before ./setup.sh)"
-    warn "  5. Custom mirror override:  CKA_KIND_IMAGE=<your-mirror>/kindest/node:v1.31.2 ./setup.sh"
+    warn "  5. Custom mirror override:  CKA_KIND_IMAGE=<your-mirror>/kindest/node:v1.34.0 ./setup.sh"
   fi
   exit 1
 }

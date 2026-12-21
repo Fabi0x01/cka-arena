@@ -10,8 +10,10 @@ LOG="${CKA_SETUP_LOG:-$CKA_DIR/setup.log}"
 POD_CIDR="10.244.0.0/16"
 K8S_REPO="${K8S_REPO:-v1.34}"
 ETCD_VER="${ETCD_VER:-v3.5.17}"
-WEAVE_YAML="${WEAVE_YAML:-https://github.com/weaveworks/weave/releases/download/v2.8.1/weave-daemonset-k8s.yaml}"
-CALICO_YAML="${CALICO_YAML:-https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/calico.yaml}"
+WEAVE_VER="${WEAVE_VER:-2.8.1}"
+WEAVE_YAML="${WEAVE_YAML:-https://github.com/weaveworks/weave/releases/download/v${WEAVE_VER}/weave-daemonset-k8s.yaml}"
+CALICO_VER="${CALICO_VER:-3.28.2}"
+CALICO_YAML="${CALICO_YAML:-https://raw.githubusercontent.com/projectcalico/calico/v${CALICO_VER}/manifests/calico.yaml}"
 
 mkdir -p "$CKA_DIR"
 say() { echo "[cluster-up] $*" | tee -a "$LOG" >/dev/null; }
@@ -19,6 +21,7 @@ die() { say "ERROR: $*"; exit 1; }
 
 command -v multipass >/dev/null || die "multipass not found"
 command -v kubectl   >/dev/null || die "kubectl not found"
+command -v curl      >/dev/null || die "curl not found"
 
 # ---------------------------------------------------------------- bridge interface
 iface="${CKA_BRIDGE_IFACE:-}"
@@ -32,6 +35,14 @@ fi
 [ -n "$iface" ] || die "could not detect the bridged network interface (pass --bridge <iface>)"
 say "bridged network interface: $iface"
 
+# Host address on the bridge: a VM's route back to it reveals the VM's bridged IP, not its Multipass NAT IP.
+if [ "$(uname -s)" = "Darwin" ]; then
+  host_ip="$(ipconfig getifaddr "$iface" 2>/dev/null || true)"
+else
+  host_ip="$(ip -4 -o addr show dev "$iface" | awk '{print $4}' | cut -d/ -f1 | head -1)"
+fi
+[ -n "$host_ip" ] || die "could not determine the host address on $iface"
+
 # ---------------------------------------------------------------- cloud-init (base packages)
 base_cloud_init() {
   cat <<EOF
@@ -42,7 +53,7 @@ ssh_pwauth: true
 chpasswd:
   expire: false
   list: |
-    ubuntu:ubuntu
+    ubuntu:${CKA_LAB_PASSWORD:-ubuntu}
 users:
   - name: ubuntu
     sudo: ALL=(ALL) NOPASSWD:ALL
@@ -97,8 +108,8 @@ runcmd:
   - sed -ri '/\sswap\s/s/^#?/#/' /etc/fstab
   - |
     if ! command -v etcdutl >/dev/null 2>&1; then
-      ARCH=$(uname -m); [ "$ARCH" = "aarch64" ] && E_ARCH="arm64" || E_ARCH="amd64"
-      curl -fsSL "https://github.com/etcd-io/etcd/releases/download/${ETCD_VER}/etcd-${ETCD_VER}-linux-${E_ARCH}.tar.gz" -o /tmp/etcd.tgz && tar -xzf /tmp/etcd.tgz -C /tmp && install -m 0755 "/tmp/etcd-${ETCD_VER}-linux-${E_ARCH}/etcdutl" /usr/local/bin/etcdutl && rm -rf /tmp/etcd.tgz "/tmp/etcd-${ETCD_VER}-linux-${E_ARCH}" || true
+      ARCH=\$(uname -m); [ "\$ARCH" = "aarch64" ] && E_ARCH="arm64" || E_ARCH="amd64"
+      curl -fsSL "https://github.com/etcd-io/etcd/releases/download/${ETCD_VER}/etcd-${ETCD_VER}-linux-\${E_ARCH}.tar.gz" -o /tmp/etcd.tgz && tar -xzf /tmp/etcd.tgz -C /tmp && install -m 0755 "/tmp/etcd-${ETCD_VER}-linux-\${E_ARCH}/etcdutl" /usr/local/bin/etcdutl && rm -rf /tmp/etcd.tgz "/tmp/etcd-${ETCD_VER}-linux-\${E_ARCH}" || true
     fi
   - touch /var/lib/cloud/instance/boot-finished
 EOF
@@ -122,10 +133,12 @@ launch_vm() {
   say "$name launched"
 }
 
+# vm_ip <name> — the VM's bridged IP: the source address of its route to the host.
 vm_ip() {
   local name="$1" ip
   for _ in $(seq 1 60); do
-    ip=$(multipass info "$name" --format csv 2>/dev/null | awk -F, 'NR==2 {print $3}' | tr -d ' ')
+    ip=$(multipass exec "$name" -- ip -o route get "$host_ip" 2>/dev/null \
+      | awk '{for (i=1; i<NF; i++) if ($i=="src") {print $(i+1); exit}}' || true)
     if [ -n "$ip" ]; then echo "$ip"; return 0; fi
     sleep 3
   done
@@ -183,12 +196,28 @@ for worker in node01 node02; do
 done
 
 # ---------------------------------------------------------------- CNI
-if kubectl --kubeconfig "$CKA_DIR/kubeconfig" get daemonset -n kube-system weave-net >/dev/null 2>&1; then
-  say "weave already installed"
-elif ! kubectl --kubeconfig "$CKA_DIR/kubeconfig" apply -f "$WEAVE_YAML" >>"$LOG" 2>&1; then
-  say "WARNING: weave install failed — falling back to Calico (also enforces NetworkPolicy)"
-  kubectl --kubeconfig "$CKA_DIR/kubeconfig" apply -f "$CALICO_YAML" >>"$LOG" 2>&1 \
-    || die "CNI installation failed (weave and calico) — see $LOG"
+# The weave release manifest floats on image tag "latest"; its arm64 build ships amd64 binaries
+# (exec format error), so images are pinned to the release version. A crashed CNI still leaves
+# nodes Ready — health is the DaemonSet rollout, not a successful apply.
+kc() { kubectl --kubeconfig "$CKA_DIR/kubeconfig" "$@"; }
+cni_healthy() { kc rollout status "daemonset/$1" -n kube-system --timeout="$2" >>"$LOG" 2>&1; }
+
+if cni_healthy weave-net 30s; then
+  say "weave ${WEAVE_VER} already ready"
+else
+  say "installing weave ${WEAVE_VER}…"
+  if curl -fsSL "$WEAVE_YAML" \
+    | sed -E "s#(image: *[\"']?weaveworks/weave-(kube|npc)):[^\"']+#\1:${WEAVE_VER}#g" \
+    | kc apply -f - >>"$LOG" 2>&1 && cni_healthy weave-net 240s; then
+    say "weave ${WEAVE_VER} ready"
+  else
+    say "WARNING: weave is not healthy — falling back to Calico ${CALICO_VER} (also enforces NetworkPolicy)"
+    kc delete daemonset weave-net -n kube-system --ignore-not-found >>"$LOG" 2>&1
+    curl -fsSL "$CALICO_YAML" \
+      | sed -E "s|^([[:space:]]*)# *(- name: CALICO_IPV4POOL_CIDR)$|\1\2|; s|^([[:space:]]*)# *(value: *)\"192\.168\.0\.0/16\"|\1  \2\"${POD_CIDR}\"|" \
+      | kc apply -f - >>"$LOG" 2>&1 || die "CNI installation failed (weave and calico) — see $LOG"
+    cni_healthy calico-node 300s || die "Calico ${CALICO_VER} did not become ready — see $LOG"
+  fi
 fi
 
 say "waiting for 3 nodes Ready (up to 5 min)…"

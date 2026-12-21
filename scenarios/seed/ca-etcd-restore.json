@@ -31,7 +31,7 @@
         "node": "controlplane",
         "sudo": true,
         "backup_paths": [],
-        "command": "rm -r -f /opt/cka-restore /var/lib/etcd-restore && mkdir -p /opt/cka-restore && ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key snapshot save /opt/cka-restore/snap.db"
+        "command": "rm -r -f /opt/cka-restore /var/lib/etcd-restore && mkdir -p /opt/cka-restore && ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key snapshot save /opt/cka-restore/snap.db && kubectl --kubeconfig=/etc/kubernetes/admin.conf -n cka-etcd-restore delete configmap restore-anchor --ignore-not-found && kubectl --kubeconfig=/etc/kubernetes/admin.conf -n cka-etcd-restore delete secret restore-secret --ignore-not-found && kubectl --kubeconfig=/etc/kubernetes/admin.conf -n cka-etcd-restore create configmap post-snapshot-decoy --from-literal=state=post-snap"
       }
     ]
   },
@@ -63,6 +63,17 @@
       "type": "kubectl_resource_exists",
       "params": {"kind": "secret", "name": "restore-secret", "namespace": "cka-etcd-restore"},
       "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-decoy-gone",
+      "description": "Post-snapshot ConfigMap `post-snapshot-decoy` no longer exists (confirms real snapshot restore)",
+      "type": "node_command_exit_zero",
+      "params": {
+        "node": "controlplane",
+        "command": "kubectl --kubeconfig=/etc/kubernetes/admin.conf -n cka-etcd-restore get configmap post-snapshot-decoy >/dev/null 2>&1 && echo EXISTS || echo GONE",
+        "stdout_contains": "GONE"
+      },
+      "weight_ratio": 1.0
     }
   ],
   "solution": {

@@ -99,17 +99,28 @@ class ScenarioProber:
         return digest
 
     async def _wait_nodes_ready_after_solution(self, env: ScenarioEnvelope) -> None:
+        from app import provider as provider_mod
+
         target_nodes = {
+            provider_mod.resolve_node_name(nc.node)
+            for nc in env.solution.node_commands
+            if any(tok in nc.command for tok in ("kubelet", "containerd", "kubeadm", "systemctl start", "etcd"))
+        }
+        logical_nodes = {
             nc.node
             for nc in env.solution.node_commands
             if any(tok in nc.command for tok in ("kubelet", "containerd", "kubeadm", "systemctl start", "etcd"))
         }
-        if not target_nodes:
+        expected = target_nodes | logical_nodes
+        if not expected:
             return
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             nodes = {n["name"]: n["ready"] for n in await cluster.get_nodes()}
-            if nodes and all(nodes.get(name) for name in target_nodes):
+            if nodes and all(
+                nodes.get(provider_mod.resolve_node_name(n)) or nodes.get(n)
+                for n in logical_nodes
+            ):
                 return
             await asyncio.sleep(2.0)
 
@@ -184,7 +195,7 @@ class ScenarioProber:
                 self.last_probe_report = sanity
                 return ProbeOutcome(
                     False,
-                    "erro de infraestrutura durante o sanity check:\n" + self.failure_detail(sanity),
+                    "infrastructure error during sanity check:\n" + self.failure_detail(sanity),
                     "infra",
                     report=local_report,
                 )
@@ -254,7 +265,7 @@ class ScenarioProber:
                 self.last_probe_report = final
                 return ProbeOutcome(
                     False,
-                    "erro de infraestrutura ao validar a solução:\n" + self.failure_detail(final),
+                    "infrastructure error while validating solution:\n" + self.failure_detail(final),
                     "infra",
                     report=local_report,
                 )
@@ -264,7 +275,7 @@ class ScenarioProber:
                 local_digest = await self.capture_digest(env)
                 return ProbeOutcome(
                     False,
-                    "solução não resolve os checks:\n" + self.failure_detail(final),
+                    "solution does not satisfy checks:\n" + self.failure_detail(final),
                     "content",
                     report=local_report,
                     digest=local_digest,
@@ -355,7 +366,7 @@ class ScenarioProber:
                 )
                 if not res.ok:
                     return (
-                        f"node_command solução falhou em {node_cmd.node}: "
+                        f"solution node_command failed on {node_cmd.node}: "
                         f"{(res.err or res.out).strip()[:200]}"
                     )
         if env.solution.manifests:
@@ -384,7 +395,7 @@ class ScenarioProber:
                 )
                 if not res.ok:
                     return (
-                        f"node_command solução falhou em {node_cmd.node}: "
+                        f"solution node_command failed on {node_cmd.node}: "
                         f"{(res.err or res.out).strip()[:200]}"
                     )
         return ""

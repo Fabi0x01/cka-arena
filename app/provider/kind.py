@@ -1,17 +1,20 @@
-"""Provider kind — WSL2 / Linux com Docker Engine (sem Multipass, sem VM aninhada).
+"""kind provider — WSL2 / Linux with Docker Engine (no Multipass, no nested VM).
 
-Nós = containers kind; transporte = `docker exec` (não há SSH). O mapeamento entre os
-nomes lógicos da plataforma e os nomes reais do kind fica em ~/.cka-arena/nodes.json,
-escrito por scripts/cluster/kind-up.sh.
+Nodes are kind containers; transport is `docker exec` (no SSH). The mapping between
+logical platform names and real kind container/node names lives in
+~/.cka-arena/nodes.json, written by scripts/cluster/kind-up.sh.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 
 from app import config
-from app.provider.base import NodeInfo, Provider
+from app.provider.base import NodeInfo, Provider, _KIND_DEFAULT_NODES
 from app.ssh_runner import ProcResult, run_local
+
 
 def _mapping_path():
     return config.CKA_DIR / "nodes.json"
@@ -25,6 +28,10 @@ def _load_mapping() -> dict[str, dict]:
     return data if isinstance(data, dict) else {}
 
 
+def _default_container(node: str) -> str:
+    return _KIND_DEFAULT_NODES.get(node, f"cka-{node}")
+
+
 async def _docker(args: list[str], timeout: float = 20.0) -> ProcResult:
     return await run_local(["docker", *args], timeout=timeout)
 
@@ -33,13 +40,24 @@ class KindProvider(Provider):
     name = "kind"
     transport = "docker"
     manages_ssh_keys = False
+    _NODES_TTL_S = 2.5
 
-    async def nodes(self) -> dict[str, NodeInfo]:
+    def __init__(self) -> None:
+        self._nodes_cache: tuple[float, dict[str, NodeInfo]] | None = None
+
+    def invalidate_cache(self) -> None:
+        self._nodes_cache = None
+
+    async def nodes(self, *, force: bool = False) -> dict[str, NodeInfo]:
+        now = time.monotonic()
+        if not force and self._nodes_cache and (now - self._nodes_cache[0]) < self._NODES_TTL_S:
+            return dict(self._nodes_cache[1])
+
         mapping = _load_mapping()
-        out: dict[str, NodeInfo] = {}
-        for name in config.VM_NAMES:
+
+        async def _inspect_one(name: str) -> tuple[str, NodeInfo]:
             entry = mapping.get(name) or {}
-            container = entry.get("container") or f"cka-{name}"
+            container = entry.get("container") or _default_container(name)
             real = entry.get("node") or container
             res = await _docker(
                 ["inspect", "-f", "{{.State.Running}}", container], timeout=10
@@ -48,8 +66,12 @@ class KindProvider(Provider):
                 state = "Running" if res.out.strip() == "true" else "Stopped"
             else:
                 state = "Unknown"
-            out[name] = NodeInfo(name=name, real_name=real, state=state, container=container)
-        return out
+            return name, NodeInfo(name=name, real_name=real, state=state, container=container)
+
+        pairs = await asyncio.gather(*(_inspect_one(n) for n in config.VM_NAMES))
+        out = dict(pairs)
+        self._nodes_cache = (time.monotonic(), out)
+        return dict(out)
 
     async def exec(self, node: str, command: str, *, sudo: bool = False,
                    timeout: float = 20.0) -> ProcResult:
@@ -60,7 +82,8 @@ class KindProvider(Provider):
         return await _docker(["exec", info.container, "sh", "-lc", command], timeout=timeout)
 
     async def power(self, on: bool) -> ProcResult:
-        info = await self.nodes()
+        self.invalidate_cache()
+        info = await self.nodes(force=True)
         containers = [i.container for i in info.values() if i.container]
         if not containers:
             return ProcResult(1, "", "no kind containers found")
@@ -70,16 +93,21 @@ class KindProvider(Provider):
             res = await _docker(["start" if on else "stop", container], timeout=120)
             if not res.ok:
                 return res
+        self.invalidate_cache()
         return ProcResult(0, "", "")
 
     def terminal_command(self, node: str) -> list[str]:
         mapping = _load_mapping()
-        container = (mapping.get(node) or {}).get("container") or f"cka-{node}"
+        container = (mapping.get(node) or {}).get("container") or _default_container(node)
         return ["docker", "exec", "-it", container, "bash"]
 
     async def wait_ready(self, timeout_s: float = 240) -> dict[str, str]:
-        ips: dict[str, str] = {}
-        for name, info in (await self.nodes()).items():
-            if info.state == "Running":
-                ips[name] = info.container or name
-        return ips
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            current = await self.nodes(force=True)
+            running = {name: (info.container or name) for name, info in current.items() if info.state == "Running"}
+            if len(running) >= len(config.VM_NAMES):
+                return running
+            await asyncio.sleep(2.0)
+        current = await self.nodes(force=True)
+        return {name: (info.container or name) for name, info in current.items() if info.state == "Running"}

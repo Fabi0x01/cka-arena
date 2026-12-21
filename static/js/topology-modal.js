@@ -1,7 +1,7 @@
 // topology-modal.js — Live Network Topology Visualizer (Feature #9)
-import { api } from "./api.js?v=10.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
 
 export function initTopologyModal({ sendCommand, focusTerminal }) {
   const dialog = el("workspace-topology-modal");
@@ -254,7 +254,7 @@ export function initTopologyModal({ sendCommand, focusTerminal }) {
       rect.setAttribute("width", String(nodeW));
       rect.setAttribute("height", String(nodeH));
       rect.setAttribute("rx", "6");
-      rect.setAttribute("class", "topo-node-box");
+      rect.setAttribute("class", "topo-svg-node-box");
       g.appendChild(rect);
 
       const title = document.createElementNS(ns, "text");
@@ -353,7 +353,13 @@ export function initTopologyModal({ sendCommand, focusTerminal }) {
       renderNetpols(data);
       renderInspector(selectedId ? findNodeById(selectedId) : null);
     } catch (error) {
-      if (canvasEl) canvasEl.innerHTML = `<div class="row error">${error.message}</div>`;
+      if (canvasEl) {
+        canvasEl.innerHTML = "";
+        const errRow = document.createElement("div");
+        errRow.className = "row error";
+        errRow.textContent = error?.message || "Failed to load topology.";
+        canvasEl.appendChild(errRow);
+      }
       if (!silent) toast(error.message, "error");
     }
   }

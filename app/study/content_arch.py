@@ -868,7 +868,7 @@ ARCH_TOPICS: tuple[StudyTopic, ...] = (
         title="Helm Releases: Repos, Values, Upgrade & Rollback",
         subtitle="Add repos, inspect defaults, template/validate charts, upgrade safely, and rollback failures.",
         estimated_minutes=6,
-        exam_frequency="Critical",
+        exam_frequency="High",
         archetype_ids=("ca-helm-upgrade", "ca-helm-rollback"),
         summary=(
             "Helm v3 manages versioned chart releases stored natively as Secrets in each release namespace. "
@@ -1277,7 +1277,7 @@ ARCH_TOPICS: tuple[StudyTopic, ...] = (
         title="CRI Runtimes (`containerd` & `cri-dockerd`), Cgroups v2 & Kernel Prep",
         subtitle="Configure kernel modules, sysctl forwarding, systemd cgroup drivers, and CRI sockets for kubeadm nodes.",
         estimated_minutes=6,
-        exam_frequency="Critical",
+        exam_frequency="High",
         archetype_ids=("ca-cri-socket-sysctl",),
         summary=(
             "Modern Kubernetes communicates exclusively over the Container Runtime Interface (CRI). On CKA nodes, you must configure "

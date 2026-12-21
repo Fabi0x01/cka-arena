@@ -1,7 +1,7 @@
 // home.js — KubePlane v3 Overview (Live 3-Node Topology Strip, CNCF Blueprint Table, Focus Queue & Certification Gate)
-import { api } from "./api.js?v=10.0";
-import { el } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
@@ -95,6 +95,60 @@ export function initHome({
       root.appendChild(banner);
     }
 
+    const cReady = cState === "ready";
+    // Cluster-off / degraded actionable gate banner
+    if (!cReady) {
+      const cb = mk("div", "ov-active-banner");
+      const left = mk("div", "ov-active-left");
+      left.appendChild(mk("span", `topo-dot ${cState === "starting" ? "warn" : "down"}`));
+      const txtWrap = mk("div");
+      const stateTitle = cState === "starting"
+        ? "Cluster is starting up…"
+        : cState === "degraded"
+          ? "Cluster is degraded — API server unreachable"
+          : "Local lab cluster is stopped";
+      const stateSub = cState === "starting"
+        ? (clusterStatus?.detail || "Waiting for nodes and kube-apiserver to become Ready.")
+        : "Curriculum reading and FSRS drills work offline. Power on the 3-node cluster to run live labs and mock exams.";
+      txtWrap.append(
+        mk("strong", "", stateTitle),
+        document.createElement("br"),
+        mk("span", "ov-active-sub", stateSub),
+      );
+      left.appendChild(txtWrap);
+      if (cState !== "starting") {
+        const bootBtn = mk("button", "btn sm primary", "Power on cluster");
+        bootBtn.type = "button";
+        bootBtn.onclick = () => onPowerAction?.("start");
+        cb.append(left, bootBtn);
+      } else {
+        cb.append(left);
+      }
+      root.appendChild(cb);
+    }
+
+    // New-user onboarding strip (0 completed topics & 0 passed archetypes)
+    if (s && r && Number(s.completed_topics || 0) === 0 && Number(r.mastered_or_passed_count || 0) === 0) {
+      const ob = mk("section", "kp-panel");
+      ob.style.marginBlockEnd = "14px";
+      const obHead = mk("div", "kp-panel-head");
+      obHead.append(mk("span", "kp-panel-title", "First time here? Choose where to start"), mk("span", "badge accent", "No cluster needed"));
+      const obBody = mk("div", "kp-panel-body");
+      obBody.style.cssText = "flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px";
+      obBody.appendChild(mk("span", "ov-active-sub", "Calibrate your study track in 3 minutes, or jump straight into Module 1 (Deployments & Rollouts)."));
+      const acts = mk("div", "pill-row");
+      const diagBtn = mk("button", "btn sm primary", "Take 3-min diagnostic");
+      diagBtn.type = "button";
+      diagBtn.onclick = () => onNavigate?.("study");
+      const mod1Btn = mk("button", "btn sm", "Start Module 1");
+      mod1Btn.type = "button";
+      mod1Btn.onclick = () => onOpenTopic?.("wl-deployments-rollouts");
+      acts.append(diagBtn, mod1Btn);
+      obBody.appendChild(acts);
+      ob.append(obHead, obBody);
+      root.appendChild(ob);
+    }
+
     // 1. Operational Command Header (sentence case, zero ALL-CAPS eyebrows)
     const cmdHead = mk("section", "ov-cmd-head");
     const cmdLeft = mk("div", "ov-cmd-left");
@@ -126,6 +180,8 @@ export function initHome({
     const cmdActions = mk("div", "pill-row");
     const mockBtn = mk("button", "btn lg", "Start 120m mock exam");
     mockBtn.type = "button";
+    mockBtn.disabled = !cReady;
+    mockBtn.title = cReady ? "Start full 120-minute blind mock exam" : "Power on cluster first";
     mockBtn.onclick = () => onLaunchQuick?.("blind_exam", 15);
     const nextBtn = mk("button", "btn lg primary", recTopic ? "Continue next lesson" : "Open curriculum");
     nextBtn.type = "button";
@@ -217,7 +273,15 @@ export function initHome({
     ];
     for (const sh of shields) {
       const tr = mk("tr");
+      tr.tabIndex = 0;
+      tr.setAttribute("role", "button");
       tr.onclick = () => onOpenDomain?.(sh.domain);
+      tr.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpenDomain?.(sh.domain);
+        }
+      };
       tr.title = `Open ${sh.domain} in Curriculum`;
       const ratio = sh.total ? sh.completed / sh.total : (sh.progress_ratio || 0);
       const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
@@ -323,31 +387,6 @@ export function initHome({
     gBody.append(scoreRow, gateRows, slotLabelRow, slots);
     gPanel.append(gHead, gBody);
     rightCol.appendChild(gPanel);
-
-    // Right Panel 2: Quick launch command rows
-    const lPanel = mk("section", "kp-panel");
-    const lHead = mk("div", "kp-panel-head");
-    lHead.append(
-      mk("span", "kp-panel-title", "Quick launch"),
-      mk("span", "kp-panel-meta", "Exam Lab"),
-    );
-    const lList = mk("div", "kp-list");
-    for (const [label, meta, iconName, fn] of [
-      ["Blind mock 120m", "15 tasks", "clock", () => onLaunchQuick?.("blind_exam", 15)],
-      ["Weakness drill", "5 tasks", "zap", () => onLaunchQuick?.("weakness_drill", 5)],
-      ["Speed blitz", "5 tasks", "play", () => onLaunchQuick?.("speed_blitz", 5)],
-      ["Scratch terminal", "kubectl", "terminal", () => onOpenScratch?.()],
-    ]) {
-      const btn = mk("button", "kp-list-row-btn");
-      btn.type = "button";
-      btn.onclick = fn;
-      const l = mk("span", "kp-list-left");
-      l.append(iconEl(iconName, 14), document.createTextNode(label));
-      btn.append(l, mk("span", "kp-list-meta", meta));
-      lList.appendChild(btn);
-    }
-    lPanel.append(lHead, lList);
-    rightCol.appendChild(lPanel);
 
     mainGrid.append(leftCol, rightCol);
     root.appendChild(mainGrid);

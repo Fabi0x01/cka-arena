@@ -97,9 +97,15 @@ def plan_slots(
         if idx < len(targeted_list):
             archetype = targeted_list[idx]
             domain = archetype.domain
+            slot_difficulty = (
+                difficulty
+                if difficulty in (archetype.difficulties or ())
+                else (archetype.difficulties[0] if archetype.difficulties else difficulty)
+            )
         elif pinned_arch and idx == 0:
             archetype = pinned_arch
             domain = archetype.domain
+            slot_difficulty = difficulty
         else:
             domain = domain_order[idx % len(domain_order)]
             candidates = eligible_archetypes(domain, difficulty, available_addons, constraints)
@@ -118,6 +124,7 @@ def plan_slots(
                 ),
             )
             archetype = ranked[0]
+            slot_difficulty = difficulty
 
         incident: CausalIncidentBlueprint | None = None
         if difficulty == "boss_fight":
@@ -156,7 +163,7 @@ def plan_slots(
             SlotPlan(
                 slot_index=idx,
                 domain=domain,
-                difficulty=difficulty,
+                difficulty=slot_difficulty,
                 archetype=archetype,
                 incident=incident,
                 namespace=ns,

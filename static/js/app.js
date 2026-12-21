@@ -1,18 +1,18 @@
 // app.js — Carbon Control Plane v2 Top-Nav shell, Exam Focus Mode morph, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=10.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
-import { initPower } from "./power.js?v=10.0";
-import { initTerminal } from "./terminal.js?v=10.0";
-import { initWorkspace } from "./workspace.js?v=10.0";
-import { initStudio } from "./studio.js?v=10.0";
-import { initReadiness } from "./readiness.js?v=10.0";
-import { initStudy } from "./study.js?v=10.2";
-import { initSettings } from "./settings.js?v=10.0";
-import { initPalette } from "./palette.js?v=10.0";
-import { initHome } from "./home.js?v=10.0";
-import { openExamReview } from "./review.js?v=10.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=10.0";
+import { api, createEventBus } from "./api.js?v=11.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
+import { initPower } from "./power.js?v=11.0";
+import { initTerminal } from "./terminal.js?v=11.0";
+import { initWorkspace } from "./workspace.js?v=11.0";
+import { initStudio } from "./studio.js?v=11.0";
+import { initReadiness } from "./readiness.js?v=11.0";
+import { initStudy } from "./study.js?v=11.0";
+import { initSettings } from "./settings.js?v=11.0";
+import { initPalette } from "./palette.js?v=11.0";
+import { initHome } from "./home.js?v=11.0";
+import { openExamReview } from "./review.js?v=11.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=11.0";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: "home" };
@@ -294,7 +294,7 @@ el("btn-view-study")?.addEventListener("click", () => {
   if (state.panel === "study") study.showRoadmap?.();
   else showPanel("study");
 });
-el("empty-generate").onclick = () => showPanel("studio");
+el("empty-generate")?.addEventListener("click", () => showPanel("studio"));
 document.addEventListener("open-settings", () => showPanel("settings"));
 
 function toggleNative(force) {
@@ -333,7 +333,7 @@ function toggleZen(force) {
 el("btn-native")?.addEventListener("click", () => toggleNative());
 el("btn-show-terminal")?.addEventListener("click", () => toggleNative(false));
 el("btn-zen")?.addEventListener("click", () => toggleZen());
-el("btn-term-check").onclick = () => workspace.check();
+if (el("btn-term-check")) el("btn-term-check").onclick = () => workspace.check();
 
 function syncSessionControls() {
   const active = state.session?.session?.status === "active";
@@ -384,15 +384,15 @@ const palette = initPalette({
     const hasActive = state.session?.session?.status === "active";
     const isNative = document.body.classList.contains("native-mode");
     return [
-      { group: "Navigation", label: "Mission Hub (Home)", icon: "home", shortcut: "⌥H", run: () => showPanel("home") },
-      { group: "Navigation", label: "Arena Workspace", icon: "terminal", shortcut: "⌘1", run: () => showPanel(null) },
-      { group: "Navigation", label: "CKA Readiness & Skill Tree", icon: "gauge", shortcut: "⌘2", run: () => showPanel("readiness") },
-      { group: "Navigation", label: "Scenario Studio & Bank", icon: "sparkles", shortcut: "⌘3", run: () => showPanel("studio") },
-      { group: "Navigation", label: "Cluster Telemetry & Settings", icon: "sliders", shortcut: "⌘4", run: () => showPanel("settings") },
-      { group: "Navigation", label: "Study Path & Cheat Sheets", icon: "bookOpen", shortcut: "⌘5", run: () => showPanel("study") },
-      { group: "Navigation", label: "Continue Next Study Topic", icon: "award", run: () => { showPanel("study"); study.openRecommended(); } },
-      { group: "Navigation", label: "FSRS Active Drills (CLI + Bug Hunt + Triage)", icon: "zap", run: () => { showPanel("study"); openFsrsDrillModal({ onFinished: () => study.refresh() }); } },
-      { group: "Navigation", label: "CKA Placement Diagnostic (10 Cards)", icon: "gauge", run: () => { showPanel("study"); openDiagnosticModal({ onFinished: () => study.refresh() }); } },
+      { group: "Navigation", label: "Overview", icon: "home", shortcut: "⌘1", run: () => showPanel("home") },
+      { group: "Navigation", label: "Curriculum", icon: "bookOpen", shortcut: "⌘2", run: () => showPanel("study") },
+      { group: "Navigation", label: "Exam Lab", icon: "terminal", shortcut: "⌘3", run: () => showPanel(null) },
+      { group: "Navigation", label: "Progress", icon: "gauge", shortcut: "⌘4", run: () => showPanel("readiness") },
+      { group: "Navigation", label: "Studio", icon: "sparkles", shortcut: "⌘5", run: () => showPanel("studio") },
+      { group: "Navigation", label: "Settings", icon: "sliders", shortcut: "⌘6", run: () => showPanel("settings") },
+      { group: "Navigation", label: "Continue next lesson", icon: "award", run: () => { showPanel("study"); study.openRecommended(); } },
+      { group: "Navigation", label: "FSRS active drills (CLI + Bug Hunt + Triage)", icon: "zap", run: () => { showPanel("study"); openFsrsDrillModal({ onFinished: () => study.refresh() }); } },
+      { group: "Navigation", label: "CKA placement diagnostic (10 cards)", icon: "gauge", run: () => { showPanel("study"); openDiagnosticModal({ onFinished: () => study.refresh() }); } },
       { group: "Exam Actions", label: "Configure New Session…", icon: "play", run: () => studio.openPractice() },
       ...(hasActive
         ? [{ group: "Exam Actions", label: "End Active Session & Clean Cluster", icon: "square", run: () => openEndModal(state.session, { early: true }) }]
@@ -475,12 +475,7 @@ function syncExamTimer() {
 function renderQueue() {
   const queue = el("queue");
   queue.innerHTML = "";
-  const topbarTitle = el("topbar-view-title");
-  if (!state.session) {
-    if (topbarTitle && !state.panel) topbarTitle.textContent = "Arena";
-    return;
-  }
-  if (topbarTitle && !state.panel) topbarTitle.textContent = state.session.session.title || "Arena";
+  if (!state.session) return;
   const isMock = state.session.session?.mode === "mock_exam";
   for (const item of state.session.items) {
     const pill = document.createElement("span");
@@ -671,8 +666,10 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     workspace.next();
   } else if (mod && key === "l") {
-    event.preventDefault();
-    terminal.clearActive();
+    if (inTerm || (!el("content").hidden)) {
+      event.preventDefault();
+      terminal.clearActive();
+    }
   } else if (mod && key === "b") {
     event.preventDefault();
     if (!el("content").hidden) toggleZen();
@@ -685,14 +682,20 @@ document.addEventListener("keydown", (event) => {
       terminal.openSearch?.();
     }
   } else if (mod && (event.key === "=" || event.key === "+")) {
-    event.preventDefault();
-    terminal.adjustFont?.(1);
+    if (inTerm || !el("content").hidden) {
+      event.preventDefault();
+      terminal.adjustFont?.(1);
+    }
   } else if (mod && event.key === "-") {
-    event.preventDefault();
-    terminal.adjustFont?.(-1);
+    if (inTerm || !el("content").hidden) {
+      event.preventDefault();
+      terminal.adjustFont?.(-1);
+    }
   } else if (mod && event.key === "0") {
-    event.preventDefault();
-    terminal.resetFont?.();
+    if (inTerm || !el("content").hidden) {
+      event.preventDefault();
+      terminal.resetFont?.();
+    }
   } else if (mod && event.key === "/") {
     event.preventDefault();
     if (shortcutsDialog.open) closeDialog(shortcutsDialog);
@@ -700,9 +703,9 @@ document.addEventListener("keydown", (event) => {
   } else if ((event.altKey && !mod && key === "h") || (mod && event.shiftKey && key === "h")) {
     event.preventDefault();
     showPanel("home");
-  } else if (mod && ["1", "2", "3", "4", "5"].includes(event.key)) {
+  } else if (mod && ["1", "2", "3", "4", "5", "6"].includes(event.key)) {
     event.preventDefault();
-    showPanel({ 1: null, 2: "readiness", 3: "studio", 4: "settings", 5: "study" }[event.key]);
+    showPanel({ 1: "home", 2: "study", 3: null, 4: "readiness", 5: "studio", 6: "settings" }[event.key]);
   } else if (event.key === "Escape") {
     if (inTerm) {
       if (el("term-search") && !el("term-search").hidden) terminal.closeSearch?.();
@@ -711,10 +714,7 @@ document.addEventListener("keydown", (event) => {
     terminal.closeSearch?.();
     if (study.isChaptersOpen?.()) {
       study.closeChaptersDrawer();
-      return;
     }
-    if (document.querySelector("dialog[open]")) return;
-    showPanel(state.session?.session?.status === "active" ? null : "home");
   }
 });
 

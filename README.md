@@ -1,8 +1,6 @@
 # CKA Arena — Local CKA simulator: real lab, real terminal, AI-generated scenarios
 
-> **English quickstart** — the rest of this README is in Portuguese (pt-BR), like the project's internal docs.
-
-## Quickstart (English)
+## Quickstart
 
 One command provisions a real 3-node Kubernetes lab, seeds the question bank and
 starts the platform:
@@ -45,16 +43,16 @@ All flags: `./setup.sh --help`.
   `node02`) and a terminal in the browser (xterm.js over a host PTY) with an exam-like shell
   profile, one tab per node and a **Check** button that grades the resulting cluster state —
   never the commands you typed.
-- **Practice from a curated bank.** 30 seed scenarios ship in `scenarios/seed/` (all five CKA
-  domains, exam-standard and killer-hardcore tiers). Sessions are drawn with the official exam
-  weights (30 / 25 / 20 / 15 / 10).
+- **Practice from a curated bank.** 44 seed scenarios ship in `scenarios/seed/` (all five CKA
+  domains, including 10 Troubleshooting labs and a multi-layer Boss Fight, exam-standard and
+  killer-hardcore tiers). Sessions are drawn with the official exam weights (30 / 25 / 20 / 15 / 10).
 - **Scenario Studio (AI).** An optional multi-stage pipeline (plan by curriculum archetype →
   build → deterministic gates → review → solvability probe on the cluster) that publishes only
   scenarios proven to be solvable.
-- **Readiness and Study Codex.** Spaced repetition per archetype, a Go/No-Go readiness report
-  with a skill tree, six session variants (study, weakness drill, speed blitz, mistake replay,
-  guided and blind mock exams), progressive hints, a post-session Speed Coach, and a 36-topic
-  study codex with quizzes and a daily plan.
+- **Readiness and Curriculum.** Spaced repetition (FSRS-4.5) per archetype, a Go/No-Go readiness
+  report with a 71-archetype skill tree, six session variants (study, weakness drill, speed blitz,
+  mistake replay, guided and blind mock exams), progressive hints, a post-session Speed Coach, and
+  a 40-topic Curriculum with guided labs, active drills, YAML bug hunts, and quizzes.
 
 ### Security — read this before running it
 
@@ -81,10 +79,9 @@ in the browser.
 
 - Your state (question bank, sessions, mastery, study progress) lives in `data/cka_arena.db`
   (git-ignored).
-- The repository ships a snapshot at `backups/cka_arena_backup.db` (no API keys). On a fresh
-  clone the first start restores it automatically, so practice works immediately with a
-  pre-populated bank. The snapshot **also carries sample progress history** (sessions,
-  mastery, study progress) — see the counts in `backups/manifest.json`.
+- The repository ships a clean, progress-free snapshot at `backups/cka_arena_backup.db`
+  (44 published seed scenarios, zero personal sessions/mastery, no API keys). On a fresh clone
+  the first start restores it automatically, so practice works immediately out of the box.
 - Snapshot your own state (another machine, or an updated bank):
 
   ```bash
@@ -163,27 +160,23 @@ Details in [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 Shortcuts use `⌘` on macOS and `Ctrl` on Linux/WSL2 (with the terminal focused: `Ctrl+Shift`).
 
-1. **Arena (`⌘1`)** — exam-format question prompt, domain and weight, timer, Copy-Pills,
-   checklist, notepad and links to the allowed documentation. **Check** evaluates the cluster
-   state; **Next** unlocks only when every criterion passes. Mock exams award partial credit
-   per criterion.
-2. **Terminal in the browser** — local shell with an exam profile (`k` = `kubectl`,
+1. **Overview (`⌘1` / `⌥H`)** — cluster topology strip, CNCF exam blueprint, today's 15-minute focus
+   queue, and certification gate.
+2. **Curriculum (`⌘2`)** — 6-module guided syllabus (40 topics, Pareto 80/20 track), visual SVG
+   diagrams, annotated worked examples, live guided sandboxes, focused active drills, and quizzes.
+3. **Exam Lab (`⌘3`)** — exam-format question prompt, domain and weight, timer, Copy-Pills,
+   checklist, notepad, inline progressive hints, and links to allowed docs. **Check** evaluates
+   cluster state; **Next** unlocks only at 100%. Mock exams award partial credit per criterion.
+4. **Progress (`⌘4`)** — six session variants, FSRS-4.5 spaced repetition by archetype,
+   71-archetype Skill Matrix, mock history, and Go/No-Go readiness report.
+5. **Studio (`⌘5`)** — AI scenario generation pipeline, coverage matrix, bank inspector, repair,
+   feedback, and question retirement.
+6. **Settings (`⌘6`)** — AI provider presets/models/test, lab health & addons, portable backup,
+   and clean reset (L2).
+7. **Terminal in the browser** — local shell with an exam profile (`k` = `kubectl`,
    `$do` = `--dry-run=client -o yaml`, `$now` = `--force --grace-period=0`), isolated workdir
    per tab, tabs `controlplane` / `node01` / `node02`, scrollback search (`⌘F`), Zen mode
-   (`⌘B`) and Native mode (`` ⌘\ `` hides the embedded terminal).
-3. **Lab at the click of a button** — state in the rail's cluster menu (Ready / Off / Starting /
-   Degraded), instrumented boot and clean reset (L2).
-4. **Readiness (`⌘2`)** — six session variants (Study, Weakness Drill, Speed Blitz,
-   Mistake Replay, Guided Mock, Blind Mock), spaced repetition by archetype, Skill Tree and a
-   Go/No-Go report.
-5. **Scenario Studio (`⌘3`)** — pick domains and difficulty; the pipeline plans slots per
-   curriculum archetype, generates with the LLM, applies deterministic gates and proves the
-   solution on the cluster before publishing. Includes question-bank inspection, repair,
-   feedback and question retirement.
-6. **Study Codex (`⌘5`)** — theory, playbooks, cheatsheets and quizzes per topic, with XP,
-   ranks and streaks; daily study plan.
-7. **Cluster & Settings (`⌘4`)** — AI provider (presets, models, connection test, masked key),
-   lab health and access, preferences.
+   (`⌘B`), and Native mode (`` ⌘\ `` hides the embedded terminal).
 
 ## Configuration (environment variables)
 
@@ -230,23 +223,23 @@ uv run python -m app.backup status                 # portable snapshot status
 
 | Document | Purpose |
 | :--- | :--- |
-| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Technical architecture: components, lab access, security and rollback, terminal, cluster lifecycle, database, teardown and API reference. |
-| [`LLM_SCENARIO_SPEC.md`](./LLM_SCENARIO_SPEC.md) | `ScenarioEnvelope` contract (JSON), exam question format, check catalog, guardrails, system prompt rules and difficulty rubric. |
-| [`LLM_PIPELINE_SPEC.md`](./LLM_PIPELINE_SPEC.md) | Generation pipeline, question bank, exam-weight draw (largest remainder), Check contract (`PASS`/`FAIL`/`SKIP`/`ERROR`) and L0/L1/L2 teardown. |
-| [`UX_UI_SPEC.md`](./UX_UI_SPEC.md) | UX specification: question workspace + terminal, Check → Next cycle, Studio, practice and shortcuts. |
-| [`DESIGN.md`](./DESIGN.md) | "Orbital Control Console" design system: tokens, typography, overlays and shortcuts. |
-| [`PRODUCT.md`](./PRODUCT.md) | Product truth: what it is, who it is for, and brand commitments. |
+| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Technical architecture: components, lab access, security and rollback, terminal, cluster lifecycle, database, teardown and API reference. |
+| [`docs/LLM_SCENARIO_SPEC.md`](./docs/LLM_SCENARIO_SPEC.md) | `ScenarioEnvelope` contract (JSON), exam question format, check catalog, guardrails, system prompt rules and difficulty rubric. |
+| [`docs/LLM_PIPELINE_SPEC.md`](./docs/LLM_PIPELINE_SPEC.md) | Generation pipeline, question bank, exam-weight draw (largest remainder), Check contract (`PASS`/`FAIL`/`SKIP`/`ERROR`) and L0/L1/L2 teardown. |
+| [`docs/UX_UI_SPEC.md`](./docs/UX_UI_SPEC.md) | UX specification: question workspace + terminal, Check → Next cycle, Studio, practice and shortcuts. |
+| [`docs/DESIGN.md`](./docs/DESIGN.md) | KubePlane CNCF Studio design system: tokens, typography, overlays and shortcuts. |
+| [`docs/PRODUCT.md`](./docs/PRODUCT.md) | Product truth: what it is, who it is for, and brand commitments. |
 
-**Historical records** (frozen; describe the process, not the current state):
+**Historical records** (frozen in `docs/archive/`; describe the process, not the current state):
 
 | Document | Purpose |
 | :--- | :--- |
-| [`PLAN.md`](./PLAN.md) | Original master plan: reference research, curriculum matrix and 5-phase roadmap, with acceptance evidence. |
-| [`GAP_ANALYSIS.md`](./GAP_ANALYSIS.md) | Gap audits (G1–G21) that originated the specifications. |
-| [`IMPLEMENTATION_READINESS.md`](./IMPLEMENTATION_READINESS.md) | Readiness gate before implementation and decisions D1–D4. |
-| [`SETUP_PLAN.md`](./SETUP_PLAN.md) | Design of the universal `setup.sh` and the provider abstraction (Multipass × kind). |
-| [`IMPROVEMENT_PLAN.md`](./IMPROVEMENT_PLAN.md) | Forensic audit of the pipeline and improvement plan, already implemented. |
-| [`ARCHITECTURE_V3_PLAN.md`](./ARCHITECTURE_V3_PLAN.md) | Report of the v3 architecture upgrade (in English). |
+| [`docs/archive/PLAN.md`](./docs/archive/PLAN.md) | Original master plan: reference research, curriculum matrix and 5-phase roadmap, with acceptance evidence. |
+| [`docs/archive/GAP_ANALYSIS.md`](./docs/archive/GAP_ANALYSIS.md) | Gap audits (G1–G21) that originated the specifications. |
+| [`docs/archive/IMPLEMENTATION_READINESS.md`](./docs/archive/IMPLEMENTATION_READINESS.md) | Readiness gate before implementation and decisions D1–D4. |
+| [`docs/archive/SETUP_PLAN.md`](./docs/archive/SETUP_PLAN.md) | Design of the universal `setup.sh` and the provider abstraction (Multipass × kind). |
+| [`docs/archive/IMPROVEMENT_PLAN.md`](./docs/archive/IMPROVEMENT_PLAN.md) | Forensic audit of the pipeline and improvement plan, already implemented. |
+| [`docs/archive/ARCHITECTURE_V3_PLAN.md`](./docs/archive/ARCHITECTURE_V3_PLAN.md) | Report of the v3 architecture upgrade (in English). |
 
 ## Status and scope
 

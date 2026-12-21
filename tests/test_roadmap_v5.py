@@ -370,7 +370,13 @@ def test_network_topology_analyzer_and_endpoint_access(tmp_path, monkeypatch) ->
 
     test_svc = SessionService(FakeEng(), type("D", (), {})())  # type: ignore[arg-type]
     monkeypatch.setattr(main, "sessions", test_svc)
-    monkeypatch.setattr(main, "lease", type("L", (), {"ensure_for_practice": lambda self: None})())
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def _noop_acq(_owner):
+        yield
+
+    monkeypatch.setattr(main, "lease", type("L", (), {"ensure_for_practice": lambda self: None, "acquire": lambda self, o: _noop_acq(o)})())
     monkeypatch.setattr(net_topology, "collect_topology", lambda nss: asyncio.sleep(0, result=topo))
     monkeypatch.setattr(cluster, "current_context", lambda timeout=4: asyncio.sleep(0, result="cka"))
 

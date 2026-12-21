@@ -463,6 +463,8 @@ def test_bank_upgrade_curation_and_mock_exam_flow(tmp_path, monkeypatch):
             "results": [{"check_id": "c1", "status": "PASS"}],
         })
         doctor_mock = AsyncMock()
+        doctor_mock.preflight = AsyncMock(return_value={"api_ready": True, "missing_addons": []})
+        doctor_mock.health = AsyncMock(return_value={"ok": True, "api_ready": True, "nodes_ready": 3})
         mgr = SessionService(engine=engine, doctor=doctor_mock)
         mgr.teardown.cleanup_session = AsyncMock(return_value={"drift": False})
 
@@ -649,6 +651,7 @@ def test_fastapi_routes_smoke(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "LLM_CONFIG_PATH", tmp_path / "llm_config.json")
     monkeypatch.setattr(main.power, "detect", AsyncMock(return_value={"state": "on", "vms": []}))
+    monkeypatch.setattr(main.doctor, "preflight", AsyncMock(return_value={"api_ready": True, "missing_addons": []}))
     monkeypatch.setattr(main.scenario_engine, "apply_setup", AsyncMock(return_value={}))
     monkeypatch.setattr(main.scenario_engine, "cleanup", AsyncMock(return_value={}))
     monkeypatch.setattr(main.sessions.teardown, "cleanup_session", AsyncMock(return_value={"drift": False}))

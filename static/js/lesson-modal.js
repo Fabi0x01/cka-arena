@@ -1,177 +1,17 @@
-// lesson-modal.js — In-place contextual Study Mode Lesson overlay for the active Arena question
-import { api } from "./api.js?v=10.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
-import { renderVisualDiagram } from "./diagrams.js?v=10.0";
-
-function appendCodeTokens(parent, text, { copyable = false } = {}) {
-  const segs = String(text || "").split(/(`[^`]+`)/g);
-  for (const seg of segs) {
-    if (!seg) continue;
-    if (seg.startsWith("`") && seg.endsWith("`") && seg.length > 2) {
-      const raw = seg.slice(1, -1);
-      const code = document.createElement("code");
-      code.className = copyable ? "study-inline-code copyable" : "study-inline-code";
-      code.textContent = raw;
-      if (copyable) {
-        code.title = "Click to copy";
-        code.onclick = () => copyText(raw, code);
-      }
-      parent.appendChild(code);
-    } else {
-      parent.appendChild(document.createTextNode(seg));
-    }
-  }
-}
-
-function appendRichText(parent, text, { copyable = false } = {}) {
-  const s = String(text || "");
-  let i = 0;
-  while (i < s.length) {
-    if (s[i] === "`") {
-      const end = s.indexOf("`", i + 1);
-      if (end > i + 1) {
-        appendCodeTokens(parent, s.slice(i, end + 1), { copyable });
-        i = end + 1;
-        continue;
-      }
-    }
-    if (s[i] === "*" && s[i + 1] === "*") {
-      let end = i + 2;
-      while (end < s.length - 1) {
-        if (s[end] === "`") {
-          const ce = s.indexOf("`", end + 1);
-          if (ce !== -1) {
-            end = ce + 1;
-            continue;
-          }
-        }
-        if (s[end] === "*" && s[end + 1] === "*") break;
-        end += 1;
-      }
-      if (end < s.length - 1 && s[end] === "*" && s[end + 1] === "*" && end > i + 2) {
-        const strong = document.createElement("strong");
-        strong.style.color = "var(--ink)";
-        appendCodeTokens(strong, s.slice(i + 2, end), { copyable });
-        parent.appendChild(strong);
-        i = end + 2;
-        continue;
-      }
-    }
-    let next = s.length;
-    const nb = s.indexOf("`", i);
-    const ns = s.indexOf("**", i);
-    if (nb !== -1) next = Math.min(next, nb);
-    if (ns !== -1) next = Math.min(next, ns);
-    if (next === i) next = i + 1;
-    parent.appendChild(document.createTextNode(s.slice(i, next)));
-    i = next;
-  }
-}
-
-function appendBulletText(parent, point) {
-  const s = String(point || "");
-  const colonIdx = s.indexOf(": ");
-  if (!s.startsWith("**") && colonIdx > 3 && colonIdx <= 52 && !s.slice(0, colonIdx).includes("`")) {
-    const lead = `**${s.slice(0, colonIdx)}**: `;
-    appendRichText(parent, lead + s.slice(colonIdx + 2), { copyable: true });
-    return;
-  }
-  appendRichText(parent, s, { copyable: true });
-}
-
-function makeSection(titleText) {
-  const sec = document.createElement("section");
-  sec.className = "study-sec";
-  if (titleText) {
-    const h = document.createElement("h3");
-    h.className = "study-sec-title";
-    h.textContent = titleText;
-    sec.appendChild(h);
-  }
-  return sec;
-}
-
-function makeFold(summaryText, badgeText, contentNode, { defaultOpen = false } = {}) {
-  const det = document.createElement("details");
-  det.className = "study-fold";
-  if (defaultOpen) det.open = true;
-  const sum = document.createElement("summary");
-  sum.className = "study-fold-sum";
-  const lbl = document.createElement("span");
-  lbl.textContent = summaryText;
-  sum.appendChild(lbl);
-  if (badgeText) {
-    const badge = document.createElement("span");
-    badge.className = "study-fold-badge";
-    badge.textContent = badgeText;
-    sum.appendChild(badge);
-  }
-  const body = document.createElement("div");
-  body.className = "study-fold-body";
-  body.appendChild(contentNode);
-  det.append(sum, body);
-  return det;
-}
-
-function makePre(codeText) {
-  const wrap = document.createElement("div");
-  wrap.className = "study-pre-wrap";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "btn sm ghost study-pre-copy";
-  btn.append(iconEl("copy", 12), document.createTextNode("Copy"));
-  btn.onclick = () => copyText(codeText, btn);
-  const pre = document.createElement("pre");
-  pre.className = "study-pre";
-  pre.textContent = codeText;
-  wrap.append(btn, pre);
-  return wrap;
-}
-
-function buildTable(headers, rows, caption) {
-  const wrap = document.createElement("div");
-  wrap.className = "study-table-wrap";
-  wrap.tabIndex = 0;
-  wrap.setAttribute("role", "region");
-  wrap.setAttribute("aria-label", caption || headers.join(", "));
-  const table = document.createElement("table");
-  table.className = "study-table";
-  const thead = document.createElement("thead");
-  const hr = document.createElement("tr");
-  for (const h of headers) {
-    const th = document.createElement("th");
-    th.scope = "col";
-    th.textContent = h;
-    hr.appendChild(th);
-  }
-  thead.appendChild(hr);
-  const tbody = document.createElement("tbody");
-  for (const cells of rows) {
-    const tr = document.createElement("tr");
-    cells.forEach((cell, cIdx) => {
-      const cellEl = document.createElement(cIdx === 0 ? "th" : "td");
-      if (cIdx === 0) cellEl.scope = "row";
-      appendRichText(cellEl, cell, { copyable: cIdx > 0 });
-      tr.appendChild(cellEl);
-    });
-    tbody.appendChild(tr);
-  }
-  table.append(thead, tbody);
-  wrap.appendChild(table);
-  return wrap;
-}
-
-function isTemplateOrNodeCommand(cmdText) {
-  if (/<[A-Za-z0-9_.:-]+>|\bYOUR_[A-Z0-9_]+\b|\.\.\./.test(cmdText)) return true;
-  if (/^\s*(?:sudo\s+)?(?:crictl|journalctl|systemctl|kubeadm|etcdutl|etcdctl)\b/.test(cmdText)) return true;
-  if (/^\s*(?:sudo\s+)?(?:vi|vim|nano)\s+\/etc\//.test(cmdText)) return true;
-  return false;
-}
-
-function isDestructiveCommand(cmdText) {
-  return /\b(delete|drain|cordon|uncordon|replace\s+--force|rm\s+-)\b/i.test(cmdText);
-}
+// lesson-modal.js — In-place contextual Study Mode Lesson overlay (reuses rich-text.js & real .study-* classes)
+import { api } from "./api.js?v=11.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
+import { renderVisualDiagram } from "./diagrams.js?v=11.0";
+import {
+  appendRichText,
+  appendBulletText,
+  buildTable,
+  makeSection,
+  makeFold,
+  makePre,
+  makeCmdRow,
+} from "./rich-text.js?v=11.0";
 
 export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   const dialog = el("workspace-lesson-modal");
@@ -192,8 +32,8 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
 
   const TAB_DEFS = [
     { id: "lesson", label: "Lesson" },
-    { id: "cheatsheet", label: "Cheat Sheet & YAML" },
-    { id: "debug", label: "Debug & Docs" },
+    { id: "cheatsheet", label: "Cheat sheet & YAML" },
+    { id: "debug", label: "Debug & docs" },
   ];
 
   function handleClose() {
@@ -204,7 +44,6 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
 
   if (dialog) {
     wireDialogBackdropDismiss(dialog, handleClose);
-    dialog.addEventListener("cancel", () => focusTerminal?.());
   }
   closeBtn?.addEventListener("click", handleClose);
   xBtn?.addEventListener("click", handleClose);
@@ -213,42 +52,6 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
     if (dialog) closeDialog(dialog);
     if (tid && onOpenCodex) onOpenCodex(tid);
   });
-
-  function makeCmdRow(cmdText, { allowRun = false } = {}) {
-    const row = document.createElement("div");
-    row.className = "study-cmd-row";
-    const code = document.createElement("code");
-    code.className = "study-cmd-code";
-    code.textContent = cmdText;
-    code.title = "Click to copy";
-    code.onclick = () => copyText(cmdText, code);
-
-    const actions = document.createElement("div");
-    actions.className = "study-cmd-actions";
-    const cp = document.createElement("button");
-    cp.type = "button";
-    cp.className = "btn sm ghost";
-    cp.append(iconEl("copy", 12), document.createTextNode("Copy"));
-    cp.onclick = () => copyText(cmdText, cp);
-    actions.appendChild(cp);
-
-    const canRun = allowRun && sendCommand && !isTemplateOrNodeCommand(cmdText) && !isDestructiveCommand(cmdText);
-    if (canRun) {
-      const run = document.createElement("button");
-      run.type = "button";
-      run.className = "btn sm";
-      run.append(iconEl("play", 11), document.createTextNode("Run"));
-      run.title = "Send command to active terminal";
-      run.onclick = () => {
-        sendCommand(cmdText);
-        toast("Sent to active terminal", "info", 1400);
-      };
-      actions.appendChild(run);
-    }
-
-    row.append(code, actions);
-    return row;
-  }
 
   function renderTopicSwitcher() {
     if (!topicsEl) return;
@@ -290,7 +93,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   function renderLessonTab(t) {
     const lesson = t.lesson;
     if (lesson?.why_it_exists) {
-      const introSec = makeSection("Why this exists & mental model");
+      const introSec = makeSection("Mental model & why it matters");
       const why = document.createElement("p");
       why.className = "study-lead";
       appendRichText(why, lesson.why_it_exists, { copyable: true });
@@ -311,32 +114,6 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
       lead.className = "study-lead";
       appendRichText(lead, t.summary, { copyable: true });
       bodyEl.appendChild(lead);
-    }
-
-    if (lesson?.building_blocks?.length) {
-      const bbSec = makeSection("Building blocks");
-      const grid = document.createElement("div");
-      grid.className = "lesson-blocks-grid";
-      for (const b of lesson.building_blocks) {
-        const item = document.createElement("div");
-        item.className = "lesson-block";
-        const term = document.createElement("div");
-        term.className = "lesson-block-term";
-        appendRichText(term, b.term);
-        const role = document.createElement("p");
-        role.className = "lesson-block-role";
-        appendRichText(role, b.role, { copyable: true });
-        item.append(term, role);
-        if (b.example) {
-          const ex = document.createElement("div");
-          ex.className = "lesson-block-ex";
-          appendRichText(ex, b.example, { copyable: true });
-          item.appendChild(ex);
-        }
-        grid.appendChild(item);
-      }
-      bbSec.appendChild(grid);
-      bodyEl.appendChild(bbSec);
     }
 
     if (lesson?.diagram) {
@@ -374,10 +151,9 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
             const hint = document.createElement("code");
             hint.className = "study-inline-code";
             hint.textContent = ann.line_hint;
-            const sep = document.createTextNode(" — ");
             const exp = document.createElement("span");
             appendRichText(exp, ann.explanation, { copyable: true });
-            li.append(hint, sep, exp);
+            li.append(hint, document.createTextNode(" — "), exp);
             ol.appendChild(li);
           }
           card.appendChild(ol);
@@ -391,7 +167,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
       const sec = makeSection("Key exam rules");
       const ul = document.createElement("ul");
       ul.className = "study-bullets";
-      for (const point of t.theory_points) {
+      for (const point of t.theory_points.slice(0, 4)) {
         const li = document.createElement("li");
         appendBulletText(li, point);
         ul.appendChild(li);
@@ -428,9 +204,15 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
 
   function renderCheatsheetTab(t) {
     if (t.cheatsheet?.length) {
-      const sec = makeSection("Exam Cheat Sheet");
+      const sec = makeSection("Exam cheat sheet");
       const list = document.createElement("ul");
       list.className = "study-cheats";
+      const onRun = sendCommand
+        ? (cmdText) => {
+            sendCommand(cmdText);
+            toast("Sent to active terminal", "info", 1400);
+          }
+        : null;
       for (const item of t.cheatsheet) {
         const li = document.createElement("li");
         li.className = "study-cheat";
@@ -445,7 +227,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
           appendRichText(note, item.note);
           label.appendChild(note);
         }
-        li.append(label, makeCmdRow(item.command, { allowRun: true }));
+        li.append(label, makeCmdRow(item.command, { allowRun: Boolean(onRun), onRun }));
         list.appendChild(li);
       }
       sec.appendChild(list);
@@ -505,7 +287,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
     if (!bodyEl) return;
     bodyEl.innerHTML = "";
     bodyEl.scrollTop = 0;
-    if (titleEl) titleEl.textContent = t.title || "Topic Lesson";
+    if (titleEl) titleEl.textContent = t.title || "Topic lesson";
     if (subEl) subEl.textContent = t.subtitle || "";
     if (metaEl) metaEl.textContent = `${t.domain} · ${t.exam_frequency || "Exam"} · ~${t.estimated_minutes || 6}m`;
 

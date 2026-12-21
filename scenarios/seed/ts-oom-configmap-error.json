@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-oom-configmap-error",
+  "title": "Recover Crashing Worker Deployment",
+  "domain": "Troubleshooting",
+  "subtopics": ["ConfigMap", "CreateContainerConfigError", "memory-limits"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Deployment `worker` in namespace `cka-ts-cfg` fails to launch its container and cannot serve traffic.\n\nPerform the following tasks:\n1. Diagnose why Deployment `worker` in namespace `cka-ts-cfg` fails to start using events and Pod description.\n2. Fix the configuration mismatch (do not remove the `APP_MODE` env var) and raise container memory limit to at least `64Mi` so the Pod runs stably.\n3. Verify Deployment `worker` has `1` ready replica.",
+  "copy_tokens": ["worker", "cka-ts-cfg", "APP_MODE", "64Mi"],
+  "docs_links": [
+    {"label": "Configure a Pod to Use a ConfigMap", "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/"}
+  ],
+  "hints": [
+    "Run `k -n cka-ts-cfg describe pod -l app=worker` and compare `configMapKeyRef.key` with `k -n cka-ts-cfg get cm worker-cfg -o yaml`.",
+    "Update the key reference to `mode` and patch `resources.limits.memory` to `64Mi`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-ts-cfg get cm worker-cfg -o yaml",
+    "k -n cka-ts-cfg describe pod -l app=worker"
+  ],
+  "setup": {
+    "namespaces": ["cka-ts-cfg"],
+    "manifests": [
+      "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: worker-cfg\n  namespace: cka-ts-cfg\ndata:\n  mode: production\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: worker\n  namespace: cka-ts-cfg\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: worker\n  template:\n    metadata:\n      labels:\n        app: worker\n    spec:\n      containers:\n      - name: worker\n        image: nginx:1.27-alpine\n        env:\n        - name: APP_MODE\n          valueFrom:\n            configMapKeyRef:\n              name: worker-cfg\n              key: app_mode\n        resources:\n          limits:\n            memory: 16Mi\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-rollout",
+      "description": "Deployment `worker` is Running and Ready",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-ts-cfg", "name": "worker", "min_ready_replicas": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-env-val",
+      "description": "Container has `APP_MODE=production` injected from ConfigMap",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-ts-cfg", "label_selector": "app=worker", "command": ["printenv", "APP_MODE"], "stdout_contains": "production"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-mem-limit",
+      "description": "Container memory limit is at least `64Mi`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "worker", "namespace": "cka-ts-cfg", "jsonpath": "{.spec.template.spec.containers[0].resources.limits.memory}", "operator": "equals", "expected": "64Mi"},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: worker-cfg\n  namespace: cka-ts-cfg\ndata:\n  mode: production\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: worker\n  namespace: cka-ts-cfg\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: worker\n  template:\n    metadata:\n      labels:\n        app: worker\n    spec:\n      containers:\n      - name: worker\n        image: nginx:1.27-alpine\n        env:\n        - name: APP_MODE\n          valueFrom:\n            configMapKeyRef:\n              name: worker-cfg\n              key: mode\n        resources:\n          limits:\n            memory: 64Mi\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-ts-cfg"]
+  },
+  "reference_solution": "Fix `configMapKeyRef.key` from `app_mode` to `mode` and update `resources.limits.memory` to `64Mi` on Deployment `worker`.",
+  "destructive": false,
+  "archetype_id": "ts-configmap-env-broken",
+  "context_command": "kubectl config use-context cka-edge"
+}

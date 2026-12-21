@@ -293,6 +293,8 @@ async def _probe_run(namespace: str, command: str, timeout: float = 35) -> tuple
             if phase in ("Succeeded", "Failed"):
                 break
             await asyncio.sleep(1.2)
+        if phase not in ("Succeeded", "Failed"):
+            return 1, f"timeout after {timeout:.0f}s waiting for probe pod (phase={phase or 'unknown'})"
         logs = await cluster.kubectl(["logs", name, "-n", namespace], timeout=12)
         return (0 if phase == "Succeeded" else 1), logs.out or logs.err
     finally:
@@ -390,10 +392,12 @@ async def chk_kubectl_jsonpath(params: dict) -> tuple[str, dict]:
     actual = res.out.strip()
     evidence["actual"] = actual
     passed = compare(actual, operator, expected)
-    if not passed and isinstance(expected, str) and expected in config.VM_NAMES:
+    if isinstance(expected, str) and expected in config.VM_NAMES:
         resolved_exp = provider.resolve_node_name(expected)
         if resolved_exp != expected:
-            passed = compare(actual, operator, resolved_exp)
+            negated = operator in ("not_contains", "not_equals", "neq")
+            resolved_pass = compare(actual, operator, resolved_exp)
+            passed = (passed and resolved_pass) if negated else (passed or resolved_pass)
     return (PASS if passed else FAIL), evidence
 
 
@@ -510,8 +514,21 @@ async def chk_host_file_contains(params: dict) -> tuple[str, dict]:
     patterns = params.get("regex_patterns") or []
     evidence = {"location": location, "path": path, "regex_patterns": patterns}
     if location == "host":
+        from pathlib import Path
+
+        allowed_roots = (
+            Path("/tmp").resolve(),
+            Path("/opt").resolve(),
+            (config.CKA_DIR / "scratch").resolve(),
+        )
         try:
-            content = open(path).read()
+            resolved_path = Path(path).resolve()
+        except OSError as exc:
+            return ERROR, {**evidence, "error": str(exc)[:200]}
+        if not any(resolved_path.is_relative_to(r) for r in allowed_roots):
+            return FAIL, {**evidence, "reason": f"host path not under allowed roots: {path}"}
+        try:
+            content = resolved_path.read_text(encoding="utf-8", errors="replace")
         except FileNotFoundError:
             return FAIL, {**evidence, "reason": "file does not exist"}
         except OSError as exc:

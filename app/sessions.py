@@ -138,6 +138,7 @@ class SessionService:
         self.engine = engine
         self.doctor = doctor
         self.terminals = terminals
+        self._session_lock = asyncio.Lock()
         self.teardown = Teardown(engine, doctor)
 
     # ------------------------------------------------------------ helpers
@@ -223,6 +224,30 @@ class SessionService:
     # ------------------------------------------------------------ create
 
     async def create(
+        self,
+        count: int,
+        *,
+        domains: list[str] | None = None,
+        difficulty: str | None = None,
+        mode: str = "study",
+        variant: str | None = None,
+        archetype_id: str | None = None,
+        allow_destructive: bool | None = None,
+        strict_psi: bool = False,
+    ) -> dict:
+        async with self._session_lock:
+            return await self._create_unlocked(
+                count,
+                domains=domains,
+                difficulty=difficulty,
+                mode=mode,
+                variant=variant,
+                archetype_id=archetype_id,
+                allow_destructive=allow_destructive,
+                strict_psi=strict_psi,
+            )
+
+    async def _create_unlocked(
         self,
         count: int,
         *,
@@ -359,7 +384,15 @@ class SessionService:
                 )
 
         first = self._items(session_id)[0]
-        await self._activate(session_id, first["id"])
+        try:
+            await self._activate(session_id, first["id"])
+        except Exception:
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE sessions SET status = 'aborted', ended_at = ? WHERE id = ?",
+                    (time.time(), session_id),
+                )
+            raise
         return await self.get(session_id)
 
     async def _activate(self, session_id: str, item_id: str) -> None:
@@ -654,6 +687,10 @@ class SessionService:
     # ------------------------------------------------------------ actions
 
     async def check(self, session_id: str) -> dict:
+        async with self._session_lock:
+            return await self._check_unlocked(session_id)
+
+    async def _check_unlocked(self, session_id: str) -> dict:
         session = self._session_row(session_id)
         if session.get("variant") == "blind_exam":
             raise SessionError(
@@ -815,6 +852,16 @@ class SessionService:
         *,
         reason_code: str = "other",
     ) -> dict:
+        async with self._session_lock:
+            return await self._retire_active_unlocked(session_id, reason, reason_code=reason_code)
+
+    async def _retire_active_unlocked(
+        self,
+        session_id: str,
+        reason: str = "reported by user",
+        *,
+        reason_code: str = "other",
+    ) -> dict:
         active = self._active_item(session_id)
         if not active:
             raise SessionError("no_active_item", "no active question in this session", 409)
@@ -845,6 +892,10 @@ class SessionService:
         return await self.get(session_id)
 
     async def select_item(self, session_id: str, item_id: str) -> dict:
+        async with self._session_lock:
+            return await self._select_item_unlocked(session_id, item_id)
+
+    async def _select_item_unlocked(self, session_id: str, item_id: str) -> dict:
         session = self._session_row(session_id)
         if session["mode"] != "mock_exam":
             raise SessionError("mode_disallowed", "free navigation is only enabled in mock_exam mode", 409)
@@ -1089,6 +1140,10 @@ class SessionService:
         return await self.get(session_id)
 
     async def next(self, session_id: str) -> dict:
+        async with self._session_lock:
+            return await self._next_unlocked(session_id)
+
+    async def _next_unlocked(self, session_id: str) -> dict:
         session = self._session_row(session_id)
         current = self._active_item(session_id)
         if not current:
@@ -1292,6 +1347,10 @@ class SessionService:
         }
 
     async def finish(self, session_id: str, *, reset: str = "fast") -> dict:
+        async with self._session_lock:
+            return await self._finish_unlocked(session_id, reset=reset)
+
+    async def _finish_unlocked(self, session_id: str, *, reset: str = "fast") -> dict:
         session = self._session_row(session_id)
         if session["status"] == "finished":
             raise SessionError("session_finished", "session already finished", 409)

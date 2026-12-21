@@ -247,6 +247,16 @@ class NamespacePool:
         finalized: list[str] = []
         if force_finalize:
             async def _maybe_fin(ns: str) -> str | None:
+                # Give healthy namespaces up to ~6s to terminate gracefully before stripping finalizers.
+                for _attempt in range(4):
+                    ph = await cluster.kubectl(
+                        ["get", "namespace", ns, "-o", "jsonpath={.status.phase}"], timeout=6
+                    )
+                    if not ph.ok:
+                        return None
+                    if (ph.out or "").strip() != "Terminating":
+                        return None
+                    await asyncio.sleep(1.5)
                 ph = await cluster.kubectl(
                     ["get", "namespace", ns, "-o", "jsonpath={.status.phase}"], timeout=6
                 )
@@ -343,11 +353,6 @@ class ScenarioEngine:
                 continue
             rendered.extend(yaml.safe_dump(doc, sort_keys=False) for doc in docs)
         return "\n---\n".join(rendered)
-
-    async def _force_finalize_namespace(self, name: str) -> bool:
-        """Remove stuck finalizers on objects and Terminating namespace."""
-        res = await force_clear_namespace_finalizers(name)
-        return bool(res.get("namespace_finalized") or res.get("objects_cleared"))
 
     async def _ensure_namespace(self, name: str, labels: list[str]) -> None:
         """Create or claim pre-warmed namespace, fast-clearing any stuck Terminating state."""
@@ -610,7 +615,7 @@ class ScenarioEngine:
         for path in paths:
             quoted = shlex.quote(path)
             lines.append(f'mkdir -p "$BK$(dirname {quoted})"')
-            lines.append(f'if [ -e {quoted} ]; then cp -a {quoted} "$BK$(dirname {quoted})/"; fi')
+            lines.append(f'if [ -e {quoted} ] && [ ! -e "$BK{path}" ]; then cp -a {quoted} "$BK$(dirname {quoted})/"; fi')
         lines.append("echo BACKUP_OK")
         return "\n".join(lines)
 

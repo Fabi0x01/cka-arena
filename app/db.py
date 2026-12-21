@@ -324,6 +324,23 @@ def init_db(auto_restore: bool = True) -> None:
             except sqlite3.OperationalError:
                 pass
         conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "  version INTEGER PRIMARY KEY,"
+            "  applied_at REAL NOT NULL"
+            ")"
+        )
+        applied = {
+            int(r[0]) for r in conn.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        import time as _time
+
+        for ver in (1,):
+            if ver not in applied:
+                conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                    (ver, _time.time()),
+                )
+        conn.execute(
             "UPDATE bank_questions SET title = json_extract(envelope_json, '$.title')"
             " WHERE title IS NULL"
         )

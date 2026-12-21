@@ -231,13 +231,46 @@ def status_report(
     return {"live": live_info, "backup": bak_info, "manifest": manifest_data}
 
 
+def create_clean_seed_backup(
+    dst_path: Path | None = None,
+    manifest_path: Path | None = None,
+) -> dict[str, Any]:
+    """Create a fresh, progress-free portable snapshot seeded strictly from scenarios/seed/*.json."""
+    from app import bank, seed
+
+    dst = dst_path or config.BACKUP_DB_PATH
+    manifest = manifest_path or config.BACKUP_MANIFEST_PATH
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp_dir = dst.parent / f".clean-seed-{os.getpid()}"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    orig_data_dir = config.DATA_DIR
+    try:
+        config.DATA_DIR = tmp_dir
+        db._WAL_INITIALIZED.clear()
+        db.init_db(auto_restore=False)
+        for _path, env in seed.load_seeds():
+            bank.publish_question(env, source="seed", state="published")
+        return create_backup(
+            src_path=tmp_dir / "cka_arena.db",
+            dst_path=dst,
+            manifest_path=manifest,
+        )
+    finally:
+        config.DATA_DIR = orig_data_dir
+        db._WAL_INITIALIZED.clear()
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else "status"
     force = "--force" in args
+    clean_bank_only = "--clean-bank-only" in args
 
     if cmd == "create":
-        meta = create_backup()
+        meta = create_clean_seed_backup() if clean_bank_only else create_backup()
         print(json.dumps(meta, indent=2))
         return 0
     if cmd == "restore":
@@ -248,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(status_report(), indent=2))
         return 0
 
-    print("usage: python -m app.backup [create | restore [--force] | status]", file=sys.stderr)
+    print("usage: python -m app.backup [create [--clean-bank-only] | restore [--force] | status]", file=sys.stderr)
     return 2
 
 

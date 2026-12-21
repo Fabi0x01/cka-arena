@@ -803,7 +803,7 @@
   }
 
   .syl-next-tag {
-    font: 500 0.68rem / 1 var(--font);
+    font: 500 0.68rem / 1 var(--sans);
     color: var(--link);
     padding: 3px 6px;
     border-radius: var(--r-sm);
@@ -834,7 +834,7 @@
     align-items: center;
     gap: 4px;
     color: var(--pass);
-    font: 500 0.72rem / 1 var(--font);
+    font: 500 0.72rem / 1 var(--sans);
   }
 
   .syl-stage-bar {
@@ -1127,18 +1127,21 @@
   .study-topic-badge.next { background: var(--accent-tint); color: var(--link); }
   .study-topic-badge.tested { background: var(--pass-tint); color: var(--pass); }
 
-  /* Lesson editorial helpers */
-  .study-section { display: flex; flex-direction: column; gap: 10px; }
-  .study-h { font-size: var(--text-md); font-weight: 600; color: var(--ink); }
-  .study-lead { font-size: var(--text-base); line-height: 1.62; color: var(--ink); max-inline-size: 72ch; }
-  .study-text { font-size: var(--text-sm); line-height: 1.58; color: var(--ink-muted); max-inline-size: 72ch; }
-  .study-expected { font-size: var(--text-xs); line-height: 1.5; color: var(--ink-muted); }
-  .study-bullets { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); line-height: 1.55; color: var(--ink-muted); max-inline-size: 72ch; }
-  .study-inline-code { padding: 1px 5px; border-radius: var(--r-xs); background: var(--code-bg); border: 1px solid var(--code-border); font: 500 0.85em var(--mono); color: var(--link); }
-  .study-inline-code.copyable { cursor: copy; }
-  .study-empty { color: var(--ink-muted); font-size: var(--text-sm); }
-  .lesson-mental-model { padding: 13px 16px; border-radius: var(--r-sm); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); background: var(--surface); font-size: var(--text-sm); line-height: 1.58; color: var(--ink); }
-  .lesson-blocks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  /* Lesson editorial helpers consolidated below (single source of truth) */
+  .tab-label-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  #review-modal.dialog-wide {
+    max-inline-size: min(960px, 94vw);
+  }
 
   /* ============================================================
      TOPBAR EXAM INDICATORS
@@ -2748,11 +2751,11 @@
   .topo-edge { fill: none; stroke: var(--accent); stroke-width: 1.8; opacity: 0.7; }
   .topo-edge.bad { stroke: var(--fail); stroke-dasharray: 5 3; }
   .topo-edge-lbl { fill: var(--ink-muted); font: 500 10px var(--mono); }
-  .topo-node-box { fill: var(--bay); stroke: var(--line-strong); stroke-width: 1.4; }
-  .topo-node.ok .topo-node-box { stroke: var(--pass-border); }
-  .topo-node.warn .topo-node-box { stroke: var(--warn); }
-  .topo-node.bad .topo-node-box { stroke: var(--fail); fill: rgba(239, 68, 68, 0.10); }
-  .topo-node.selected .topo-node-box { stroke: var(--accent); stroke-width: 2.4; }
+  .topo-svg-node-box { fill: var(--bay); stroke: var(--line-strong); stroke-width: 1.4; }
+  .topo-node.ok .topo-svg-node-box { stroke: var(--pass-border); }
+  .topo-node.warn .topo-svg-node-box { stroke: var(--warn); }
+  .topo-node.bad .topo-svg-node-box { stroke: var(--fail); fill: rgba(239, 68, 68, 0.10); }
+  .topo-node.selected .topo-svg-node-box { stroke: var(--accent); stroke-width: 2.4; }
   .topo-node-title { fill: var(--ink); font: 600 11.5px var(--mono); }
   .topo-node-sub { fill: var(--ink-muted); font: 500 10px var(--mono); }
   .topo-netpol-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

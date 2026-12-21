@@ -29,8 +29,15 @@
       "id": "chk-pvc-bound",
       "description": "PVC `cache-pvc` is Bound using `local-path`",
       "type": "pvc_bound",
-      "params": {"namespace": "cka-sc", "name": "cache-pvc", "storage_class": "local-path"},
+      "params": {"namespace": "cka-sc", "name": "cache-pvc", "storage_class": "local-path", "min_storage": "200Mi"},
       "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-pvc-mode",
+      "description": "PVC `cache-pvc` uses `ReadWriteOnce`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pvc", "name": "cache-pvc", "namespace": "cka-sc", "jsonpath": "{.spec.accessModes[0]}", "operator": "equals", "expected": "ReadWriteOnce"},
+      "weight_ratio": 0.5
     },
     {
       "id": "chk-deploy-ready",
@@ -60,5 +67,5 @@
   "reference_solution": "Create `cache-pvc` using `storageClassName: local-path` and mount it at `/data` inside Deployment `cache`.",
   "destructive": false,
   "archetype_id": "st-pvc-local-path",
-  "context_command": "kubectl config use-context cka"
+  "context_command": "kubectl config use-context cka-edge"
 }

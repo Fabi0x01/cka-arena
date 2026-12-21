@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-apiserver-etcd-flag",
+  "title": "Restore Unreachable Cluster API Endpoint",
+  "domain": "Troubleshooting",
+  "subtopics": ["kube-apiserver", "static-pods", "etcd", "crictl"],
+  "difficulty": "killer_hardcore",
+  "weight": 10,
+  "estimated_minutes": 7,
+  "prompt": "Following a maintenance change on `controlplane`, `kubectl` commands fail to reach the cluster API server on port `6443`.\n\nPerform the following tasks:\n1. Connect to `controlplane` and diagnose why the control-plane API container fails to stay running using container runtime logs (`crictl`).\n2. Correct the misconfigured endpoint port in `/etc/kubernetes/manifests/kube-apiserver.yaml` so the API server reconnects to local etcd cleanly.\n3. Verify `/readyz` responds `ok` and cluster nodes report `Ready`.",
+  "copy_tokens": ["controlplane", "6443", "/etc/kubernetes/manifests/kube-apiserver.yaml", "/readyz", "Ready"],
+  "docs_links": [
+    {"label": "Troubleshooting Clusters", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/"}
+  ],
+  "hints": [
+    "Use `sudo crictl ps -a | grep kube-apiserver` and `sudo crictl logs <container-id>` on `controlplane` to read startup errors when kubectl cannot connect.",
+    "Check `--etcd-servers` in `/etc/kubernetes/manifests/kube-apiserver.yaml`; client traffic listens on port `2379`, not peer port `2380`."
+  ],
+  "fast_solution_commands": [
+    "ssh controlplane 'sudo crictl ps -a | grep kube-apiserver'",
+    "ssh controlplane 'sudo sed -i \"s|:2380|:2379|g\" /etc/kubernetes/manifests/kube-apiserver.yaml'"
+  ],
+  "setup": {
+    "namespaces": ["cka-ts-api"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api-check\n  namespace: cka-ts-api\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: api-check\n  template:\n    metadata:\n      labels:\n        app: api-check\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: api-check-svc\n  namespace: cka-ts-api\nspec:\n  selector:\n    app: api-check\n  ports:\n  - port: 80\n    targetPort: 80\n"
+    ],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": ["/etc/kubernetes/manifests/kube-apiserver.yaml"],
+        "command": "sed -i 's|\\(--etcd-servers=[^ \"]*\\):2379|\\1:2380|' /etc/kubernetes/manifests/kube-apiserver.yaml"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-api-etcd-port",
+      "description": "`/etc/kubernetes/manifests/kube-apiserver.yaml` points `--etcd-servers` to port `2379`",
+      "type": "host_file_contains",
+      "params": {"location": "controlplane", "path": "/etc/kubernetes/manifests/kube-apiserver.yaml", "regex_patterns": ["--etcd-servers=.*:2379"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-apiserver-ready",
+      "description": "Control-plane API pod is Running and Ready",
+      "type": "pod_status_ready",
+      "params": {"namespace": "kube-system", "label_selector": "component=kube-apiserver", "min_ready": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-cp-ready",
+      "description": "Node `controlplane` reports `Ready=True`",
+      "type": "node_status_ready",
+      "params": {"node_name": "controlplane"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-svc-ep",
+      "description": "Service `api-check-svc` in `cka-ts-api` has ready endpoints",
+      "type": "service_endpoints_ready",
+      "params": {"namespace": "cka-ts-api", "service_name": "api-check-svc", "min_ready_addresses": 1},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": ["/etc/kubernetes/manifests/kube-apiserver.yaml"],
+        "command": "sed -i 's|\\(--etcd-servers=[^ \"]*\\):2380|\\1:2379|' /etc/kubernetes/manifests/kube-apiserver.yaml && for i in $(seq 1 35); do kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz >/dev/null 2>&1 && break; sleep 2; done"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-ts-api"],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "sed -i 's|\\(--etcd-servers=[^ \"]*\\):2380|\\1:2379|' /etc/kubernetes/manifests/kube-apiserver.yaml"
+      }
+    ]
+  },
+  "reference_solution": "Inspect `crictl ps -a` / `crictl logs` on `controlplane`, then change `--etcd-servers` back from port `2380` to `2379` in `/etc/kubernetes/manifests/kube-apiserver.yaml`.",
+  "destructive": true,
+  "archetype_id": "ts-static-pod-manifest",
+  "context_command": "kubectl config use-context cka",
+  "ssh_target": "controlplane"
+}

@@ -359,10 +359,12 @@ class GenerationPipeline:
             self._db_request(request_id, request, "running")
             self._update(job_id, "A", "normalizing request & planning curriculum slots")
             normalized = await self._normalize(request)
-            topology, avail_addons = await asyncio.gather(
-                self._topology(),
-                self._addons_available(),
-            )
+            try:
+                raw_addons = await self.doctor.addons()
+            except Exception:
+                raw_addons = []
+            topology = await self._topology(raw_addons=raw_addons)
+            avail_addons = self._extract_available_addons(raw_addons)
             slots = planner.plan_slots(
                 domains=normalized.domains,
                 difficulty=normalized.difficulty,
@@ -586,8 +588,8 @@ class GenerationPipeline:
         gate_errs = await validate_gates(polished, archetype=arch, require_pedagogy=True)
         if gate_errs:
             return {"ok": False, "error": "gates: " + " | ".join(gate_errs)[:400]}
-        verdict, issues, _rev_meta = await self._review(polished, polished.difficulty)
-        q_report = self._last_review_report or {}
+        verdict, issues, _rev_meta, q_report = await self._review(polished, polished.difficulty)
+        q_report = q_report or {}
         q_score = q_report.get("quality_score")
         probe_out = await self._probe_retry_detailed(polished, job_id=None, scenario=1, total=1)
         if not probe_out.ok:
@@ -714,10 +716,11 @@ class GenerationPipeline:
             )
             return fallback
 
-    async def _topology(self) -> str:
+    async def _topology(self, *, raw_addons: list[dict] | None = None) -> str:
         nodes = await cluster.get_nodes()
         version = await self._k8s_version()
-        addons = [f"{a['name']}={a['status']}" for a in await self.doctor.addons()]
+        addons_list = raw_addons if raw_addons is not None else await self.doctor.addons()
+        addons = [f"{a['name']}={a['status']}" for a in addons_list]
         node_lines = "\n".join(
             f"- {n['name']} (ready={n['ready']}, internalIP={n['internal_ip']})" for n in nodes
         ) or "- controlplane, node01, node02"
@@ -738,11 +741,8 @@ class GenerationPipeline:
                 pass
         return "v1.37.2"
 
-    async def _addons_available(self) -> set[str]:
-        try:
-            addons = await self.doctor.addons()
-        except Exception:
-            return set()
+    @staticmethod
+    def _extract_available_addons(addons: list[dict]) -> set[str]:
         available: set[str] = set()
         for addon in addons:
             if addon.get("status") != "present":
@@ -756,11 +756,19 @@ class GenerationPipeline:
                 available.add("etcdctl")
             elif "metrics" in name:
                 available.add("metrics-server")
-            elif "network_policy" in name:
-                available.add("network_policy")
-            elif "local_path" in name:
+            elif "local-path" in name or "local_path" in name or "storage" in name:
                 available.add("local-path")
+            elif "network" in name or "weave" in name or "calico" in name:
+                available.add("network-policy")
+                available.add("network_policy")
         return available
+
+    async def _addons_available(self) -> set[str]:
+        try:
+            addons = await self.doctor.addons()
+        except Exception:
+            return set()
+        return self._extract_available_addons(addons)
 
     # ------------------------------------------------------------ stages B/D/C/E
 
@@ -805,8 +813,8 @@ class GenerationPipeline:
                 "blueprint": slot_plan.incident.guidance,
             }
 
-        hard_tier = request.difficulty in ("killer_hardcore", "boss_fight")
-        if hard_tier and "complete" not in getattr(self.client, "__dict__", {}):
+        # Run Architect (B1) only for boss_fight to cut tokens & latency on standard/hardcore slots
+        if request.difficulty == "boss_fight" and "complete" not in getattr(self.client, "__dict__", {}):
             arch_bp = await self._architect(job_id, topology, slot_brief, request)
             if arch_bp:
                 slot_brief["architect_blueprint"] = arch_bp
@@ -933,9 +941,13 @@ class GenerationPipeline:
                 continue
             self._update(job_id, "D", "gates passed", scenario=index + 1, total=request.count)
 
-            self._last_review_report = None
-            verdict, issues, review_meta = await self._review(envelope, request.difficulty)
-            rev_report = self._last_review_report or {}
+            rev_tuple = await self._review(envelope, request.difficulty)
+            if len(rev_tuple) == 4:
+                verdict, issues, review_meta, rev_report = rev_tuple
+            else:
+                verdict, issues, review_meta = rev_tuple
+                rev_report = {}
+            rev_report = rev_report or {}
             q_score = rev_report.get("quality_score")
             blockers = rev_report.get("blockers") or []
             if q_score is not None:
@@ -1102,7 +1114,7 @@ class GenerationPipeline:
 
     async def _review(
         self, envelope: ScenarioEnvelope, difficulty: str
-    ) -> tuple[str, list[str], dict]:
+    ) -> tuple[str, list[str], dict, dict | None]:
         try:
             text, meta = await self.client.complete(
                 [
@@ -1121,7 +1133,7 @@ class GenerationPipeline:
             issues = list(dict.fromkeys([*blockers, *raw_issues]))[:6]
             q_score_raw = data.get("quality_score")
             q_score = max(0, min(100, int(q_score_raw))) if q_score_raw is not None else (85 if verdict == "approve" else 65)
-            self._last_review_report = {
+            report = {
                 "verdict": verdict,
                 "quality_score": q_score,
                 "scores": data.get("scores") or {},
@@ -1130,10 +1142,9 @@ class GenerationPipeline:
                 "task_map": data.get("task_map") or {},
                 "issues": issues,
             }
-            return verdict, issues, meta
+            return verdict, issues, meta, report
         except Exception as exc:
-            self._last_review_report = None
-            return "approve", [], {"provider": "-", "model": f"review-error:{type(exc).__name__}"}
+            return "approve", [], {"provider": "-", "model": f"review-error:{type(exc).__name__}"}, None
 
     async def _repair(
         self,

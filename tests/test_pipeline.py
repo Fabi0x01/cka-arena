@@ -156,7 +156,7 @@ def test_gates_reject_solution_command_with_local_file() -> None:
         solution={"manifests": [], "commands": ["kubectl -n cka-gen apply -f api-svc.yaml"]}
     )
     errors = asyncio.run(make_pipeline()._gates(env))
-    assert any("arquivo local" in error for error in errors), errors
+    assert any("local file" in error for error in errors), errors
 
 
 def test_job_state_tracks_scenarios_and_current_step() -> None:
@@ -317,7 +317,7 @@ def test_apply_setup_waits_out_terminating_namespace(monkeypatch) -> None:
     monkeypatch.setattr("app.scenario_engine.cluster.kubectl", fake_kubectl)
     engine = ScenarioEngine()
     asyncio.run(engine.apply_setup(make_envelope()))
-    assert seen.count("get namespace") == 4     # esperou o Terminating sumir
+    assert seen.count("get namespace") == 3     # 2x Terminating + 1x NotFound
     assert seen.count("create namespace") == 1  # criou só depois
 
 
@@ -363,7 +363,7 @@ def test_gates_reject_kubectl_inside_node_commands() -> None:
         "node_commands": [{"node": "node01", "command": "kubectl get pods", "sudo": False}],
     })
     errors = asyncio.run(make_pipeline()._gates(env))
-    assert any("node_command não pode usar kubectl" in e for e in errors), errors
+    assert any("node_command cannot use kubectl" in e for e in errors), errors
 
 
 def test_auto_sudo_uplifts_system_path_mutations() -> None:
@@ -471,7 +471,7 @@ def test_namespace_gate_requires_declared_namespaces() -> None:
     assert any("undeclared" in e for e in errors), errors
 
 
-def test_probe_reports_infra_failure_kind() -> None:
+def test_probe_reports_infra_failure_kind(monkeypatch) -> None:
     pipeline = make_pipeline()
 
     class FakeEngine:
@@ -482,7 +482,19 @@ def test_probe_reports_infra_failure_kind() -> None:
                     "results": [{"check_id": "c1", "status": "ERROR", "description": "x"}]}
         async def cleanup(self, env): return {"ok": True}
 
+    async def fast_sleep(_s):
+        return None
+
+    clock = {"t": 0.0}
+
+    def fake_monotonic():
+        clock["t"] += 15.0
+        return clock["t"]
+
+    monkeypatch.setattr("app.pipeline.prober.asyncio.sleep", fast_sleep)
+    monkeypatch.setattr("app.pipeline.prober.time.monotonic", fake_monotonic)
     pipeline.engine = FakeEngine()  # type: ignore[assignment]
+    pipeline.prober.engine = pipeline.engine
     ok, detail, kind = asyncio.run(pipeline._probe_locked(make_envelope()))
     assert not ok and kind == "infra", (ok, detail, kind)
 

@@ -43,6 +43,20 @@
       "weight_ratio": 1.0
     },
     {
+      "id": "chk-can-get-pods",
+      "description": "User `jane-cka` can get pods in `cka-csr`",
+      "type": "kubectl_auth_can_i",
+      "params": {"verb": "get", "resource": "pods", "user": "jane-cka", "namespace": "cka-csr", "target_namespace": "cka-csr", "expected_allowed": true},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-can-create-pods",
+      "description": "User `jane-cka` can create pods in `cka-csr`",
+      "type": "kubectl_auth_can_i",
+      "params": {"verb": "create", "resource": "pods", "user": "jane-cka", "namespace": "cka-csr", "target_namespace": "cka-csr", "expected_allowed": true},
+      "weight_ratio": 0.5
+    },
+    {
       "id": "chk-cannot-delete-pods",
       "description": "User `jane-cka` cannot delete pods in `cka-csr`",
       "type": "kubectl_auth_can_i",
@@ -75,5 +89,5 @@
   "reference_solution": "Approve `dev-cka-csr`, create Role `dev-pod-ops`, and bind it to User `jane-cka`.",
   "destructive": false,
   "archetype_id": "ca-csr-user-auth",
-  "context_command": "kubectl config use-context cka"
+  "context_command": "kubectl config use-context cka-ops"
 }

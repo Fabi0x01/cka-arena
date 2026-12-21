@@ -15,7 +15,6 @@
   "copy_tokens": [
     "node01",
     "NotReady",
-    "kubelet",
     "Ready"
   ],
   "docs_links": [

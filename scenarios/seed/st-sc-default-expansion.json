@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-st-sc-default-expansion",
+  "title": "Define Retain StorageClass with Volume Expansion",
+  "domain": "Storage",
+  "subtopics": ["StorageClass", "reclaimPolicy", "allowVolumeExpansion"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "Storage team policy requires a dedicated expandable StorageClass for stateful workloads without changing the cluster's default class.\n\nPerform the following tasks:\n1. Create StorageClass `cka-retain-expand` using provisioner `rancher.io/local-path` with `reclaimPolicy: Retain`, `volumeBindingMode: WaitForFirstConsumer`, and `allowVolumeExpansion: true`.\n2. Do NOT mark `cka-retain-expand` as default (`is-default-class` must remain absent or `false`).",
+  "copy_tokens": ["cka-retain-expand", "rancher.io/local-path", "Retain", "WaitForFirstConsumer"],
+  "docs_links": [
+    {"label": "Storage Classes", "url": "https://kubernetes.io/docs/concepts/storage/storage-classes/"}
+  ],
+  "hints": [
+    "Set `reclaimPolicy: Retain`, `volumeBindingMode: WaitForFirstConsumer`, and `allowVolumeExpansion: true` on the `storage.k8s.io/v1` StorageClass.",
+    "Check existing classes with `k get sc` to confirm provisioner naming and default class annotations."
+  ],
+  "fast_solution_commands": [
+    "k get sc",
+    "k apply -f cka-retain-expand.yaml"
+  ],
+  "setup": {
+    "namespaces": [],
+    "manifests": []
+  },
+  "checks": [
+    {
+      "id": "chk-reclaim-retain",
+      "description": "StorageClass `cka-retain-expand` uses `reclaimPolicy: Retain`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "storageclass", "name": "cka-retain-expand", "jsonpath": "{.reclaimPolicy}", "operator": "equals", "expected": "Retain"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-binding-mode",
+      "description": "StorageClass uses `volumeBindingMode: WaitForFirstConsumer`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "storageclass", "name": "cka-retain-expand", "jsonpath": "{.volumeBindingMode}", "operator": "equals", "expected": "WaitForFirstConsumer"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-expand",
+      "description": "StorageClass enables `allowVolumeExpansion: true`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "storageclass", "name": "cka-retain-expand", "jsonpath": "{.allowVolumeExpansion}", "operator": "equals", "expected": "true"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: cka-retain-expand\nprovisioner: rancher.io/local-path\nreclaimPolicy: Retain\nvolumeBindingMode: WaitForFirstConsumer\nallowVolumeExpansion: true\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": [],
+    "commands": [
+      "kubectl delete storageclass cka-retain-expand --ignore-not-found"
+    ]
+  },
+  "reference_solution": "Create `storage.k8s.io/v1` StorageClass `cka-retain-expand` with `reclaimPolicy: Retain`, `volumeBindingMode: WaitForFirstConsumer`, and `allowVolumeExpansion: true`.",
+  "destructive": false,
+  "archetype_id": "st-reclaim-policy-retain",
+  "context_command": "kubectl config use-context cka-ops"
+}

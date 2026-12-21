@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-quota-limitrange-security",
+  "title": "Enforce ResourceQuota & Non-Root Pod Hardening",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["ResourceQuota", "LimitRange", "SecurityContext"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Namespace `cka-sec-quota` enforces a strict `ResourceQuota` named `team-quota`, and workload `secure-app` must comply with both resource accounting and non-root security hardening.\n\nPerform the following tasks:\n1. Create Deployment `secure-app` in namespace `cka-sec-quota` (`1` replica, `busybox:1.36`, `[\"sh\", \"-c\", \"sleep 3600\"]`) with requests `cpu: 100m`, `memory: 64Mi` and limits `cpu: 200m`, `memory: 128Mi`.\n2. Set `securityContext` (`runAsNonRoot: true`, `runAsUser: 1000`, `allowPrivilegeEscalation: false`) and confirm `1` replica is `Ready`.",
+  "copy_tokens": ["cka-sec-quota", "team-quota", "secure-app", "busybox:1.36", "1000"],
+  "docs_links": [
+    {"label": "Resource Quotas", "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/"},
+    {"label": "Configure a Security Context", "url": "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"}
+  ],
+  "hints": [
+    "Inspect `k -n cka-sec-quota describe quota team-quota` to confirm required request/limit fields.",
+    "Container `securityContext` holds `allowPrivilegeEscalation: false`; `runAsNonRoot: true` and `runAsUser: 1000` can sit on pod or container `securityContext`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-sec-quota describe quota team-quota",
+    "k apply -f secure-app.yaml"
+  ],
+  "setup": {
+    "namespaces": ["cka-sec-quota"],
+    "manifests": [
+      "apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: team-quota\n  namespace: cka-sec-quota\nspec:\n  hard:\n    requests.cpu: \"1\"\n    requests.memory: 512Mi\n    limits.cpu: \"2\"\n    limits.memory: 1Gi\n    pods: \"4\"\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-deploy-ready",
+      "description": "Deployment `secure-app` is Ready",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-sec-quota", "name": "secure-app", "min_ready_replicas": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-nonroot",
+      "description": "Container runs as non-root UID 1000",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "secure-app", "namespace": "cka-sec-quota", "jsonpath": "{.spec.template.spec.containers[0].securityContext.runAsNonRoot}", "operator": "equals", "expected": "true"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-no-privesc",
+      "description": "Container sets `allowPrivilegeEscalation: false`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "secure-app", "namespace": "cka-sec-quota", "jsonpath": "{.spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation}", "operator": "equals", "expected": "false"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: secure-app\n  namespace: cka-sec-quota\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: secure-app\n  template:\n    metadata:\n      labels:\n        app: secure-app\n    spec:\n      containers:\n      - name: app\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"sleep 3600\"]\n        resources:\n          requests:\n            cpu: 100m\n            memory: 64Mi\n          limits:\n            cpu: 200m\n            memory: 128Mi\n        securityContext:\n          runAsNonRoot: true\n          runAsUser: 1000\n          allowPrivilegeEscalation: false\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-sec-quota"]
+  },
+  "reference_solution": "Create Deployment `secure-app` with explicit CPU/memory requests & limits and non-root `securityContext` (`runAsNonRoot: true`, `runAsUser: 1000`, `allowPrivilegeEscalation: false`).",
+  "destructive": false,
+  "archetype_id": "wl-securitycontext-nonroot",
+  "context_command": "kubectl config use-context cka"
+}

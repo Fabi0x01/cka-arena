@@ -58,11 +58,9 @@ export function iconSvg(name, size = 16) {
 }
 
 export function iconEl(name, size = 16) {
-  const span = document.createElement("span");
-  span.className = "ico";
-  span.style.display = "inline-flex";
-  span.style.alignItems = "center";
-  span.style.lineHeight = "0";
-  span.innerHTML = iconSvg(name, size);
-  return span.firstElementChild;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = iconSvg(name, size);
+  const svg = tpl.content.firstElementChild;
+  svg.classList.add("ico");
+  return svg;
 }

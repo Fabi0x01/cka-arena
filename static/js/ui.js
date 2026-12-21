@@ -1,5 +1,5 @@
 // ui.js — native <dialog> top-layer helpers, toast with SVG icons, confirmDialog, clipboard
-import { iconEl } from "./icons.js?v=10.0";
+import { iconEl } from "./icons.js?v=11.0";
 
 export const el = (id) => document.getElementById(id);
 
@@ -47,7 +47,9 @@ export function openDialog(dialog) {
 }
 
 export function wireDialogBackdropDismiss(dialog, onDismiss) {
-  if (!dialog || dialog._backdropWired) return;
+  if (!dialog) return;
+  dialog._onDismiss = onDismiss || null;
+  if (dialog._backdropWired) return;
   dialog._backdropWired = true;
   if (!("closedBy" in HTMLDialogElement.prototype)) {
     const outside = (e) => {
@@ -58,14 +60,14 @@ export function wireDialogBackdropDismiss(dialog, onDismiss) {
     dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
     dialog.addEventListener("pointerup", (e) => {
       if (pressedOutside && outside(e)) {
-        if (onDismiss) onDismiss();
+        if (dialog._onDismiss) dialog._onDismiss();
         else closeDialog(dialog);
       }
     });
   }
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
-    if (onDismiss) onDismiss();
+    if (dialog._onDismiss) dialog._onDismiss();
     else closeDialog(dialog);
   });
 }

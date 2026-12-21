@@ -20,7 +20,7 @@
     /* Ink hierarchy */
     --ink: #EDF2F7;
     --ink-muted: #94A3B8;
-    --ink-faint: #64748B;
+    --ink-faint: #8494A7;
 
     /* Official Kubernetes Blue */
     --accent: #326CE5;
@@ -143,7 +143,7 @@
 
     --ink: #111827;
     --ink-muted: #4B5563;
-    --ink-faint: #6B7280;
+    --ink-faint: #59606E;
 
     --accent: #326CE5;
     --accent-fg: #FFFFFF;

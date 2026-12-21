@@ -1,7 +1,7 @@
 [project]
 name = "cka-arena"
 version = "0.1.0"
-description = "CKA Arena — simulador local de exames CKA com terminal no browser e cluster Multipass gerenciado"
+description = "CKA Arena — local CKA exam simulator with embedded terminal and managed Multipass/kind cluster"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

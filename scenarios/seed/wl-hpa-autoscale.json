@@ -17,8 +17,7 @@
     "Use `kubectl -n cka-hpa autoscale deployment api --cpu-percent=70 --min=2 --max=5` or apply an `autoscaling/v2` YAML."
   ],
   "fast_solution_commands": [
-    "k -n cka-hpa autoscale deployment api --cpu-percent=70 --min=2 --max=5",
-    "k -n cka-hpa patch hpa api-hpa --type=merge -p '{\"metadata\":{\"name\":\"api-hpa\"}}'"
+    "k -n cka-hpa autoscale deployment api --cpu-percent=70 --min=2 --max=5 --dry-run=client -o yaml | sed 's/name: api$/name: api-hpa/' | k apply -f -"
   ],
   "setup": {
     "namespaces": ["cka-hpa"],
@@ -36,9 +35,23 @@
     },
     {
       "id": "chk-hpa-min-max",
-      "description": "HPA minReplicas=2 and maxReplicas=5",
+      "description": "HPA maxReplicas=5",
       "type": "kubectl_jsonpath",
       "params": {"kind": "hpa", "name": "api-hpa", "namespace": "cka-hpa", "jsonpath": "{.spec.maxReplicas}", "operator": "equals_int", "expected": 5},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-hpa-min",
+      "description": "HPA minReplicas=2",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "hpa", "name": "api-hpa", "namespace": "cka-hpa", "jsonpath": "{.spec.minReplicas}", "operator": "equals_int", "expected": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-hpa-cpu-target",
+      "description": "HPA target average CPU utilization is 70%",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "hpa", "name": "api-hpa", "namespace": "cka-hpa", "jsonpath": "{.spec.metrics[0].resource.target.averageUtilization}", "operator": "equals_int", "expected": 70},
       "weight_ratio": 1.0
     },
     {

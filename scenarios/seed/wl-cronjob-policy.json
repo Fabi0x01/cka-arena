@@ -27,10 +27,24 @@
   "checks": [
     {
       "id": "chk-cj-policy",
-      "description": "CronJob `log-rotate` sets concurrencyPolicy Forbid and historyLimit 2",
+      "description": "CronJob `log-rotate` sets concurrencyPolicy Forbid",
       "type": "kubectl_jsonpath",
       "params": {"kind": "cronjob", "name": "log-rotate", "namespace": "cka-cron", "jsonpath": "{.spec.concurrencyPolicy}", "operator": "equals", "expected": "Forbid"},
       "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-cj-history",
+      "description": "CronJob `log-rotate` sets successfulJobsHistoryLimit 2",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "cronjob", "name": "log-rotate", "namespace": "cka-cron", "jsonpath": "{.spec.successfulJobsHistoryLimit}", "operator": "equals_int", "expected": 2},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-cj-schedule",
+      "description": "CronJob `log-rotate` uses schedule `*/15 * * * *`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "cronjob", "name": "log-rotate", "namespace": "cka-cron", "jsonpath": "{.spec.schedule}", "operator": "equals", "expected": "*/15 * * * *"},
+      "weight_ratio": 0.5
     },
     {
       "id": "chk-job-done",
@@ -54,5 +68,5 @@
   "reference_solution": "Apply the CronJob manifest with `concurrencyPolicy: Forbid`, then run `kubectl create job --from=cronjob/log-rotate log-rotate-now`.",
   "destructive": false,
   "archetype_id": "wl-cronjob-policy",
-  "context_command": "kubectl config use-context cka"
+  "context_command": "kubectl config use-context cka-ops"
 }

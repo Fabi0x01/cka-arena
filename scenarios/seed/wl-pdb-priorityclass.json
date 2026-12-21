@@ -55,6 +55,13 @@
       "type": "kubectl_jsonpath",
       "params": {"kind": "pdb", "name": "payment-api-pdb", "namespace": "cka-pdb", "jsonpath": "{.spec.minAvailable}", "operator": "equals_int", "expected": 1},
       "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-pdb-selector",
+      "description": "PodDisruptionBudget `payment-api-pdb` selects `app=payment-api`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pdb", "name": "payment-api-pdb", "namespace": "cka-pdb", "jsonpath": "{.spec.selector.matchLabels.app}", "operator": "equals", "expected": "payment-api"},
+      "weight_ratio": 0.5
     }
   ],
   "solution": {
@@ -75,5 +82,5 @@
   "reference_solution": "Create PriorityClass `pc-cka-pdb-high`, patch Deployment `payment-api` to reference it, and create PodDisruptionBudget `payment-api-pdb`.",
   "destructive": false,
   "archetype_id": "wl-pdb-priorityclass",
-  "context_command": "kubectl config use-context cka"
+  "context_command": "kubectl config use-context cka-ops"
 }

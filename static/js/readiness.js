@@ -1,8 +1,8 @@
-// readiness.js — Orbital Threshold Scale Bar, 15-Min Daily FSRS Workout, Drills & Filterable 67-Archetype Skill Tree
-import { api } from "./api.js?v=10.0";
-import { el, toast, confirmDialog } from "./ui.js?v=10.0";
-import { openExamReview } from "./review.js?v=10.0";
-import { openFsrsDrillModal } from "./drills.js?v=10.0";
+// readiness.js — Exam Readiness Dashboard, 15-Min Daily FSRS Workout, Drills & Filterable 71-Archetype Skill Tree
+import { api } from "./api.js?v=11.0";
+import { el, toast, confirmDialog } from "./ui.js?v=11.0";
+import { openExamReview } from "./review.js?v=11.0";
+import { openFsrsDrillModal } from "./drills.js?v=11.0";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",
@@ -403,7 +403,7 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
       const go = document.createElement("button");
       go.type = "button";
       go.className = "btn sm ghost";
-      go.textContent = item.action_type === "codex_topic" ? "Study Codex" : "Practice";
+      go.textContent = item.action_type === "codex_topic" ? "Open lesson" : "Practice";
       go.onclick = () => triggerMissionAction(item);
       row.append(text, go);
       card.appendChild(row);
@@ -482,7 +482,7 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
     badge.className = `pill ${gate.certified ? "pass" : gate.consecutive_passes > 0 ? "warn" : ""}`;
     badge.textContent = gate.certified
       ? "CERTIFIED READY (3/3)"
-      : `STREAK ${gate.consecutive_passes}/${gate.required_consecutive}`;
+      : `Streak ${gate.consecutive_passes}/${gate.required_consecutive}`;
     head.append(titleWrap, badge);
     card.appendChild(head);
 
@@ -599,10 +599,10 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
       renderCertificationGate(data.certification_gate);
       const badgeCls = data.verdict === "go" ? "pass" : data.verdict === "almost" ? "warn" : "bad";
       const verdictText = data.verdict === "go"
-        ? "READY FOR CKA EXAM"
+        ? "Ready for CKA exam"
         : data.verdict === "almost"
-          ? "ALMOST READY"
-          : "BUILDING FOUNDATION";
+          ? "Almost ready"
+          : "Building foundation";
       const score = Math.max(0, Math.min(100, Number(data.readiness_score || 0)));
 
       summaryEl.innerHTML = "";
@@ -691,7 +691,15 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
             const tr = document.createElement("tr");
             tr.className = "clickable";
             tr.title = "Click to inspect full post-exam review";
+            tr.tabIndex = 0;
+            tr.setAttribute("role", "button");
             tr.onclick = () => openExamReview(m.id, { onOpenCodex });
+            tr.onkeydown = (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openExamReview(m.id, { onOpenCodex });
+              }
+            };
             const tdTitle = document.createElement("td");
             tdTitle.textContent = m.title;
             const tdVar = document.createElement("td");
@@ -712,7 +720,11 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
       renderDomainFilters(data.skill_tree);
       renderSkillTree();
     } catch (error) {
-      summaryEl.innerHTML = `<div class="row error">${error.message}</div>`;
+      summaryEl.innerHTML = "";
+      const errRow = document.createElement("div");
+      errRow.className = "row error";
+      errRow.textContent = error?.message || "Failed to load readiness.";
+      summaryEl.appendChild(errRow);
     }
   }
 

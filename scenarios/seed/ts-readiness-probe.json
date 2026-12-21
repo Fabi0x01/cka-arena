@@ -1,7 +1,7 @@
 {
   "schema_version": "1.2",
   "id": "seed-ts-readiness-probe",
-  "title": "Fix a Failing Readiness Probe",
+  "title": "Restore Unreachable Service Backend",
   "domain": "Troubleshooting",
   "subtopics": [
     "readinessProbe",
@@ -14,7 +14,6 @@
   "copy_tokens": [
     "web",
     "cka-ts-ready",
-    "readinessProbe",
     "Ready",
     "nginx:1.27-alpine"
   ],

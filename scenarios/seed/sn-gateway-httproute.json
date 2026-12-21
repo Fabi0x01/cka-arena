@@ -68,7 +68,7 @@
     },
     {
       "id": "chk-backend",
-      "description": "Route backend is Service `web-svc` on port 80",
+      "description": "Route backend is Service `web-svc`",
       "type": "kubectl_jsonpath",
       "params": {
         "kind": "httproute",
@@ -80,6 +80,34 @@
       },
       "failure_hint": "Point the rule backendRef at web-svc port 80.",
       "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-backend-port",
+      "description": "Route backend port is `80`",
+      "type": "kubectl_jsonpath",
+      "params": {
+        "kind": "httproute",
+        "name": "web-route",
+        "namespace": "cka-gw",
+        "jsonpath": "{.spec.rules[0].backendRefs[0].port}",
+        "operator": "equals_int",
+        "expected": 80
+      },
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-path-match",
+      "description": "Route matches path `/`",
+      "type": "kubectl_jsonpath",
+      "params": {
+        "kind": "httproute",
+        "name": "web-route",
+        "namespace": "cka-gw",
+        "jsonpath": "{.spec.rules[0].matches[0].path.value}",
+        "operator": "equals",
+        "expected": "/"
+      },
+      "weight_ratio": 0.5
     },
     {
       "id": "chk-accepted",
@@ -111,7 +139,7 @@
   "reference_solution": "Create the HTTPRoute.\n```yaml\napiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata: {name: web-route, namespace: cka-gw}\nspec:\n  parentRefs: [{name: edge}]\n  hostnames: [\"web.example.com\"]\n  rules:\n  - matches: [{path: {type: PathPrefix, value: /}}]\n    backendRefs: [{name: web-svc, port: 80}]\n```",
   "destructive": false,
   "archetype_id": "sn-gateway-httproute",
-  "context_command": "kubectl config use-context cka",
+  "context_command": "kubectl config use-context cka-edge",
   "hints": [
     "List existing Gateways and GatewayClasses with `k -n cka-gw get gateway` and check Service ports with `k -n cka-gw get svc`.",
     "Create an HTTPRoute in `cka-gw` referencing the Gateway in `parentRefs` and backend Service `web-svc` on port 80."

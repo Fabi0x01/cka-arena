@@ -1,9 +1,18 @@
 // study.js — Study Path 3.0: Guided 6-Module Course, Visual SVG Diagrams, Annotated Worked Examples & 1-Click Live Sandbox Labs
-import { api } from "./api.js?v=10.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
-import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=10.0";
-import { renderVisualDiagram } from "./diagrams.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
+import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=11.0";
+import { renderVisualDiagram } from "./diagrams.js?v=11.0";
+import {
+  appendCodeTokens,
+  appendRichText,
+  appendBulletText,
+  buildTable,
+  isTemplateOrNodeCommand,
+  isDestructiveCommand,
+  makeSection,
+} from "./rich-text.js?v=11.0";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
@@ -76,143 +85,6 @@ export function initStudy({
   if (drillDialog) {
     wireDialogBackdropDismiss(drillDialog, () => closeDialog(drillDialog));
     el("study-drill-close")?.addEventListener("click", () => closeDialog(drillDialog));
-  }
-
-  function appendCodeTokens(parent, text, { copyable = false } = {}) {
-    const segs = String(text || "").split(/(`[^`]+`)/g);
-    for (const seg of segs) {
-      if (!seg) continue;
-      if (seg.startsWith("`") && seg.endsWith("`") && seg.length > 2) {
-        const raw = seg.slice(1, -1);
-        const code = document.createElement("code");
-        code.className = copyable ? "study-inline-code copyable" : "study-inline-code";
-        code.textContent = raw;
-        if (copyable) {
-          code.title = "Click to copy";
-          code.onclick = () => copyText(raw, code);
-        }
-        parent.appendChild(code);
-      } else {
-        parent.appendChild(document.createTextNode(seg));
-      }
-    }
-  }
-
-  function appendRichText(parent, text, { copyable = false } = {}) {
-    const s = String(text || "");
-    let i = 0;
-    while (i < s.length) {
-      if (s[i] === "`") {
-        const end = s.indexOf("`", i + 1);
-        if (end > i + 1) {
-          appendCodeTokens(parent, s.slice(i, end + 1), { copyable });
-          i = end + 1;
-          continue;
-        }
-      }
-      if (s[i] === "*" && s[i + 1] === "*") {
-        let end = i + 2;
-        while (end < s.length - 1) {
-          if (s[end] === "`") {
-            const ce = s.indexOf("`", end + 1);
-            if (ce !== -1) {
-              end = ce + 1;
-              continue;
-            }
-          }
-          if (s[end] === "*" && s[end + 1] === "*") break;
-          end += 1;
-        }
-        if (end < s.length - 1 && s[end] === "*" && s[end + 1] === "*" && end > i + 2) {
-          const strong = document.createElement("strong");
-          strong.style.color = "var(--ink)";
-          appendCodeTokens(strong, s.slice(i + 2, end), { copyable });
-          parent.appendChild(strong);
-          i = end + 2;
-          continue;
-        }
-      }
-      let next = s.length;
-      const nb = s.indexOf("`", i);
-      const ns = s.indexOf("**", i);
-      if (nb !== -1) next = Math.min(next, nb);
-      if (ns !== -1) next = Math.min(next, ns);
-      if (next === i) next = i + 1;
-      parent.appendChild(document.createTextNode(s.slice(i, next)));
-      i = next;
-    }
-  }
-
-  function appendBulletText(parent, point) {
-    const s = String(point || "");
-    const colonIdx = s.indexOf(": ");
-    if (!s.startsWith("**") && colonIdx > 3 && colonIdx <= 52 && !s.slice(0, colonIdx).includes("`")) {
-      const lead = `**${s.slice(0, colonIdx)}**: `;
-      appendRichText(parent, lead + s.slice(colonIdx + 2), { copyable: true });
-      return;
-    }
-    appendRichText(parent, s, { copyable: true });
-  }
-
-  function buildTable(headers, rows, caption, { copyableCols = true } = {}) {
-    const wrap = document.createElement("div");
-    wrap.className = "study-table-wrap";
-    wrap.tabIndex = 0;
-    wrap.setAttribute("role", "region");
-    wrap.setAttribute("aria-label", caption || headers.join(", "));
-
-    const table = document.createElement("table");
-    table.className = "study-table";
-    if (headers[1]) table.style.setProperty("--col-2", JSON.stringify(headers[1]));
-    if (headers[2]) table.style.setProperty("--col-3", JSON.stringify(headers[2]));
-
-    const thead = document.createElement("thead");
-    const hr = document.createElement("tr");
-    for (const h of headers) {
-      const th = document.createElement("th");
-      th.scope = "col";
-      th.textContent = h;
-      hr.appendChild(th);
-    }
-    thead.appendChild(hr);
-
-    const tbody = document.createElement("tbody");
-    for (const cells of rows) {
-      const tr = document.createElement("tr");
-      cells.forEach((cell, cIdx) => {
-        const cellEl = document.createElement(cIdx === 0 ? "th" : "td");
-        if (cIdx === 0) cellEl.scope = "row";
-        appendRichText(cellEl, cell, { copyable: copyableCols && cIdx > 0 });
-        tr.appendChild(cellEl);
-      });
-      tbody.appendChild(tr);
-    }
-    table.append(thead, tbody);
-    wrap.appendChild(table);
-    return wrap;
-  }
-
-  function isTemplateOrNodeCommand(cmdText) {
-    if (/<[A-Za-z0-9_.:-]+>|\bYOUR_[A-Z0-9_]+\b|\.\.\./.test(cmdText)) return true;
-    if (/^\s*(?:sudo\s+)?(?:crictl|journalctl|systemctl|kubeadm|etcdutl|etcdctl)\b/.test(cmdText)) return true;
-    if (/^\s*(?:sudo\s+)?(?:vi|vim|nano)\s+\/etc\//.test(cmdText)) return true;
-    return false;
-  }
-
-  function isDestructiveCommand(cmdText) {
-    return /\b(delete|drain|cordon|uncordon|replace\s+--force|rm\s+-)\b/i.test(cmdText);
-  }
-
-  function makeSection(heading) {
-    const sec = document.createElement("section");
-    sec.className = "study-section";
-    if (heading) {
-      const h = document.createElement("h2");
-      h.className = "study-h";
-      appendCodeTokens(h, heading);
-      sec.appendChild(h);
-    }
-    return sec;
   }
 
   function copyOnBlankClick(text, node) {
@@ -1182,8 +1054,8 @@ export function initStudy({
       const hookHost = document.createElement("div");
       renderProblemHook(hookHost, t);
       if (hookHost.firstElementChild) {
-        body.appendChild(makeFold("Quick warm-up before reading (Productive Failure)", "30s", hookHost.firstElementChild, {
-          defaultOpen: true,
+        body.appendChild(makeFold("Quick warm-up before reading (optional)", "30s", hookHost.firstElementChild, {
+          defaultOpen: false,
         }));
       }
     }
@@ -1336,7 +1208,7 @@ export function initStudy({
           t.decision_matrix.map((r) => [r.concept, r.behavior, r.when_to_use]),
           "Decision matrix",
         ),
-        { defaultOpen: !expressMode },
+        { defaultOpen: false },
       ));
     }
 
@@ -1376,7 +1248,7 @@ export function initStudy({
   function renderDrills(body, t) {
     const topInfo = document.createElement("p");
     topInfo.className = "study-lead";
-    topInfo.textContent = "Active production micro-drills: complete commands from memory, assemble sequences, hunt YAML bugs, and triage symptoms in 15s.";
+    topInfo.textContent = "Focused active-recall deck: complete one drill at a time (commands, sequences, YAML bug hunts, and timed triage).";
     body.appendChild(topInfo);
 
     const mount = document.createElement("div");
@@ -1384,13 +1256,53 @@ export function initStudy({
     mount.textContent = "Loading active drills…";
     body.appendChild(mount);
 
+    let cardIdx = 0;
+    let activeCleanup = null;
+    const clearCard = () => {
+      if (activeCleanup) {
+        try { activeCleanup(); } catch { /* noop */ }
+        activeCleanup = null;
+      }
+    };
+
     ensureTopicDrills(t.id).then((payload) => {
       if (activeTopicId !== t.id || activeStage !== "drills") return;
-      mount.innerHTML = "";
-      for (const card of payload.cards || []) {
+      const cards = payload.cards || [];
+      if (!cards.length) {
+        mount.textContent = "No drills available for this topic yet.";
+        return;
+      }
+      const renderOne = () => {
+        clearCard();
+        if (activeTopicId !== t.id || activeStage !== "drills") return;
+        mount.innerHTML = "";
+        const nav = document.createElement("div");
+        nav.className = "pill-row";
+        nav.style.cssText = "justify-content:space-between;align-items:center";
+        const passed = Number(activeTopic?.progress?.micro_drills_passed || 0);
+        const status = document.createElement("span");
+        status.className = "mono";
+        status.style.cssText = "font-size:var(--text-xs);color:var(--ink-muted)";
+        status.textContent = `Card ${cardIdx + 1} / ${cards.length} · ${passed}/3 cleared`;
+        const btns = document.createElement("div");
+        btns.className = "pill-row";
+        const prevB = document.createElement("button");
+        prevB.type = "button";
+        prevB.className = "btn sm ghost";
+        prevB.textContent = "Prev";
+        prevB.disabled = cardIdx <= 0;
+        prevB.onclick = () => { cardIdx = Math.max(0, cardIdx - 1); renderOne(); };
+        const nextB = document.createElement("button");
+        nextB.type = "button";
+        nextB.className = "btn sm";
+        nextB.textContent = "Next card";
+        nextB.disabled = cardIdx >= cards.length - 1;
+        nextB.onclick = () => { cardIdx = Math.min(cards.length - 1, cardIdx + 1); renderOne(); };
+        btns.append(prevB, nextB);
+        nav.append(status, btns);
         const slot = document.createElement("div");
-        mount.appendChild(slot);
-        renderDrillCard(slot, card, {
+        mount.append(nav, slot);
+        activeCleanup = renderDrillCard(slot, cards[cardIdx], {
           onSubmitted: () => {
             topicDrillsCache.delete(t.id);
             api("/api/study/overview").then((ov) => {
@@ -1402,7 +1314,8 @@ export function initStudy({
             }).catch(() => {});
           },
         });
-      }
+      };
+      renderOne();
     }).catch((err) => {
       mount.textContent = `Could not load drills: ${err.message}`;
     });
@@ -1571,7 +1484,7 @@ export function initStudy({
         const hintP = document.createElement("span");
         if (practiceFadeMode === "progressive" && idx === 1) {
           const prefix = String(step.command || "").trim().split(/\s+/).slice(0, 3).join(" ");
-          hintP.textContent = `Partial recall — starts with: \`${prefix} …\` `;
+          appendCodeTokens(hintP, `Partial recall — starts with: \`${prefix} …\` `);
         } else {
           hintP.textContent = "Command hidden for recall — run from memory in the docked terminal, then click Verify Step. ";
         }
@@ -1695,6 +1608,7 @@ export function initStudy({
         : isRunningHere
           ? `Done! (${docLookupSecLeft}s left)`
           : `Start ${dlc.target_seconds}s Timer`;
+      timerBtn.id = "study-doclookup-btn";
       timerBtn.onclick = () => {
         if (docLookupTimer && docLookupTopicId === t.id) {
           clearInterval(docLookupTimer);
@@ -1715,8 +1629,11 @@ export function initStudy({
             docLookupTimer = null;
             docLookupTopicId = null;
             toast("90s up — practice locating this doc page faster for the PSI exam.", "error");
+            if (activeTopic?.id === t.id && activeStage === "practice") renderReader();
+            return;
           }
-          if (activeTopic?.id === t.id && activeStage === "practice") renderReader();
+          const liveBtn = el("study-doclookup-btn");
+          if (liveBtn) liveBtn.textContent = `Done! (${docLookupSecLeft}s left)`;
         }, 1000);
         renderReader();
       };
@@ -2332,6 +2249,7 @@ export function initStudy({
 
   document.addEventListener("keydown", (ev) => {
     if (!el("view-study")?.classList.contains("active")) return;
+    if (viewMode !== "lesson" || document.querySelector("dialog[open]")) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.target?.closest?.("input, textarea, select, [contenteditable]")) return;
     const { prevId, nextId } = prevNextForActive();

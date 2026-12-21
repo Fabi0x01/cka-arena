@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-coredns-dnspolicy-fix",
+  "title": "Restore Internal DNS Resolution for Host-Networked Pod",
+  "domain": "Troubleshooting",
+  "subtopics": ["CoreDNS", "dnsPolicy", "hostNetwork", "Service"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Pod `net-probe` in namespace `cka-ts-dns` cannot resolve internal cluster Service `kubernetes.default.svc.cluster.local`.\n\nPerform the following tasks:\n1. Inspect Pod `net-probe` in namespace `cka-ts-dns` and identify why cluster DNS lookup fails while `hostNetwork: true` is enabled.\n2. Recreate Pod `net-probe` keeping `hostNetwork: true` and `image: busybox:1.36` so it resolves `kubernetes.default.svc.cluster.local` via CoreDNS.",
+  "copy_tokens": ["net-probe", "cka-ts-dns", "kubernetes.default.svc.cluster.local", "busybox:1.36"],
+  "docs_links": [
+    {"label": "DNS for Services and Pods", "url": "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/"}
+  ],
+  "hints": [
+    "Check `/etc/resolv.conf` inside `net-probe` — when `hostNetwork: true`, Kubernetes defaults `dnsPolicy` to `ClusterFirst` which behaves like `Default` (node DNS).",
+    "Set `spec.dnsPolicy: ClusterFirstWithHostNet` and recreate Pod `net-probe`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-ts-dns exec net-probe -- cat /etc/resolv.conf",
+    "k -n cka-ts-dns get pod net-probe -o yaml > pod.yaml && k -n cka-ts-dns replace --force -f pod.yaml"
+  ],
+  "setup": {
+    "namespaces": ["cka-ts-dns"],
+    "manifests": [
+      "apiVersion: v1\nkind: Pod\nmetadata:\n  name: net-probe\n  namespace: cka-ts-dns\n  labels:\n    role: probe\nspec:\n  hostNetwork: true\n  containers:\n  - name: probe\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-dnspolicy",
+      "description": "Pod `net-probe` uses `dnsPolicy: ClusterFirstWithHostNet`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "name": "net-probe", "namespace": "cka-ts-dns", "jsonpath": "{.spec.dnsPolicy}", "operator": "equals", "expected": "ClusterFirstWithHostNet"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-hostnetwork-kept",
+      "description": "Pod `net-probe` retains `hostNetwork: true`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "name": "net-probe", "namespace": "cka-ts-dns", "jsonpath": "{.spec.hostNetwork}", "operator": "equals", "expected": "true"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-dns-lookup",
+      "description": "Pod `net-probe` resolves `kubernetes.default.svc.cluster.local`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-ts-dns", "pod_name": "net-probe", "command": ["nslookup", "kubernetes.default.svc.cluster.local"], "stdout_contains": "kubernetes"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: v1\nkind: Pod\nmetadata:\n  name: net-probe\n  namespace: cka-ts-dns\n  labels:\n    role: probe\nspec:\n  hostNetwork: true\n  dnsPolicy: ClusterFirstWithHostNet\n  containers:\n  - name: probe\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ],
+    "commands": [
+      "kubectl -n cka-ts-dns delete pod net-probe --force --grace-period=0"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-ts-dns"]
+  },
+  "reference_solution": "Recreate Pod `net-probe` with `hostNetwork: true` and `dnsPolicy: ClusterFirstWithHostNet`.",
+  "destructive": false,
+  "archetype_id": "ts-dns-search-ndots",
+  "context_command": "kubectl config use-context cka-edge"
+}

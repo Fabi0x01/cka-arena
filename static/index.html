@@ -18,12 +18,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/static/css/tokens.css?v=10.0">
-  <link rel="stylesheet" href="/static/css/base.css?v=10.0">
-  <link rel="stylesheet" href="/static/css/layout.css?v=10.0">
-  <link rel="stylesheet" href="/static/css/components.css?v=10.0">
+  <link rel="stylesheet" href="/static/css/tokens.css?v=11.0">
+  <link rel="stylesheet" href="/static/css/base.css?v=11.0">
+  <link rel="stylesheet" href="/static/css/layout.css?v=11.0">
+  <link rel="stylesheet" href="/static/css/components.css?v=11.0">
   <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
-  <link rel="stylesheet" href="/static/css/views.css?v=10.2">
+  <link rel="stylesheet" href="/static/css/views.css?v=11.0">
 </head>
 <body>
 <div class="app-shell">
@@ -44,16 +44,16 @@
       <span class="nav-brand-tag" id="exam-mode-badge">Session</span>
 
       <nav class="nav-pillars" aria-label="Workspace navigation">
-        <button type="button" class="nav-tab on" id="btn-view-home" title="Overview (⌥H)">Overview</button>
-        <button type="button" class="nav-tab" id="btn-view-study" title="Curriculum (⌘5)">Curriculum</button>
-        <button type="button" class="nav-tab" id="btn-view-arena" title="Exam Lab (⌘1)">Exam Lab</button>
-        <button type="button" class="nav-tab" id="btn-view-readiness" title="Progress (⌘2)">Progress</button>
+        <button type="button" class="nav-tab on" id="btn-view-home" title="Overview (⌘1)">Overview</button>
+        <button type="button" class="nav-tab" id="btn-view-study" title="Curriculum (⌘2)">Curriculum</button>
+        <button type="button" class="nav-tab" id="btn-view-arena" title="Exam Lab (⌘3)">Exam Lab</button>
+        <button type="button" class="nav-tab" id="btn-view-readiness" title="Progress (⌘4)">Progress</button>
         <span class="nav-divider" aria-hidden="true"></span>
-        <button type="button" class="nav-tab" id="btn-view-studio" title="Scenario Studio (⌘3)">
+        <button type="button" class="nav-tab" id="btn-view-studio" title="Studio (⌘5)">
           <span>Studio</span>
           <span class="nav-badge" id="studio-nav-badge" hidden>0</span>
         </button>
-        <button type="button" class="nav-tab" id="btn-view-settings" title="Settings (⌘4)">Settings</button>
+        <button type="button" class="nav-tab" id="btn-view-settings" title="Settings (⌘6)">Settings</button>
       </nav>
     </div>
 
@@ -194,16 +194,6 @@
 
                 <section class="kp-panel">
                   <div class="kp-panel-head">
-                    <span class="kp-panel-title">Today's mission</span>
-                    <button type="button" class="kp-link" id="empty-generate">Open Studio</button>
-                  </div>
-                  <div class="kp-panel-body">
-                    <div id="empty-daily-mission" class="progress-list" hidden></div>
-                  </div>
-                </section>
-
-                <section class="kp-panel">
-                  <div class="kp-panel-head">
                     <span class="kp-panel-title">Free scratch terminal</span>
                     <span class="kp-panel-meta">controlplane, node01, node02</span>
                   </div>
@@ -255,6 +245,7 @@
 
             <div id="q-pane-task">
               <div class="prompt-body" id="q-prompt"></div>
+              <div id="hint-drawer" hidden></div>
               <div class="drawer" id="check-drawer" hidden></div>
               <div class="drawer" id="postmortem-drawer" hidden></div>
             </div>
@@ -268,7 +259,6 @@
             </div>
 
             <div id="q-pane-hints" hidden>
-              <div id="hint-drawer" hidden></div>
               <div class="section-title" id="q-docs-section">Scenario documentation</div>
               <div class="docs-links" id="q-docs"></div>
               <div class="allowed-docs">
@@ -327,7 +317,6 @@
           <button type="button" class="btn sm ghost" id="btn-zen" title="Zen terminal (⌘B)">Zen</button>
           <button type="button" class="btn sm ghost" id="btn-native" title="Hide built-in terminal (⌘\)">Native</button>
           <button type="button" class="btn sm ghost" id="btn-term-clear" title="Clear terminal (⌘L)">Clear</button>
-          <button type="button" class="btn sm primary" id="btn-term-check" disabled title="Check solution (⌘↵)">Check</button>
         </footer>
       </section>
     </main>
@@ -403,9 +392,6 @@
                   <button type="button" class="btn" id="btn-save-exam-date">Save date</button>
                 </div>
               </div>
-            </div>
-            <div id="daily-mission-card" class="progress-list">
-              <div class="row">Loading today’s mission…</div>
             </div>
           </div>
         </section>
@@ -914,7 +900,7 @@
       <div class="row"><kbd>⌘L</kbd> : Clear active terminal</div>
       <div class="row"><kbd>⌘+</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> : Terminal font zoom</div>
       <div class="row"><kbd>Ctrl+Shift+C</kbd> / <kbd>V</kbd> : Copy / paste in terminal</div>
-      <div class="row"><kbd>⌘1..5</kbd> : Exam Lab / Progress / Studio / Settings / Curriculum</div>
+      <div class="row"><kbd>⌘1..6</kbd> : Overview / Curriculum / Exam Lab / Progress / Studio / Settings</div>
       <div class="row"><kbd>⌘/</kbd> : Toggle shortcuts</div>
     </div>
     <div class="section-title" style="margin-block-start:16px">Shell profile</div>
@@ -1042,10 +1028,10 @@
 </dialog>
 
 <div class="anchored-menu" id="power-menu" popover="auto"></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
-<script type="module" src="/static/js/app.js?v=10.2"></script>
+<script type="module" src="/static/js/app.js?v=11.0"></script>
 </body>
 </html>

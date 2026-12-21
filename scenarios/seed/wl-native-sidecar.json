@@ -53,6 +53,20 @@
       "type": "deployment_rollout_ready",
       "params": {"namespace": "cka-sidecar", "name": "web", "min_ready_replicas": 1},
       "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-init-image",
+      "description": "initContainer `log-shipper` uses image `busybox:1.36`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "web", "namespace": "cka-sidecar", "jsonpath": "{.spec.template.spec.initContainers[?(@.name==\"log-shipper\")].image}", "operator": "equals", "expected": "busybox:1.36"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-sidecar-logs",
+      "description": "Sidecar container `log-shipper` streams `ok` entries from shared access.log",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-sidecar", "label_selector": "app=web", "container": "log-shipper", "command": ["sh", "-c", "grep -q ok /var/log/app/access.log && echo STREAMING"], "stdout_contains": "STREAMING"},
+      "weight_ratio": 0.5
     }
   ],
   "solution": {
@@ -67,5 +81,5 @@
   "reference_solution": "Add `initContainers` entry `log-shipper` with `restartPolicy: Always` and matching `/var/log/app` mount.",
   "destructive": false,
   "archetype_id": "wl-native-sidecar",
-  "context_command": "kubectl config use-context cka"
+  "context_command": "kubectl config use-context cka-edge"
 }

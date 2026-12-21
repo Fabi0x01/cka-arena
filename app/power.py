@@ -60,7 +60,7 @@ class ClusterPowerManager:
                 else:
                     self._set_state("degraded", detail="API responde, mas nem todos os nós estão Ready")
             else:
-                self._set_state("degraded", detail="VMs ligadas, kube-apiserver não responde")
+                self._set_state("degraded", detail="VMs running, kube-apiserver unreachable")
         else:
             self._set_state("degraded", detail=f"estados das VMs: {states}")
 
@@ -86,7 +86,7 @@ class ClusterPowerManager:
 
     async def start_action(self, action: str) -> str:
         if action not in JOBS:
-            raise ValueError(f"ação inválida: {action}")
+            raise ValueError(f"invalid power action: {action}")
         async with self._lock:
             if self._active_job:
                 raise JobActiveError(self._active_job["id"])
@@ -118,7 +118,7 @@ class ClusterPowerManager:
         self._publish_progress(job_id, 1, 1, f"{node_provider.name}: stopping all nodes")
         res = await node_provider.power(False)
         if not res.ok:
-            raise RuntimeError(f"{node_provider.name} stop falhou: {(res.err or res.out).strip()[:300]}")
+            raise RuntimeError(f"{node_provider.name} stop failed: {(res.err or res.out).strip()[:300]}")
         self._set_state("off", detail="nodes stopped")
 
     async def _boot(self, job_id: str) -> None:
@@ -129,7 +129,7 @@ class ClusterPowerManager:
         self._publish_progress(job_id, 1, STEP_TOTAL, f"{node_provider.name}: starting nodes")
         res = await node_provider.power(True)
         if not res.ok:
-            raise RuntimeError(f"{node_provider.name} start falhou: {(res.err or res.out).strip()[:300]}")
+            raise RuntimeError(f"{node_provider.name} start failed: {(res.err or res.out).strip()[:300]}")
 
         # 2/7 — nós alcançáveis (+ ponte SSH só no provider multipass)
         self._publish_progress(job_id, 2, STEP_TOTAL, "waiting for all 3 nodes")
@@ -141,7 +141,7 @@ class ClusterPowerManager:
                     copy = await ssh_runner.install_key(ip, config.LAB_PASSWORD)
                     if not copy.ok and not await ssh_runner.ssh_authorized(ip):
                         raise RuntimeError(
-                            f"ssh-copy-id falhou em {name} ({ip}): {(copy.err or copy.out).strip()[:200]}"
+                            f"ssh-copy-id failed on {name} ({ip}): {(copy.err or copy.out).strip()[:200]}"
                         )
 
         # 3/7 — ssh config gerenciado (multipass) / no-op no kind
@@ -149,27 +149,42 @@ class ClusterPowerManager:
         if node_provider.manages_ssh_keys:
             ssh_runner.write_managed_ssh_config(ips)
 
-        # 4/7 — API de pé (+ self-heal de kubeconfig se o IP mudou)
+        # 4/7 — API ready (+ self-heal kubeconfig if IP/port changed)
         self._publish_progress(job_id, 4, STEP_TOTAL, "waiting for kube-apiserver /readyz")
         api_ok = await cluster.wait_readyz(timeout_s=45)
         if not api_ok or not config.KUBECONFIG_PATH.exists():
             if not node_provider.manages_ssh_keys:
-                raise RuntimeError(
-                    "kube-apiserver não responde e o provider kind não tem self-heal de "
-                    "kubeconfig — re-rode scripts/cluster/kind-up.sh"
+                self._publish_progress(
+                    job_id, 4, STEP_TOTAL,
+                    "kubeconfig self-heal: re-exporting kind kubeconfig",
                 )
-            self._publish_progress(
-                job_id, 4, STEP_TOTAL,
-                "kubeconfig self-heal: refreshing admin.conf from controlplane",
-            )
-            await ssh_runner.ensure_dedicated_kubeconfig(ips["controlplane"], config.LAB_PASSWORD)
-            if not await cluster.wait_readyz(timeout_s=180):
-                raise RuntimeError("kube-apiserver não ficou pronto (/readyz)")
+                from app.ssh_runner import run_local
 
-        # 5/7 — nós Ready
+                await run_local(
+                    [
+                        "kind", "export", "kubeconfig",
+                        "--name", "cka",
+                        "--kubeconfig", str(config.KUBECONFIG_PATH),
+                    ],
+                    timeout=30,
+                )
+                if not await cluster.wait_readyz(timeout_s=120):
+                    raise RuntimeError(
+                        "kube-apiserver is not ready on kind cluster — re-run scripts/cluster/kind-up.sh"
+                    )
+            else:
+                self._publish_progress(
+                    job_id, 4, STEP_TOTAL,
+                    "kubeconfig self-heal: refreshing admin.conf from controlplane",
+                )
+                await ssh_runner.ensure_dedicated_kubeconfig(ips["controlplane"], config.LAB_PASSWORD)
+                if not await cluster.wait_readyz(timeout_s=180):
+                    raise RuntimeError("kube-apiserver did not become ready (/readyz)")
+
+        # 5/7 — nodes Ready
         self._publish_progress(job_id, 5, STEP_TOTAL, "waiting for nodes Ready")
         if not await cluster.wait_nodes_ready(timeout_s=300):
-            raise RuntimeError("nós não ficaram Ready a tempo")
+            raise RuntimeError("nodes did not become Ready in time")
 
         # 6/7 — doctor quick
         self._publish_progress(job_id, 6, STEP_TOTAL, "cluster doctor: health/addons")

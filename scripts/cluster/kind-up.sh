@@ -10,8 +10,11 @@ CLUSTER="cka"
 CKA_DIR="${CKA_DIR:-$HOME/.cka-arena}"
 export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
 LOG="${CKA_SETUP_LOG:-$CKA_DIR/setup.log}"
-WEAVE_YAML="${WEAVE_YAML:-https://github.com/weaveworks/weave/releases/download/v2.8.1/weave-daemonset-k8s.yaml}"
-CALICO_YAML="${CALICO_YAML:-https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/calico.yaml}"
+WEAVE_VER="${WEAVE_VER:-v2.8.1}"
+WEAVE_YAML="${WEAVE_YAML:-https://github.com/weaveworks/weave/releases/download/${WEAVE_VER}/weave-daemonset-k8s.yaml}"
+CALICO_VER="${CALICO_VER:-v3.28.2}"
+CALICO_YAML="${CALICO_YAML:-https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VER}/manifests/calico.yaml}"
+POD_CIDR="${POD_CIDR:-10.244.0.0/16}"
 KIND_NODE_VER="${CKA_KIND_NODE_VER:-v1.34.0}"
 KIND_MIRROR_IMAGE="mirror.gcr.io/kindest/node:${KIND_NODE_VER}"
 KIND_DOCKER_IMAGE="docker.io/kindest/node:${KIND_NODE_VER}"
@@ -181,13 +184,25 @@ if ! kubectl --kubeconfig "$CKA_DIR/kubeconfig" config get-contexts cka >/dev/nu
 fi
 kubectl --kubeconfig "$CKA_DIR/kubeconfig" config use-context cka >/dev/null
 
-say "installing CNI (weave)…"
-if kubectl --kubeconfig "$CKA_DIR/kubeconfig" get daemonset -n kube-system weave-net >/dev/null 2>&1; then
-  say "weave already present"
-elif ! kubectl --kubeconfig "$CKA_DIR/kubeconfig" apply -f "$WEAVE_YAML" >>"$LOG" 2>&1; then
-  say "WARNING: weave install failed — falling back to Calico (also enforces NetworkPolicy)"
-  kubectl --kubeconfig "$CKA_DIR/kubeconfig" apply -f "$CALICO_YAML" >>"$LOG" 2>&1 \
-    || die "CNI installation failed (weave and calico) — see $LOG"
+kc() { kubectl --kubeconfig "$CKA_DIR/kubeconfig" "$@"; }
+cni_healthy() { kc rollout status "daemonset/$1" -n kube-system --timeout="$2" >>"$LOG" 2>&1; }
+
+if cni_healthy weave-net 30s; then
+  say "weave ${WEAVE_VER} already ready"
+else
+  say "installing weave ${WEAVE_VER}…"
+  if curl -fsSL "$WEAVE_YAML" \
+    | sed -E "s#(image: *[\"']?weaveworks/weave-(kube|npc)):[^\"']+#\1:${WEAVE_VER}#g" \
+    | kc apply -f - >>"$LOG" 2>&1 && cni_healthy weave-net 240s; then
+    say "weave ${WEAVE_VER} ready"
+  else
+    say "WARNING: weave is not healthy — falling back to Calico ${CALICO_VER} (also enforces NetworkPolicy)"
+    kc delete daemonset weave-net -n kube-system --ignore-not-found >>"$LOG" 2>&1
+    curl -fsSL "$CALICO_YAML" \
+      | sed -E "s|^([[:space:]]*)# *(- name: CALICO_IPV4POOL_CIDR)$|\1\2|; s|^([[:space:]]*)# *(value: *)\"192\.168\.0\.0/16\"|\1  \2\"${POD_CIDR}\"|" \
+      | kc apply -f - >>"$LOG" 2>&1 || die "CNI installation failed (weave and calico) — see $LOG"
+    cni_healthy calico-node 300s || die "Calico ${CALICO_VER} did not become ready — see $LOG"
+  fi
 fi
 
 say "waiting for nodes Ready (up to 5 min)…"

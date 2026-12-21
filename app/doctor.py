@@ -44,7 +44,7 @@ def required_addons_for_envelope(env: ScenarioEnvelope) -> list[str]:
 
 class ClusterDoctor:
     async def resolve_node_ips(self) -> dict[str, str | None]:
-        """IPs de SSH (provider multipass). No provider kind não há SSH — None."""
+        """SSH IPs (multipass provider). Returns None on kind provider (no SSH)."""
         try:
             nodes = await provider.get().nodes()
         except Exception:
@@ -295,11 +295,7 @@ class ClusterDoctor:
                     for it in matched
                 )
                 return ("present" if all_ready else "degraded"), label
-        return "absent", "sem weave-npc / calico-node — NetworkPolicy não é aplicada"
-
-    async def _weave_npc_state(self) -> str:
-        status, _detail = await self._network_policy_state()
-        return status
+        return "absent", "no weave-npc / calico-node — NetworkPolicy is not enforced"
 
     async def _gateway_controller_state(self) -> tuple[str, str | None]:
         for namespace in ("envoy-gateway-system", "nginx-gateway", "envoy-gateway"):
@@ -317,7 +313,7 @@ class ClusterDoctor:
                 ready = (item.get("status") or {}).get("readyReplicas") or 0
                 if "gateway" in name and ready >= 1:
                     return "present", f"{namespace}/{name} (ready {ready})"
-        return "absent", "controller não encontrado"
+        return "absent", "controller not found"
 
     # ------------------------------------------------------------ baseline
 
@@ -401,7 +397,7 @@ echo BASELINE_OK
         except OSError:
             pass
 
-    # Nota: snapshots de VM não são suportados no backend QEMU do Multipass/macOS
+    # Note: VM snapshots are not supported by the Multipass/macOS QEMU backend
     # ("The snapshots feature is not implemented on this backend"). O reset limpo vive em
     # teardown.reset_clean(): baseline de arquivos + varredura de recursos + restart de agentes.
 

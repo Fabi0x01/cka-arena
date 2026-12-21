@@ -1,7 +1,7 @@
 // settings.js — 3-node hardware telemetry cards, addon status badges, LLM provider & Clean Reset L2
-import { api } from "./api.js?v=10.0";
-import { el, toast, confirmDialog } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast, confirmDialog } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
 
 export function initSettings({ onPowerChanged, onPowerAction }) {
   function setSettingsTab(name) {
@@ -224,7 +224,11 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
       renderLlmStatus(cfg);
     } catch (error) {
       const body = el("llm-body");
-      body.innerHTML = `<div class="row error">${error.message}</div>`;
+      body.innerHTML = "";
+      const errRow = document.createElement("div");
+      errRow.className = "row error";
+      errRow.textContent = error?.message || "Failed to load LLM config.";
+      body.appendChild(errRow);
     }
   }
 
@@ -297,7 +301,11 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
       }
       box.appendChild(row);
     } catch (error) {
-      box.innerHTML = `<div class="row error">${error.message}</div>`;
+      box.innerHTML = "";
+      const errRow = document.createElement("div");
+      errRow.className = "row error";
+      errRow.textContent = error?.message || "Failed to load backup status.";
+      box.appendChild(errRow);
     }
   }
 

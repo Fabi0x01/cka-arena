@@ -197,13 +197,7 @@ def evaluate_question_quality(
     }
 
 # Official CNCF CKA domain weights (LLM_PIPELINE_SPEC §4)
-WEIGHTS: dict[str, int] = {
-    "Troubleshooting": 30,
-    "Cluster Architecture, Installation & Configuration": 25,
-    "Services & Networking": 20,
-    "Workloads & Scheduling": 15,
-    "Storage": 10,
-}
+from app.models import CNCF_WEIGHTS as WEIGHTS
 
 
 def normalize_title(title: str) -> str:
@@ -1075,7 +1069,7 @@ def audit_legacy_questions(*, apply: bool = False) -> dict:
                     if not (setup_ns and cleanup_obj.get("commands") is not None and has_cleanup_cmds):
                         # Only flag if cluster-scoped setup lacks any cleanup commands or teardown labels
                         setup_manifests = "\n".join(str(m) for m in ((env.get("setup") or {}).get("manifests") or []))
-                        if not cleanup_obj.get("commands") and not ("labels:" in setup_manifests and "cka-arena/scenario" in setup_manifests):
+                        if not cleanup_obj.get("commands") and not ("labels:" in setup_manifests and ("cka-arena.io/scenario" in setup_manifests or "cka-arena/scenario" in setup_manifests)):
                             if not setup_ns:
                                 cluster_leak_ids.append(r["id"])
                                 break

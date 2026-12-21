@@ -10,13 +10,7 @@ import time
 from app import curriculum, db, fsrs
 from app.models import DOMAINS, ScenarioEnvelope
 
-CNCF_WEIGHTS = {
-    "Troubleshooting": 30,
-    "Cluster Architecture, Installation & Configuration": 25,
-    "Services & Networking": 20,
-    "Workloads & Scheduling": 15,
-    "Storage": 10,
-}
+from app.models import CNCF_WEIGHTS
 
 
 def record_outcome(

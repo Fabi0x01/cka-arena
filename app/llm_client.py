@@ -187,7 +187,7 @@ def _read_file(path: Path) -> dict[str, Any]:
 
 
 def load_config() -> dict[str, Any]:
-    """Priority: ./llm_config.json (or CKA_LLM_CONFIG) then CKA_LLM_* env vars."""
+    """Load LLM config from ./llm_config.json (or CKA_LLM_CONFIG), overridden by CKA_LLM_* env vars."""
     raw: dict[str, Any] = {}
     path = resolve_config_path()
     if path:

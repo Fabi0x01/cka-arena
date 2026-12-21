@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-initcontainer-sidecar-logs",
+  "title": "Unblock Multi-Container Startup & Log Sharing",
+  "domain": "Troubleshooting",
+  "subtopics": ["initContainers", "multi-container", "emptyDir", "logs"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Deployment `reporter` in namespace `cka-ts-multi` fails to start cleanly, and its `log-reader` container cannot read `/data/status.log` written by the init step.\n\nPerform the following tasks:\n1. Diagnose Pod conditions, init container logs, and volume mounts of Deployment `reporter` in namespace `cka-ts-multi`.\n2. Fix Deployment `reporter` so the init container exits `0`, writes `INIT_OK` to the shared volume, `log-reader` reads `/data/status.log`, and `1` replica is Ready.",
+  "copy_tokens": ["reporter", "cka-ts-multi", "log-reader", "/data/status.log", "INIT_OK"],
+  "docs_links": [
+    {"label": "Init Containers", "url": "https://kubernetes.io/docs/concepts/workloads/pods/init-containers/"}
+  ],
+  "hints": [
+    "Run `k -n cka-ts-multi describe pod -l app=reporter` and `k -n cka-ts-multi logs <pod> -c prepare`.",
+    "Fix the init container exit code (`exit 1` -> `exit 0`) and align the shared `emptyDir` mountPath in `log-reader` to `/data`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-ts-multi describe pod -l app=reporter",
+    "k -n cka-ts-multi get deploy reporter -o yaml > rep.yaml && k apply -f rep.yaml"
+  ],
+  "setup": {
+    "namespaces": ["cka-ts-multi"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: reporter\n  namespace: cka-ts-multi\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: reporter\n  template:\n    metadata:\n      labels:\n        app: reporter\n    spec:\n      volumes:\n      - name: shared\n        emptyDir: {}\n      initContainers:\n      - name: prepare\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"echo INIT_OK > /data/status.log && exit 1\"]\n        volumeMounts:\n        - name: shared\n          mountPath: /data\n      containers:\n      - name: log-reader\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"while true; do cat /data/status.log 2>/dev/null; sleep 5; done\"]\n        volumeMounts:\n        - name: shared\n          mountPath: /wrong\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-deploy-ready",
+      "description": "Deployment `reporter` has 1 ready replica",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-ts-multi", "name": "reporter", "min_ready_replicas": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-shared-log",
+      "description": "Container `log-reader` can read `INIT_OK` from `/data/status.log`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-ts-multi", "label_selector": "app=reporter", "container": "log-reader", "command": ["cat", "/data/status.log"], "stdout_contains": "INIT_OK"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: reporter\n  namespace: cka-ts-multi\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: reporter\n  template:\n    metadata:\n      labels:\n        app: reporter\n    spec:\n      volumes:\n      - name: shared\n        emptyDir: {}\n      initContainers:\n      - name: prepare\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"echo INIT_OK > /data/status.log && exit 0\"]\n        volumeMounts:\n        - name: shared\n          mountPath: /data\n      containers:\n      - name: log-reader\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"while true; do cat /data/status.log 2>/dev/null; sleep 5; done\"]\n        volumeMounts:\n        - name: shared\n          mountPath: /data\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-ts-multi"]
+  },
+  "reference_solution": "Fix the `prepare` initContainer command to exit `0` and update `log-reader`'s `shared` volumeMount path from `/wrong` to `/data`.",
+  "destructive": false,
+  "archetype_id": "ts-initcontainer-blocking",
+  "context_command": "kubectl config use-context cka-ops"
+}

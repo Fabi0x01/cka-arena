@@ -6,6 +6,14 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+CNCF_WEIGHTS: dict[str, int] = {
+    "Troubleshooting": 30,
+    "Cluster Architecture, Installation & Configuration": 25,
+    "Services & Networking": 20,
+    "Workloads & Scheduling": 15,
+    "Storage": 10,
+}
+
 
 class PowerAction(str, Enum):
     start = "start"

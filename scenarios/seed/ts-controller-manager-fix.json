@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-controller-manager-fix",
+  "title": "Restore Stalled Deployment Reconciliation",
+  "domain": "Troubleshooting",
+  "subtopics": ["kube-controller-manager", "static-pods", "Deployment"],
+  "difficulty": "killer_hardcore",
+  "weight": 9,
+  "estimated_minutes": 7,
+  "prompt": "Deployment `reconcile-web` in namespace `cka-ts-cm` was created with `2` replicas, yet zero Pods are being created by its controller and scaling changes have no effect.\n\nPerform the following tasks:\n1. Diagnose the control-plane component responsible for reconciling Deployments and ReplicaSets on `controlplane`.\n2. Repair `/etc/kubernetes/manifests/kube-controller-manager.yaml` so the pod becomes `Running` and `Ready`.\n3. Confirm Deployment `reconcile-web` in namespace `cka-ts-cm` reaches `2` ready replicas.",
+  "copy_tokens": ["reconcile-web", "cka-ts-cm", "controlplane", "/etc/kubernetes/manifests/kube-controller-manager.yaml"],
+  "docs_links": [
+    {"label": "Troubleshooting Clusters", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/"}
+  ],
+  "hints": [
+    "Check `k -n kube-system get pods` and inspect `kube-controller-manager` logs with `k -n kube-system logs` or `sudo crictl logs` on `controlplane`.",
+    "Verify `--kubeconfig=/etc/kubernetes/controller-manager.conf` (not a misspelled path) inside `/etc/kubernetes/manifests/kube-controller-manager.yaml`."
+  ],
+  "fast_solution_commands": [
+    "k -n kube-system get pods",
+    "ssh controlplane 'sudo sed -i \"s|controller-manager.conff|controller-manager.conf|g\" /etc/kubernetes/manifests/kube-controller-manager.yaml'"
+  ],
+  "setup": {
+    "namespaces": ["cka-ts-cm"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: reconcile-web\n  namespace: cka-ts-cm\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: reconcile-web\n  template:\n    metadata:\n      labels:\n        app: reconcile-web\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: reconcile-svc\n  namespace: cka-ts-cm\nspec:\n  selector:\n    app: reconcile-web\n  ports:\n  - port: 80\n    targetPort: 80\n"
+    ],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": ["/etc/kubernetes/manifests/kube-controller-manager.yaml"],
+        "command": "sed -i 's|controller-manager\\.conf|controller-manager.conff|g' /etc/kubernetes/manifests/kube-controller-manager.yaml"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-cm-manifest",
+      "description": "`kube-controller-manager.yaml` references `/etc/kubernetes/controller-manager.conf`",
+      "type": "host_file_contains",
+      "params": {"location": "controlplane", "path": "/etc/kubernetes/manifests/kube-controller-manager.yaml", "regex_patterns": ["controller-manager\\.conf(?!f)"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-cm-ready",
+      "description": "Control-plane pod `kube-controller-manager` is Running and Ready",
+      "type": "pod_status_ready",
+      "params": {"namespace": "kube-system", "label_selector": "component=kube-controller-manager", "min_ready": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-deploy-reconciled",
+      "description": "Deployment `reconcile-web` reaches 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-ts-cm", "name": "reconcile-web", "min_ready_replicas": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-svc-ep",
+      "description": "Service `reconcile-svc` exposes at least 2 ready endpoints",
+      "type": "service_endpoints_ready",
+      "params": {"namespace": "cka-ts-cm", "service_name": "reconcile-svc", "min_ready_addresses": 2},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": ["/etc/kubernetes/manifests/kube-controller-manager.yaml"],
+        "command": "sed -i 's|controller-manager\\.conff|controller-manager.conf|g' /etc/kubernetes/manifests/kube-controller-manager.yaml && for i in $(seq 1 25); do crictl ps --name kube-controller-manager -q | grep -q . && break; sleep 2; done"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-ts-cm"],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "sed -i 's|controller-manager\\.conff|controller-manager.conf|g' /etc/kubernetes/manifests/kube-controller-manager.yaml"
+      }
+    ]
+  },
+  "reference_solution": "Fix the typo `controller-manager.conff` -> `controller-manager.conf` in `/etc/kubernetes/manifests/kube-controller-manager.yaml` on `controlplane`.",
+  "destructive": true,
+  "archetype_id": "ts-crictl-container-debug",
+  "context_command": "kubectl config use-context cka",
+  "ssh_target": "controlplane"
+}

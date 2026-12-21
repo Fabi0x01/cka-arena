@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-node-affinity-antiaffinity",
+  "title": "Schedule Replicas with Node Affinity & Spread",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["nodeAffinity", "podAntiAffinity", "Scheduling"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Worker nodes have been labeled with `tier=compute`. Deployment `frontend` in namespace `cka-aff` must run only on nodes labeled `tier=compute` and avoid placing two replicas on the same node.\n\nPerform the following tasks:\n1. Update Deployment `frontend` (`2` replicas) in namespace `cka-aff` with `requiredDuringSchedulingIgnoredDuringExecution` node affinity matching `tier In [compute]`.\n2. Add required `podAntiAffinity` matching `app=frontend` (`topologyKey: kubernetes.io/hostname`) and confirm both replicas are `Ready`.",
+  "copy_tokens": ["tier=compute", "frontend", "cka-aff", "kubernetes.io/hostname"],
+  "docs_links": [
+    {"label": "Assigning Pods to Nodes", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"}
+  ],
+  "hints": [
+    "Put both `nodeAffinity` and `podAntiAffinity` under `spec.template.spec.affinity`.",
+    "Check node labels with `k get nodes --show-labels | grep tier=compute`."
+  ],
+  "fast_solution_commands": [
+    "k get nodes -L tier",
+    "k -n cka-aff get deploy frontend -o yaml > fe.yaml && k apply -f fe.yaml"
+  ],
+  "setup": {
+    "namespaces": ["cka-aff"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: frontend\n  namespace: cka-aff\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: frontend\n  template:\n    metadata:\n      labels:\n        app: frontend\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n"
+    ],
+    "commands": [
+      "kubectl label node node01 tier=compute --overwrite",
+      "kubectl label node node02 tier=compute --overwrite"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-node-affinity",
+      "description": "Deployment defines required nodeAffinity for `tier=compute`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "frontend", "namespace": "cka-aff", "jsonpath": "{.spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]}", "operator": "equals", "expected": "compute"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-pod-antiaffinity",
+      "description": "Deployment defines required podAntiAffinity with hostname topology",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "frontend", "namespace": "cka-aff", "jsonpath": "{.spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey}", "operator": "equals", "expected": "kubernetes.io/hostname"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-rollout",
+      "description": "Deployment `frontend` reaches 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-aff", "name": "frontend", "min_ready_replicas": 2},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: frontend\n  namespace: cka-aff\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: frontend\n  template:\n    metadata:\n      labels:\n        app: frontend\n    spec:\n      affinity:\n        nodeAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n            nodeSelectorTerms:\n            - matchExpressions:\n              - key: tier\n                operator: In\n                values:\n                - compute\n        podAntiAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n          - labelSelector:\n              matchLabels:\n                app: frontend\n            topologyKey: kubernetes.io/hostname\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-aff"],
+    "commands": [
+      "kubectl label node node01 tier- --ignore-not-found",
+      "kubectl label node node02 tier- --ignore-not-found"
+    ]
+  },
+  "reference_solution": "Add required `nodeAffinity` (`tier In [compute]`) and required `podAntiAffinity` (`app=frontend`, `topologyKey: kubernetes.io/hostname`) to Deployment `frontend`.",
+  "destructive": false,
+  "archetype_id": "wl-node-affinity",
+  "context_command": "kubectl config use-context cka-ops"
+}

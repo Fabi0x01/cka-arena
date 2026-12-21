@@ -1,6 +1,6 @@
 // studio.js — Scenario Studio, CI/CD Stepper, Clickable Heatmap 5x3, Bank Inspector & Practice <dialog>
-import { api } from "./api.js?v=10.0";
-import { el, toast, confirmDialog, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast, confirmDialog, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
 
 const DOMAINS = [
   "Troubleshooting",
@@ -621,6 +621,11 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
           });
         }
         addBtn("Delete", "danger", async () => {
+          const ok = await confirmDialog(
+            "Delete scenario?",
+            `Permanently delete "${item.title || item.id}" from the question bank? This cannot be undone.`,
+          );
+          if (!ok) return;
           try {
             await api(`/api/bank/questions/${item.id}`, { method: "DELETE" });
             toast("Deleted");
@@ -633,7 +638,11 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
         list.appendChild(card);
       }
     } catch (error) {
-      list.innerHTML = `<div class="row error">${error.message}</div>`;
+      list.innerHTML = "";
+      const errRow = document.createElement("div");
+      errRow.className = "row error";
+      errRow.textContent = error.message || "Failed to load bank.";
+      list.appendChild(errRow);
     }
   }
 
@@ -842,7 +851,12 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
       items.className = "row";
       items.style.color = "var(--ink-muted)";
       items.style.whiteSpace = "pre-wrap";
-      items.textContent = data.items.map((item) => `- ${item.title || "(untitled)"} (${item.domain.split(",")[0]} · ${item.difficulty} · ${item.weight || "?"}%)`).join("\n");
+      if (variant === "blind_exam") {
+        const totalW = data.items.reduce((acc, it) => acc + Number(it.weight || 0), 0);
+        items.textContent = `Blind exam mode: ${data.items.length} hidden task(s) drawn by official CNCF weights (total weight ${totalW}%). Task titles are concealed until the exam starts.`;
+      } else {
+        items.textContent = data.items.map((item) => `- ${item.title || "(untitled)"} (${item.domain.split(",")[0]} · ${item.difficulty} · ${item.weight || "?"}%)`).join("\n");
+      }
       list.appendChild(items);
       if (data.fallbacks.length) {
         const warning = document.createElement("div");
@@ -918,7 +932,5 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
 
   domainChoices(el("gen-domains"));
   countChoices(el("gen-count"), [1, 3, 5], 3);
-  refreshCoverage();
-  recoverJob();
   return { refreshCoverage, openPractice, recoverJob };
 }

@@ -46,6 +46,20 @@
       "type": "kubectl_auth_can_i",
       "params": {"verb": "get", "resource": "nodes", "service_account": "infra-viewer", "namespace": "cka-crb", "cluster_scoped": true, "expected_allowed": true},
       "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-can-watch-pv",
+      "description": "ServiceAccount `infra-viewer` can watch `persistentvolumes` cluster-wide",
+      "type": "kubectl_auth_can_i",
+      "params": {"verb": "watch", "resource": "persistentvolumes", "service_account": "infra-viewer", "namespace": "cka-crb", "cluster_scoped": true, "expected_allowed": true},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-cannot-delete-pv",
+      "description": "ServiceAccount `infra-viewer` cannot delete `persistentvolumes`",
+      "type": "kubectl_auth_can_i",
+      "params": {"verb": "delete", "resource": "persistentvolumes", "service_account": "infra-viewer", "namespace": "cka-crb", "cluster_scoped": true, "expected_allowed": false},
+      "weight_ratio": 0.5
     }
   ],
   "solution": {
@@ -66,5 +80,5 @@
   "reference_solution": "Create the ServiceAccount, ClusterRole, and ClusterRoleBinding imperatively.",
   "destructive": false,
   "archetype_id": "ca-clusterrole-sa",
-  "context_command": "kubectl config use-context cka"
+  "context_command": "kubectl config use-context cka-ops"
 }

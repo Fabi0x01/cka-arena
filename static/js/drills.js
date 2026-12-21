@@ -1,7 +1,7 @@
 // drills.js — Active CKA Micro-Drills (CLI Cloze / Blank Terminal, Parsons, YAML Bug Hunt, Triage Reflex), FSRS Deck & Placement Diagnostic
-import { api } from "./api.js?v=10.0";
-import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=10.0";
-import { iconEl } from "./icons.js?v=10.0";
+import { api } from "./api.js?v=11.0";
+import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=11.0";
+import { iconEl } from "./icons.js?v=11.0";
 
 const KIND_LABELS = {
   cli_cloze: "CLI Muscle Memory",
@@ -383,18 +383,26 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
       };
       choices.appendChild(btn);
     });
-    wrap.append(choices, feedbackBox);
-
-    timerHandle = setInterval(() => {
-      const elSec = (performance.now() - startedAt) / 1000;
-      const pct = Math.max(0, 100 - (elSec / limitSec) * 100);
-      barFill.style.inlineSize = `${pct}%`;
-      if (pct <= 25) barFill.classList.add("low");
-      if (pct <= 0) {
-        clearInterval(timerHandle);
-        timerHandle = null;
-      }
-    }, 100);
+    const startTimerBtn = document.createElement("button");
+    startTimerBtn.type = "button";
+    startTimerBtn.className = "btn sm";
+    startTimerBtn.textContent = `Start ${limitSec}s timer`;
+    startTimerBtn.onclick = () => {
+      if (timerHandle || locked) return;
+      startTimerBtn.remove();
+      const startedClick = performance.now();
+      timerHandle = setInterval(() => {
+        const elSec = (performance.now() - startedClick) / 1000;
+        const pct = Math.max(0, 100 - (elSec / limitSec) * 100);
+        barFill.style.inlineSize = `${pct}%`;
+        if (pct <= 25) barFill.classList.add("low");
+        if (pct <= 0) {
+          clearInterval(timerHandle);
+          timerHandle = null;
+        }
+      }, 100);
+    };
+    wrap.append(startTimerBtn, choices, feedbackBox);
   }
 
   container.appendChild(wrap);
@@ -428,9 +436,11 @@ export async function openFsrsDrillModal({ domain = null, mode = "mixed", limit 
 
   const closeModal = () => {
     cleanupCard?.();
+    cleanupCard = null;
     closeDialog(dlg);
     onFinished?.();
   };
+  wireDialogBackdropDismiss(dlg, closeModal);
 
   const render = () => {
     cleanupCard?.();
@@ -475,7 +485,7 @@ export async function openFsrsDrillModal({ domain = null, mode = "mixed", limit 
     const nextBtn = document.createElement("button");
     nextBtn.type = "button";
     nextBtn.className = "btn primary";
-    nextBtn.textContent = state.idx + 1 >= state.items.length ? "Finish Set →" : "Next Card →";
+    nextBtn.textContent = state.idx + 1 >= state.items.length ? "Finish set" : "Next card";
     nextBtn.hidden = true;
     nextBtn.onclick = () => {
       state.idx += 1;
@@ -519,6 +529,13 @@ export async function openDiagnosticModal({ onFinished } = {}) {
   const state = { items: diag.items || [], idx: 0, answers: [], report: null };
   let cleanupCard = null;
 
+  const closeDiag = () => {
+    cleanupCard?.();
+    cleanupCard = null;
+    closeDialog(dlg);
+  };
+  wireDialogBackdropDismiss(dlg, closeDiag);
+
   const render = () => {
     cleanupCard?.();
     if (!body || !acts) return;
@@ -528,7 +545,7 @@ export async function openDiagnosticModal({ onFinished } = {}) {
     closeBtn.type = "button";
     closeBtn.className = "btn ghost";
     closeBtn.textContent = "Close";
-    closeBtn.onclick = () => { cleanupCard?.(); closeDialog(dlg); };
+    closeBtn.onclick = closeDiag;
 
     if (state.report) {
       const r = state.report;
@@ -554,7 +571,7 @@ export async function openDiagnosticModal({ onFinished } = {}) {
       const applyBtn = document.createElement("button");
       applyBtn.type = "button";
       applyBtn.className = "btn primary";
-      applyBtn.textContent = `Switch to ${r.recommended_track === "pareto" ? "Pareto 80/20" : "All 40 Topics"} →`;
+      applyBtn.textContent = `Switch to ${r.recommended_track === "pareto" ? "Pareto 80/20" : "All 40 topics"}`;
       applyBtn.onclick = async () => {
         try {
           await api("/api/study/track", { method: "PUT", body: { track: r.recommended_track } });
@@ -594,7 +611,9 @@ export async function openDiagnosticModal({ onFinished } = {}) {
             });
             onFinished?.(state.report);
           } catch (error) {
-            toast(error.message, "error");
+            state.idx = Math.max(0, state.items.length - 1);
+            state.answers.pop();
+            toast(error.message || "Failed to submit diagnostic", "error");
           }
         }
         render();

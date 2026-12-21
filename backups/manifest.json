@@ -1,17 +1,17 @@
 {
-  "created_at_utc": "2026-11-26T11:18:20Z",
+  "created_at_utc": "2026-12-21T20:29:48Z",
   "db_file": "cka_arena_backup.db",
-  "size_bytes": 901120,
-  "sha256": "e14eedb787e1eb13bd2d9e8308d55c6b09c7e8abbdc05bc7c8ae737ba83efb40",
+  "size_bytes": 401408,
+  "sha256": "dcf44142b85b3c0c8542c18a2bff9b04ac6d4f3cf6eb4559c7cf527d8271559a",
   "ai_keys_included": false,
   "counts": {
-    "published_questions": 72,
-    "total_bank_questions": 97,
-    "study_progress": 1,
-    "study_activity": 1,
-    "archetype_mastery": 15,
-    "sessions": 10,
-    "session_items": 66,
-    "check_runs": 37
+    "published_questions": 44,
+    "total_bank_questions": 44,
+    "study_progress": 0,
+    "study_activity": 0,
+    "archetype_mastery": 0,
+    "sessions": 0,
+    "session_items": 0,
+    "check_runs": 0
   }
 }

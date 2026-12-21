@@ -217,7 +217,7 @@ def namespace_errors(env: ScenarioEnvelope) -> list[str]:
             continue
     missing = sorted(used - declared)
     if missing:
-        return [f"namespaces usados em manifests mas ausentes de setup.namespaces: {missing}"]
+        return [f"namespaces used in manifests but missing from setup.namespaces: {missing}"]
     return []
 
 
@@ -446,7 +446,7 @@ async def validate_gates(
                     if doc is not None:
                         docs.append(doc)
             except yaml.YAMLError as exc:
-                errors.append(f"{label}: YAML inválido ({str(exc)[:120]})")
+                errors.append(f"{label}: invalid YAML ({str(exc)[:120]})")
         return docs
 
     parse_all(env.setup.manifests, "setup")
@@ -478,21 +478,25 @@ async def validate_gates(
 
     for raw in list(env.solution.commands) + list(env.setup.commands):
         if "<<" in raw:
-            errors.append(f"comando com heredoc não é suportado (use manifests): {raw[:70]}")
+            errors.append(f"heredoc command is not supported (use manifests): {raw[:70]}")
 
     for raw in env.solution.commands:
-        tokens = shlex.split(raw)
+        try:
+            tokens = shlex.split(raw)
+        except ValueError as exc:
+            errors.append(f"invalid quoting in solution.commands: {raw[:60]} ({exc})")
+            continue
         if _references_missing_local_file(tokens):
             errors.append(
-                f"solução referencia arquivo local inexistente: {raw[:80]} (use solution.manifests)"
+                f"solution references missing local file: {raw[:80]} (use solution.manifests)"
             )
         if not commands.tool_allowed(raw):
-            errors.append(f"comando não permitido no solution: {raw[:60]} (kubectl/helm)")
+            errors.append(f"disallowed command in solution: {raw[:60]} (kubectl/helm)")
         for payload in _extract_patch_payloads(tokens):
             try:
                 json.loads(payload)
             except ValueError as exc:
-                errors.append(f"JSON inválido em `-p` de solution.commands: {str(exc)[:100]}")
+                errors.append(f"invalid JSON in `-p` of solution.commands: {str(exc)[:100]}")
         low_cmd = raw.lower()
         if " patch " in f" {low_cmd} ":
             if (" pvc " in low_cmd or " persistentvolumeclaim " in low_cmd) and any(
@@ -504,16 +508,21 @@ async def validate_gates(
 
     for raw in env.setup.commands:
         if not commands.tool_allowed(raw):
-            errors.append(f"comando não permitido no setup: {raw[:60]} (kubectl/helm)")
-        for payload in _extract_patch_payloads(shlex.split(raw)):
+            errors.append(f"disallowed command in setup: {raw[:60]} (kubectl/helm)")
+        try:
+            setup_tokens = shlex.split(raw)
+        except ValueError as exc:
+            errors.append(f"invalid quoting in setup.commands: {raw[:60]} ({exc})")
+            continue
+        for payload in _extract_patch_payloads(setup_tokens):
             try:
                 json.loads(payload)
             except ValueError as exc:
-                errors.append(f"JSON inválido em `-p` de setup.commands: {str(exc)[:100]}")
+                errors.append(f"invalid JSON in `-p` of setup.commands: {str(exc)[:100]}")
 
     for raw in env.cleanup.commands:
         if not commands.tool_allowed(raw):
-            errors.append(f"comando não permitido no cleanup: {raw[:60]} (kubectl/helm)")
+            errors.append(f"disallowed command in cleanup: {raw[:60]} (kubectl/helm)")
 
     system_paths = ("/etc/kubernetes", "/var/lib/kubelet", "/etc/systemd", "/etc/containerd")
     mutation_start = re.compile(
@@ -539,6 +548,13 @@ async def validate_gates(
                 f"use setup.commands): {node_cmd.command[:70]}"
             )
     for node_cmd in list(env.setup.node_commands) + list(env.solution.node_commands):
+        head = node_cmd.command.strip().split()
+        if head and head[0] in ("kubectl", "helm"):
+            errors.append(
+                f"node_command cannot use {head[0]} (node has no kubeconfig; "
+                f"use setup.commands): {node_cmd.command[:70]}"
+            )
+    for node_cmd in list(env.setup.node_commands) + list(env.solution.node_commands):
         if re.search(r"\bmkdir\b(?! -p)", node_cmd.command):
             node_cmd.command = re.sub(r"\bmkdir\b(?! -p)", "mkdir -p", node_cmd.command)
         mutates_abs = mutation_start.search(node_cmd.command) and re.search(
@@ -547,7 +563,7 @@ async def validate_gates(
         if not node_cmd.sudo and mutates_abs:
             node_cmd.sudo = True
         if node_cmd.sudo and not node_cmd.backup_paths and mutates_system(node_cmd.command):
-            errors.append(f"node_command sudo que muta sistema sem backup_paths: {node_cmd.command[:70]}")
+            errors.append(f"sudo node_command mutates system path without backup_paths: {node_cmd.command[:70]}")
 
     if not env.checks:
         errors.append("envelope sem checks")
@@ -656,10 +672,10 @@ def cluster_cleanup_errors(env: ScenarioEnvelope) -> list[str]:
         return []
     has_cleanup = bool(env.cleanup.commands or env.cleanup.kubectl_commands)
     manifests_blob = "\n".join(env.setup.manifests)
-    has_label_teardown = "cka-arena/scenario" in manifests_blob
+    has_label_teardown = "cka-arena.io/scenario" in manifests_blob or "cka-arena/scenario" in manifests_blob
     if not has_cleanup and not has_label_teardown:
         return [
-            f"recursos cluster-scoped {sorted(created_cluster_kinds)} exigem remoção explícita em cleanup.commands"
+            f"cluster-scoped resources {sorted(created_cluster_kinds)} require explicit removal in cleanup.commands"
         ]
     return []
 
@@ -667,7 +683,7 @@ def cluster_cleanup_errors(env: ScenarioEnvelope) -> list[str]:
 def pedagogy_errors(env: ScenarioEnvelope) -> list[str]:
     errors: list[str] = []
     if len(env.hints) < 2 or any(not str(h).strip() for h in env.hints[:2]):
-        errors.append("cenário v1.2 requer ao menos 2 hints progressivos sem spoilers")
+        errors.append("v1.2 scenario requires at least 2 progressive hints without spoilers")
     if not env.fast_solution_commands or not any(str(c).strip() for c in env.fast_solution_commands):
-        errors.append("cenário v1.2 requer ao menos 1 fast_solution_commands real")
+        errors.append("v1.2 scenario requires at least 1 real fast_solution_commands entry")
     return errors

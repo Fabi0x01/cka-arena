@@ -24,13 +24,7 @@ _ALL_TOPICS: tuple[StudyTopic, ...] = tuple(
 )
 _TOPICS_BY_ID: dict[str, StudyTopic] = {t.id: t for t in _ALL_TOPICS}
 
-CNCF_WEIGHTS: dict[str, int] = {
-    "Troubleshooting": 30,
-    "Cluster Architecture, Installation & Configuration": 25,
-    "Services & Networking": 20,
-    "Workloads & Scheduling": 15,
-    "Storage": 10,
-}
+from app.models import CNCF_WEIGHTS
 
 # --------------------------------------------------------------------------- Semantic CLI Grader
 
@@ -156,9 +150,16 @@ def grade_cli_command(submitted: str, expected: str, blanks: list[str] | None = 
     sub_head = sub_tokens[0] if sub_tokens else ""
 
     exp_counts: dict[str, int] = defaultdict(int)
+    flag_placeholders: list[str] = []
     for tok in exp_tokens:
-        # Ignore decorative placeholders in expectations if user replaced with concrete valid token
+        # Ignore standalone decorative placeholders if user replaced with concrete valid token
         if tok.startswith("<") and tok.endswith(">"):
+            continue
+        # Handle --flag=<placeholder> by checking that the user supplied --flag=<non-empty>
+        if "=" in tok and "<" in tok and ">" in tok:
+            prefix, _val = tok.split("=", 1)
+            if prefix.startswith("-"):
+                flag_placeholders.append(prefix + "=")
             continue
         exp_counts[tok] += 1
 
@@ -168,15 +169,20 @@ def grade_cli_command(submitted: str, expected: str, blanks: list[str] | None = 
 
     missing: list[str] = []
     matched = 0
-    total_req = sum(exp_counts.values())
+    total_req = sum(exp_counts.values()) + len(flag_placeholders)
     for tok, need in exp_counts.items():
         have = sub_counts.get(tok, 0)
         matched += min(need, have)
         if have < need:
             missing.append(tok)
+    for prefix in flag_placeholders:
+        if any(st.startswith(prefix) and len(st) > len(prefix) for st in sub_tokens):
+            matched += 1
+        else:
+            missing.append(f"{prefix}<value>")
 
     # Extra check: if placeholders exist in expected (e.g., <ns>, <pod>), require >= len(exp_tokens) - 1 tokens
-    placeholder_count = sum(1 for t in exp_tokens if t.startswith("<") and t.endswith(">"))
+    placeholder_count = sum(1 for t in exp_tokens if "<" in t and ">" in t and not ("=" in t and t.startswith("-")))
     min_sub_len = max(1, total_req + max(0, placeholder_count - 1))
     length_ok = len(sub_tokens) >= min_sub_len or matched == total_req
 
@@ -226,7 +232,7 @@ def make_faded_command(cmd: str) -> dict[str, Any]:
         for idx, tok in enumerate(tokens):
             if idx == 0 or idx in masked_indices or tok in skip_tokens:
                 continue
-            if tok.startswith("<") and tok.endswith(">"):
+            if "<" in tok or ">" in tok:
                 continue
             if len(tok) < 2 or len(tok) > 38:
                 continue
@@ -237,7 +243,7 @@ def make_faded_command(cmd: str) -> dict[str, Any]:
             break
 
     if not masked_indices and len(tokens) >= 2:
-        cand = next((i for i in range(1, len(tokens)) if not (tokens[i].startswith("<") and tokens[i].endswith(">"))), 1)
+        cand = next((i for i in range(1, len(tokens)) if "<" not in tokens[i] and ">" not in tokens[i]), 1)
         masked_indices.append(cand)
 
     masked_indices.sort()
@@ -867,6 +873,329 @@ _CURATED_BUG_HUNTS: tuple[dict[str, Any], ...] = (
         "correct_fix_index": 0,
         "explanation": "Default `RollingUpdate` (`maxSurge: 1`) tries starting the new Pod before stopping the old Pod holding the `ReadWriteOnce` block disk.",
     },
+    # --- Additional curated bug hunts for high-yield topics ---
+    {
+        "id": "bh:wl-hpa-autoscaling:0",
+        "topic_id": "wl-hpa-autoscaling",
+        "domain": "Workloads & Scheduling",
+        "title": "HPA reports <unknown> CPU utilization",
+        "prompt": "`kubectl get hpa` stays at `<unknown>/70%` even though metrics-server is Healthy. Click the line causing HPA to fail calculation.",
+        "lines": [
+            "apiVersion: apps/v1",
+            "kind: Deployment",
+            "metadata:",
+            "  name: api",
+            "spec:",
+            "  template:",
+            "    spec:",
+            "      containers:",
+            "      - name: web",
+            "        image: nginx:1.27-alpine",
+            "        resources:",
+            "          limits:",
+            "            cpu: 200m",
+        ],
+        "bug_line": 12,
+        "options": [
+            "Add `resources.requests.cpu` (e.g., `50m`) because HPA computes utilization percentage against CPU requests",
+            "Remove `resources.limits.cpu` entirely",
+            "Change `minReplicas` on the HPA to `0`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "CPU-utilization HPAs divide actual usage by `resources.requests.cpu`; without requests, utilization stays `<unknown>`.",
+    },
+    {
+        "id": "bh:wl-resources-quotas:0",
+        "topic_id": "wl-resources-quotas",
+        "domain": "Workloads & Scheduling",
+        "title": "ReplicaSet fails to create Pods under ResourceQuota",
+        "prompt": "A Deployment creates 0 Pods with `forbidden: failed quota: must specify limits.cpu,requests.memory`. Click the missing block location.",
+        "lines": [
+            "apiVersion: apps/v1",
+            "kind: Deployment",
+            "metadata:",
+            "  name: billing",
+            "spec:",
+            "  template:",
+            "    spec:",
+            "      containers:",
+            "      - name: app",
+            "        image: nginx:1.27-alpine",
+            "        env:",
+            "        - name: MODE",
+            "          value: prod",
+        ],
+        "bug_line": 9,
+        "options": [
+            "Add explicit `resources.requests` and `resources.limits` on the container (or configure a namespace `LimitRange` default)",
+            "Delete the `Deployment` selector",
+            "Set `imagePullPolicy: Always`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "Once a namespace `ResourceQuota` tracks `requests.*` or `limits.*`, every new Pod must declare those fields (directly or via `LimitRange`).",
+    },
+    {
+        "id": "bh:wl-sidecars-security:0",
+        "topic_id": "wl-sidecars-security",
+        "domain": "Workloads & Scheduling",
+        "title": "Native sidecar blocks app container forever",
+        "prompt": "Pod stays `Init:0/1` because the `log-shipper` helper runs `tail -F` and never exits. Click the line causing it to behave like a blocking initContainer.",
+        "lines": [
+            "apiVersion: v1",
+            "kind: Pod",
+            "metadata:",
+            "  name: web",
+            "spec:",
+            "  initContainers:",
+            "  - name: log-shipper",
+            "    image: busybox:1.36",
+            "    restartPolicy: OnFailure",
+            "    command: ['sh', '-c', 'tail -F /logs/app.log']",
+            "  containers:",
+            "  - name: app",
+            "    image: nginx:1.27-alpine",
+        ],
+        "bug_line": 9,
+        "options": [
+            "Set `restartPolicy: Always` on the `initContainer` to mark it as a Kubernetes native sidecar",
+            "Move `app` into `initContainers`",
+            "Remove `command` from `log-shipper`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "In Kubernetes v1.29+, native sidecars are `initContainers` with `restartPolicy: Always`; any other policy blocks main containers until exit 0.",
+    },
+    {
+        "id": "bh:wl-stateful-ha-pdb:0",
+        "topic_id": "wl-stateful-ha-pdb",
+        "domain": "Workloads & Scheduling",
+        "title": "PodDisruptionBudget blocks kubectl drain forever",
+        "prompt": "`kubectl drain node01` hangs with `Cannot evict pod as it would violate the pod's disruption budget`. Click the misconfigured line.",
+        "lines": [
+            "apiVersion: policy/v1",
+            "kind: PodDisruptionBudget",
+            "metadata:",
+            "  name: api-pdb",
+            "spec:",
+            "  minAvailable: 2",
+            "  selector:",
+            "    matchLabels:",
+            "      app: api  # Deployment has replicas: 2",
+        ],
+        "bug_line": 6,
+        "options": [
+            "Set `minAvailable: 1` (or `maxUnavailable: 1`) so one replica may be evicted during drains",
+            "Remove `spec.selector` so it protects nothing",
+            "Set `minAvailable: 3`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "`minAvailable` equal to total replicas allows zero voluntary disruptions, permanently blocking `kubectl drain`.",
+    },
+    {
+        "id": "bh:sn-ingress-deep-dive:0",
+        "topic_id": "sn-ingress-deep-dive",
+        "domain": "Services & Networking",
+        "title": "Ingress returns 404 due to invalid pathType",
+        "prompt": "Ingress rules with prefix `/api` reject or fail to route requests to `api-svc`. Click the buggy line.",
+        "lines": [
+            "apiVersion: networking.k8s.io/v1",
+            "kind: Ingress",
+            "metadata:",
+            "  name: portal",
+            "spec:",
+            "  ingressClassName: nginx",
+            "  rules:",
+            "  - http:",
+            "      paths:",
+            "      - path: /api",
+            "        pathType: Exact",
+            "        backend:",
+            "          service: { name: api-svc, port: { number: 80 } }",
+        ],
+        "bug_line": 11,
+        "options": [
+            "Change `pathType: Exact` to `pathType: Prefix` so `/api/v1/users` matches",
+            "Change `path: /api` to `path: api` (remove leading slash)",
+            "Remove `ingressClassName`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "`Exact` matches only `/api` verbatim; use `Prefix` to route sub-paths like `/api/v1`.",
+    },
+    {
+        "id": "bh:sn-ingress-to-gateway:0",
+        "topic_id": "sn-ingress-to-gateway",
+        "domain": "Services & Networking",
+        "title": "HTTPRoute Rejected because parentRef listener does not match",
+        "prompt": "Migrated HTTPRoute shows `Accepted=False` (`NoMatchingParent`). Click the line referencing the wrong Gateway listener.",
+        "lines": [
+            "apiVersion: gateway.networking.k8s.io/v1",
+            "kind: HTTPRoute",
+            "metadata:",
+            "  name: web-route",
+            "spec:",
+            "  parentRefs:",
+            "  - name: edge-gw",
+            "    sectionName: https",
+            "  rules:",
+            "  - backendRefs:",
+            "    - { name: web-svc, port: 80 }",
+        ],
+        "bug_line": 8,
+        "options": [
+            "Change `sectionName: https` to `http` (or omit `sectionName`) when attaching to an HTTP listener on port 80",
+            "Change `name: edge-gw` to `web-svc`",
+            "Remove `backendRefs`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "If `parentRefs[].sectionName` names a listener that doesn't exist (or mismatches protocol/hostname), the route is rejected with `NoMatchingParent`.",
+    },
+    {
+        "id": "bh:st-configmap-secret-vols:0",
+        "topic_id": "st-configmap-secret-vols",
+        "domain": "Storage",
+        "title": "Mounted ConfigMap updates never propagate to Pod",
+        "prompt": "After updating ConfigMap `app-cfg`, running Pods never see the new `app.conf` contents even after 5 minutes. Click the line preventing auto-sync.",
+        "lines": [
+            "volumeMounts:",
+            "- name: cfg-vol",
+            "  mountPath: /etc/app/app.conf",
+            "  subPath: app.conf",
+            "volumes:",
+            "- name: cfg-vol",
+            "  configMap:",
+            "    name: app-cfg",
+        ],
+        "bug_line": 4,
+        "options": [
+            "Remove `subPath` (mount the directory `/etc/app`) or trigger `kubectl rollout restart` after editing ConfigMap",
+            "Change `configMap` to `emptyDir`",
+            "Add `readOnly: false`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "Classic CKA trap: kubelet does NOT automatically update ConfigMap/Secret files mounted with `subPath`.",
+    },
+    {
+        "id": "bh:ca-helm-lifecycle:0",
+        "topic_id": "ca-helm-lifecycle",
+        "domain": "Cluster Architecture, Installation & Configuration",
+        "title": "Helm upgrade fails to read custom values file",
+        "prompt": "Release `web` upgraded with default replicas instead of the values in `prod.yaml`. Click the buggy CLI invocation.",
+        "lines": [
+            "helm upgrade --install web ./chart \\",
+            "  --namespace app \\",
+            "  --create-namespace \\",
+            "  --set prod.yaml",
+        ],
+        "bug_line": 4,
+        "options": [
+            "Replace `--set prod.yaml` with `-f prod.yaml` (or `--values prod.yaml`)",
+            "Remove `--create-namespace`",
+            "Replace `upgrade` with `template`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "`--set` expects `key=value` pairs; pass YAML files with `-f` / `--values`.",
+    },
+    {
+        "id": "bh:ts-pod-crash-image:0",
+        "topic_id": "ts-pod-crash-image",
+        "domain": "Troubleshooting",
+        "title": "Pod enters CrashLoopBackOff with exit code 0",
+        "prompt": "A utility `busybox` Pod exits immediately with `Completed` then `CrashLoopBackOff`. Click the line causing it to stop.",
+        "lines": [
+            "apiVersion: v1",
+            "kind: Pod",
+            "metadata:",
+            "  name: debug-box",
+            "spec:",
+            "  containers:",
+            "  - name: box",
+            "    image: busybox:1.36",
+            "    command: ['echo', 'hello']",
+        ],
+        "bug_line": 9,
+        "options": [
+            "Replace `['echo', 'hello']` with a long-running foreground command like `['sleep', '3600']`",
+            "Increase `memory` limit to `2Gi`",
+            "Change `restartPolicy` to `Always`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "With default `restartPolicy: Always`, any container whose PID 1 finishes immediately gets restarted in a `CrashLoopBackOff`.",
+    },
+    {
+        "id": "bh:ts-probes-config-init:0",
+        "topic_id": "ts-probes-config-init",
+        "domain": "Troubleshooting",
+        "title": "Liveness probe kills healthy slow-starting Pod",
+        "prompt": "Java app needs 35s to boot, yet kubelet kills it at 15s repeatedly. Click the line causing premature restarts.",
+        "lines": [
+            "livenessProbe:",
+            "  httpGet:",
+            "    path: /healthz",
+            "    port: 8080",
+            "  initialDelaySeconds: 5",
+            "  periodSeconds: 5",
+            "  failureThreshold: 2",
+        ],
+        "bug_line": 5,
+        "options": [
+            "Add a `startupProbe` (or raise `initialDelaySeconds` above boot time) so liveness only runs after startup",
+            "Lower `periodSeconds` to `1`",
+            "Set `failureThreshold: 1`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "With `initialDelaySeconds: 5` and `failureThreshold: 2 * 5s`, kubelet kills the container at 15s — use `startupProbe` for slow starters.",
+    },
+    {
+        "id": "bh:ts-sidecar-logging:0",
+        "topic_id": "ts-sidecar-logging",
+        "domain": "Troubleshooting",
+        "title": "Logging sidecar sees empty log directory",
+        "prompt": "`app` writes to `/var/log/app/access.log` while `sidecar` tails `/var/log/app/access.log` and prints `No such file`. Click the bug.",
+        "lines": [
+            "volumes:",
+            "- name: app-logs",
+            "  emptyDir: {}",
+            "containers:",
+            "- name: app",
+            "  volumeMounts: [{ name: app-logs, mountPath: /var/log/app }]",
+            "- name: sidecar",
+            "  volumeMounts: [{ name: logs, mountPath: /var/log/app }]",
+        ],
+        "bug_line": 8,
+        "options": [
+            "Change `name: logs` to `name: app-logs` so both containers mount the exact same volume",
+            "Change `emptyDir` to `configMap`",
+            "Rename `app` to `main`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "Both containers must reference the same `volumes[].name` (`app-logs`) to share the underlying `emptyDir` filesystem.",
+    },
+    {
+        "id": "bh:ts-service-dns-debug:0",
+        "topic_id": "ts-service-dns-debug",
+        "domain": "Troubleshooting",
+        "title": "Cross-namespace curl fails with short Service name",
+        "prompt": "Client in namespace `frontend` cannot reach Service `api` in namespace `backend`. Click the buggy URL.",
+        "lines": [
+            "apiVersion: v1",
+            "kind: Pod",
+            "metadata:",
+            "  name: client",
+            "  namespace: frontend",
+            "spec:",
+            "  containers:",
+            "  - name: c",
+            "    image: curlimages/curl:8.10.1",
+            "    command: ['curl', 'http://api:80']",
+        ],
+        "bug_line": 10,
+        "options": [
+            "Use the cross-namespace FQDN `http://api.backend.svc.cluster.local:80` (or `http://api.backend`)",
+            "Replace `80` with `443`",
+            "Add `hostNetwork: true` to `client`",
+        ],
+        "correct_fix_index": 0,
+        "explanation": "Short Service names only resolve inside the caller's namespace (`frontend`); cross-namespace calls require `<svc>.<ns>.svc.cluster.local`.",
+    },
 )
 
 _BUG_HUNTS_BY_TOPIC: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1021,8 +1350,14 @@ def _build_parsons_card_for_topic(topic: StudyTopic) -> dict[str, Any]:
         prompt = curated["prompt"]
         explanation = curated["explanation"]
     else:
-        steps = [f"{s.title} (`{s.command}`)" for s in topic.practice_steps[:4]]
-        prompt = f"Order the verified CKA execution steps for `{topic.title}`:"
+        from app.study.sandbox import ALL_RECIPES
+
+        recipe = ALL_RECIPES.get(topic.id)
+        if recipe and recipe.tasks:
+            steps = [f"{t.title} (`{t.command}`)" for t in recipe.tasks[:4]]
+        else:
+            steps = [f"{s.title} (`{s.command}`)" for s in topic.practice_steps[:4]]
+        prompt = f"Order the verified CKA lab execution steps for `{topic.title}`:"
         explanation = topic.summary
     indices = list(range(len(steps)))
     rng = random.Random(f"parsons:{topic.id}")

@@ -1258,7 +1258,7 @@ STORAGE_TS_TOPICS: tuple[StudyTopic, ...] = (
         title="End-to-End Service, CoreDNS, `ndots` & `dnsConfig` Debugging",
         subtitle="Trace connectivity hops methodically across Pod port, Endpoints, CoreDNS, `dnsPolicy`, and `ndots`.",
         estimated_minutes=6,
-        exam_frequency="Critical",
+        exam_frequency="High",
         archetype_ids=("ts-service-port-mismatch", "ts-coredns-broken", "ts-dns-search-ndots"),
         summary=(
             "Never guess network bugs blindly — walk the 4-hop connectivity chain systematically: "
