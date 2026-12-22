@@ -439,6 +439,17 @@
     border-block-end: 1px solid var(--line);
   }
 
+  .chapters-drawer-search {
+    padding: 8px 10px 4px;
+    border-block-end: 1px solid var(--line-subtle);
+  }
+
+  .chapters-drawer-search .input {
+    min-block-size: 30px;
+    padding: 4px 10px;
+    font-size: var(--text-xs);
+  }
+
   .chapters-drawer-scroll {
     flex: 1 1 auto;
     min-block-size: 0;
@@ -456,6 +467,41 @@
     padding: 10px 12px;
     border-block-start: 1px solid var(--line);
     background: var(--canvas);
+  }
+
+  /* Right Slide-Over Reference Drawer (Cheat Sheet & YAML) */
+  .ref-backdrop {
+    position: fixed;
+    inset: var(--nav-h) 0 0 0;
+    z-index: 45;
+    background: var(--backdrop-scrim);
+  }
+
+  .ref-drawer {
+    position: fixed;
+    inset-block: var(--nav-h) 0;
+    inset-inline-end: 0;
+    z-index: 50;
+    inline-size: min(460px, 94vw);
+    display: flex;
+    flex-direction: column;
+    background: var(--bay);
+    border-inline-start: 1px solid var(--line);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .ref-drawer[hidden],
+  .ref-backdrop[hidden] {
+    display: none !important;
+  }
+
+  .ref-drawer-sub {
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-block-start: 2px;
   }
 
   /* ------------------------------------------------------------ Exam Lab: Launchpad <-> Cockpit */
@@ -712,7 +758,9 @@
       padding: var(--sp-4);
     }
     .chapters-backdrop,
-    .chapters-drawer {
+    .chapters-drawer,
+    .ref-backdrop,
+    .ref-drawer {
       inset-block-start: 88px;
     }
     body.exam-focus-mode .app-nav {

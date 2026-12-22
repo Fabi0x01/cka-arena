@@ -1,6 +1,6 @@
 // studio.js — Scenario Studio, CI/CD Stepper, Clickable Heatmap 5x3, Bank Inspector & Practice <dialog>
-import { api } from "./api.js?v=11.0";
-import { el, toast, confirmDialog, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast, confirmDialog, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
 
 const DOMAINS = [
   "Troubleshooting",

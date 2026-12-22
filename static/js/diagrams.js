@@ -1,8 +1,9 @@
-// diagrams.js — Interactive 4-Step Architectural SVG Whiteboard Diagrams (Study Path 3.0)
+// diagrams.js — Interactive 4-Step Architectural SVG Whiteboard Diagrams with Play/Pause & Clickable Nodes
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BOX_W = 154;
 const BOX_H = 54;
+const AUTO_PLAY_MS = 2800;
 
 function svgEl(tag, attrs = {}, text = null) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -41,47 +42,96 @@ function truncateText(str, maxLen) {
   return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 }
 
-export function renderVisualDiagram(container, diagramSpec) {
-  if (!container || !diagramSpec?.nodes?.length || !diagramSpec?.steps?.length) return;
+function shortStepLabel(rawTitle, idx) {
+  const cleaned = String(rawTitle || "")
+    .replace(/^Step\s*\d+\s*[—–\-:]\s*/i, "")
+    .replace(/`/g, "")
+    .trim();
+  if (!cleaned) return `Step ${idx + 1}`;
+  return cleaned.length > 26 ? `${cleaned.slice(0, 25).trim()}…` : cleaned;
+}
 
-  // Spread nodes horizontally inside a wider viewBox so edge-label pills never overlap boxes
+function playIconSvg(playing) {
+  const svg = svgEl("svg", {
+    width: 12,
+    height: 12,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 2,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+  });
+  if (playing) {
+    svg.appendChild(svgEl("rect", { x: 6, y: 5, width: 4, height: 14, rx: 1 }));
+    svg.appendChild(svgEl("rect", { x: 14, y: 5, width: 4, height: 14, rx: 1 }));
+  } else {
+    svg.appendChild(svgEl("polygon", { points: "6 4 20 12 6 20 6 4" }));
+  }
+  return svg;
+}
+
+export function renderVisualDiagram(container, diagramSpec) {
+  if (!container || !diagramSpec?.nodes?.length || !diagramSpec?.steps?.length) return () => {};
+
   const X_SCALE = 1.68;
   const scaledNodes = diagramSpec.nodes.map((n) => ({ ...n, x: Math.round(n.x * X_SCALE) }));
   const nodesById = new Map(scaledNodes.map((n) => [n.id, n]));
   let stepIdx = 0;
+  let focusedNodeId = null;
+  let playTimer = null;
+  let observer = null;
 
   const card = document.createElement("div");
   card.className = "diagram-card";
 
-  // Header: title + step navigation
+  // Header: title + Play/Pause + Prev/Next controls
   const head = document.createElement("div");
   head.className = "diagram-head";
 
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "diagram-title-wrap";
   const title = document.createElement("div");
   title.className = "diagram-title";
-  title.textContent = diagramSpec.title || "Visual Walkthrough";
+  title.textContent = diagramSpec.title || "Visual walkthrough";
+  const hint = document.createElement("span");
+  hint.className = "diagram-hint";
+  hint.textContent = "Click a step or node";
+  titleWrap.append(title, hint);
 
   const nav = document.createElement("div");
   nav.className = "diagram-nav";
+
+  const playBtn = document.createElement("button");
+  playBtn.type = "button";
+  playBtn.className = "btn sm ghost diagram-play-btn";
+  playBtn.title = "Auto-play walkthrough";
 
   const prevBtn = document.createElement("button");
   prevBtn.type = "button";
   prevBtn.className = "btn sm ghost diagram-step-arrow";
   prevBtn.textContent = "←";
   prevBtn.title = "Previous step";
-
-  const pillsWrap = document.createElement("div");
-  pillsWrap.className = "diagram-pills";
+  prevBtn.setAttribute("aria-label", "Previous diagram step");
 
   const nextBtn = document.createElement("button");
   nextBtn.type = "button";
   nextBtn.className = "btn sm ghost diagram-step-arrow";
   nextBtn.textContent = "→";
   nextBtn.title = "Next step";
+  nextBtn.setAttribute("aria-label", "Next diagram step");
 
-  nav.append(prevBtn, pillsWrap, nextBtn);
-  head.append(title, nav);
+  nav.append(playBtn, prevBtn, nextBtn);
+  head.append(titleWrap, nav);
   card.appendChild(head);
+
+  // Rich step selector rail (number + concise step label)
+  const stepRail = document.createElement("div");
+  stepRail.className = "diagram-step-rail";
+  stepRail.setAttribute("role", "tablist");
+  stepRail.setAttribute("aria-label", "Walkthrough steps");
+  card.appendChild(stepRail);
 
   // SVG Whiteboard
   const stage = document.createElement("div");
@@ -133,30 +183,103 @@ export function renderVisualDiagram(container, diagramSpec) {
   captionBar.className = "diagram-caption";
   card.appendChild(captionBar);
 
+  function stopAutoPlay() {
+    if (playTimer) {
+      clearInterval(playTimer);
+      playTimer = null;
+      syncPlayButton();
+    }
+  }
+
+  function syncPlayButton() {
+    const isPlaying = Boolean(playTimer);
+    playBtn.innerHTML = "";
+    playBtn.append(playIconSvg(isPlaying), document.createTextNode(isPlaying ? "Pause" : "Play"));
+    playBtn.classList.toggle("accent-soft", isPlaying);
+    playBtn.setAttribute("aria-pressed", String(isPlaying));
+  }
+
+  function startAutoPlay() {
+    stopAutoPlay();
+    playTimer = setInterval(() => {
+      if (!card.isConnected) {
+        cleanup();
+        return;
+      }
+      stepIdx = (stepIdx + 1) % diagramSpec.steps.length;
+      focusedNodeId = null;
+      draw();
+    }, AUTO_PLAY_MS);
+    syncPlayButton();
+  }
+
+  function cleanup() {
+    stopAutoPlay();
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+  }
+
+  function jumpToNode(nodeId) {
+    stopAutoPlay();
+    focusedNodeId = nodeId;
+    const steps = diagramSpec.steps;
+    const brokenStepIdx = steps.findIndex((s) => (s.broken_nodes || []).includes(nodeId));
+    const activeStepIdx = steps.findIndex((s) => (s.active_nodes || []).includes(nodeId));
+    const targetIdx = activeStepIdx >= 0 ? activeStepIdx : brokenStepIdx;
+    // If clicking a node that is already active on the current step, cycle to the next step referencing it
+    const matching = [];
+    steps.forEach((s, i) => {
+      if ((s.active_nodes || []).includes(nodeId) || (s.broken_nodes || []).includes(nodeId)) {
+        matching.push(i);
+      }
+    });
+    if (matching.length > 0) {
+      const curPos = matching.indexOf(stepIdx);
+      stepIdx = curPos >= 0 ? matching[(curPos + 1) % matching.length] : (targetIdx >= 0 ? targetIdx : matching[0]);
+    }
+    draw();
+  }
+
   function draw() {
     const step = diagramSpec.steps[stepIdx] || diagramSpec.steps[0];
     const activeNodes = new Set(step.active_nodes || []);
     const brokenNodes = new Set(step.broken_nodes || []);
     const activeEdges = new Set((step.active_edges || []).map(([s, d]) => `${s}->${d}`));
+    const hasHighlight = activeNodes.size > 0 || brokenNodes.size > 0;
 
-    // Update pills
-    pillsWrap.innerHTML = "";
+    // Update rich step selector rail
+    stepRail.innerHTML = "";
     diagramSpec.steps.forEach((st, idx) => {
-      const p = document.createElement("button");
-      p.type = "button";
-      p.className = "diagram-pill" + (idx === stepIdx ? " on" : "");
-      p.textContent = String(idx + 1);
-      p.title = st.title;
-      p.onclick = () => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.role = "tab";
+      btn.className = "diagram-step-chip" + (idx === stepIdx ? " on" : "") + (idx < stepIdx ? " seen" : "");
+      btn.setAttribute("aria-selected", String(idx === stepIdx));
+      btn.title = st.title;
+
+      const num = document.createElement("span");
+      num.className = "diagram-step-chip-num";
+      num.textContent = String(idx + 1);
+      const lbl = document.createElement("span");
+      lbl.className = "diagram-step-chip-lbl";
+      lbl.textContent = shortStepLabel(st.title, idx);
+
+      btn.append(num, lbl);
+      btn.onclick = () => {
+        stopAutoPlay();
         stepIdx = idx;
+        focusedNodeId = null;
         draw();
       };
-      pillsWrap.appendChild(p);
+      stepRail.appendChild(btn);
     });
+
     prevBtn.disabled = stepIdx === 0;
     nextBtn.disabled = stepIdx >= diagramSpec.steps.length - 1;
 
-    // Render edges & elevated pill labels (above nodes so nothing clips)
+    // Render edges & elevated pill labels
     edgesLayer.innerHTML = "";
     labelsLayer.innerHTML = "";
     for (const edge of diagramSpec.edges || []) {
@@ -198,16 +321,35 @@ export function renderVisualDiagram(container, diagramSpec) {
       edgesLayer.appendChild(g);
     }
 
-    // Render nodes
+    // Render interactive clickable nodes
     nodesLayer.innerHTML = "";
     for (const n of scaledNodes) {
       const isBroken = brokenNodes.has(n.id);
       const isActive = activeNodes.has(n.id);
+      const isSelected = focusedNodeId === n.id;
+      const isDim = hasHighlight && !isActive && !isBroken && !isSelected;
       const rx = n.kind === "actor" ? 12 : 6;
-      const cls = `dg-node kind-${n.kind || "box"}${isActive ? " active" : ""}${isBroken ? " broken" : ""}`;
-      const g = svgEl("g", { class: cls });
+      const cls = `dg-node kind-${n.kind || "box"}${isActive ? " active" : ""}${isBroken ? " broken" : ""}${isSelected ? " selected" : ""}${isDim ? " dim" : ""}`;
+      const g = svgEl("g", {
+        class: cls,
+        role: "button",
+        tabindex: "0",
+        "aria-label": `${n.label}${n.sublabel ? `: ${n.sublabel}` : ""}`,
+      });
       const left = n.x - BOX_W / 2;
       const top = n.y - BOX_H / 2;
+
+      if (isSelected) {
+        g.appendChild(svgEl("rect", {
+          x: left - 4,
+          y: top - 4,
+          width: BOX_W + 8,
+          height: BOX_H + 8,
+          rx: rx + 3,
+          ry: rx + 3,
+          class: "dg-select-ring",
+        }));
+      }
 
       g.appendChild(svgEl("rect", {
         x: left,
@@ -252,6 +394,16 @@ export function renderVisualDiagram(container, diagramSpec) {
           class: "dg-node-sub",
         }, truncateText(n.sublabel, 26)));
       }
+
+      const handleActivate = () => jumpToNode(n.id);
+      g.addEventListener("click", handleActivate);
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          handleActivate();
+        }
+      });
+
       nodesLayer.appendChild(g);
     }
 
@@ -260,14 +412,15 @@ export function renderVisualDiagram(container, diagramSpec) {
     const topLine = document.createElement("div");
     topLine.className = "diagram-cap-head";
     const stTitle = document.createElement("strong");
-    stTitle.textContent = step.title;
+    stTitle.textContent = String(step.title || "").replace(/`/g, "");
     topLine.appendChild(stTitle);
     if (step.badge) {
       const bdg = document.createElement("span");
-      bdg.className = "badge" + (brokenNodes.size ? " bad" : "");
+      bdg.className = "badge" + (brokenNodes.size ? " bad" : " accent");
       bdg.textContent = step.badge;
       topLine.appendChild(bdg);
     }
+
     const text = document.createElement("p");
     text.className = "diagram-cap-text";
     for (const seg of String(step.caption || "").split(/(`[^`]+`)/g)) {
@@ -282,21 +435,55 @@ export function renderVisualDiagram(container, diagramSpec) {
       }
     }
     captionBar.append(topLine, text);
+
+    if (focusedNodeId && nodesById.has(focusedNodeId)) {
+      const fn = nodesById.get(focusedNodeId);
+      const focusLine = document.createElement("div");
+      focusLine.className = "diagram-node-focus";
+      const lbl = document.createElement("strong");
+      lbl.textContent = `Selected: ${fn.label}`;
+      focusLine.appendChild(lbl);
+      if (fn.sublabel) {
+        const sub = document.createElement("span");
+        sub.textContent = ` — ${fn.sublabel}`;
+        focusLine.appendChild(sub);
+      }
+      captionBar.appendChild(focusLine);
+    }
   }
 
+  playBtn.onclick = () => {
+    if (playTimer) stopAutoPlay();
+    else startAutoPlay();
+  };
   prevBtn.onclick = () => {
+    stopAutoPlay();
     if (stepIdx > 0) {
       stepIdx -= 1;
+      focusedNodeId = null;
       draw();
     }
   };
   nextBtn.onclick = () => {
+    stopAutoPlay();
     if (stepIdx < diagramSpec.steps.length - 1) {
       stepIdx += 1;
+      focusedNodeId = null;
       draw();
     }
   };
 
+  syncPlayButton();
   draw();
   container.appendChild(card);
+
+  // Guard against leaked intervals if the host removes card without calling cleanup()
+  if (typeof MutationObserver !== "undefined" && container.parentNode) {
+    observer = new MutationObserver(() => {
+      if (!card.isConnected) cleanup();
+    });
+    observer.observe(container, { childList: true });
+  }
+
+  return cleanup;
 }

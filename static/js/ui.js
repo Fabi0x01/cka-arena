@@ -1,5 +1,5 @@
 // ui.js — native <dialog> top-layer helpers, toast with SVG icons, confirmDialog, clipboard
-import { iconEl } from "./icons.js?v=11.0";
+import { iconEl } from "./icons.js?v=12.0";
 
 export const el = (id) => document.getElementById(id);
 

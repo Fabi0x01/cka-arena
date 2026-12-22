@@ -1,18 +1,18 @@
 // app.js — Carbon Control Plane v2 Top-Nav shell, Exam Focus Mode morph, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=11.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
-import { initPower } from "./power.js?v=11.0";
-import { initTerminal } from "./terminal.js?v=11.0";
-import { initWorkspace } from "./workspace.js?v=11.0";
-import { initStudio } from "./studio.js?v=11.0";
-import { initReadiness } from "./readiness.js?v=11.0";
-import { initStudy } from "./study.js?v=11.0";
-import { initSettings } from "./settings.js?v=11.0";
-import { initPalette } from "./palette.js?v=11.0";
-import { initHome } from "./home.js?v=11.0";
-import { openExamReview } from "./review.js?v=11.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=11.0";
+import { api, createEventBus } from "./api.js?v=12.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { initPower } from "./power.js?v=12.0";
+import { initTerminal } from "./terminal.js?v=12.0";
+import { initWorkspace } from "./workspace.js?v=12.0";
+import { initStudio } from "./studio.js?v=12.0";
+import { initReadiness } from "./readiness.js?v=12.0";
+import { initStudy } from "./study.js?v=12.0";
+import { initSettings } from "./settings.js?v=12.0";
+import { initPalette } from "./palette.js?v=12.0";
+import { initHome } from "./home.js?v=12.0";
+import { openExamReview } from "./review.js?v=12.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=12.0";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: "home" };

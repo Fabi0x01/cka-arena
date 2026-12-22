@@ -18,12 +18,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/static/css/tokens.css?v=11.0">
-  <link rel="stylesheet" href="/static/css/base.css?v=11.0">
-  <link rel="stylesheet" href="/static/css/layout.css?v=11.0">
-  <link rel="stylesheet" href="/static/css/components.css?v=11.0">
+  <link rel="stylesheet" href="/static/css/tokens.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/base.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/layout.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/components.css?v=12.0">
   <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
-  <link rel="stylesheet" href="/static/css/views.css?v=11.0">
+  <link rel="stylesheet" href="/static/css/views.css?v=12.0">
 </head>
 <body>
 <div class="app-shell">
@@ -426,43 +426,42 @@
       </div>
     </div>
 
-    <!-- ==================== 4. CURRICULUM (Syllabus Explorer <-> Lesson Studio) ==================== -->
+    <!-- ==================== 4. CURRICULUM (Focused Journey Map <-> Bite-Sized Lesson Studio) ==================== -->
     <div class="view-panel" id="view-study">
       <div class="study-roadmap-view" id="study-roadmap-view">
-        <div class="page-container narrow syl-container">
-          <section class="syl-recommended" id="roadmap-spotlight">
-            <div class="syl-rec-copy">
+        <div class="page-container syl-container">
+          <!-- Next Up Focus Hero -->
+          <section class="syl-hero" id="roadmap-spotlight">
+            <div class="syl-hero-copy">
               <div class="syl-rec-ctx" id="spotlight-ctx">Up next</div>
-              <div class="syl-rec-title" id="spotlight-title">Loading curriculum…</div>
+              <h1 class="syl-hero-title" id="spotlight-title">Loading curriculum…</h1>
+              <p class="syl-hero-sub" id="spotlight-sub"></p>
+              <div class="syl-hero-meta" id="spotlight-progress"></div>
             </div>
-            <div class="syl-rec-right">
-              <button type="button" class="btn sm" id="study-drill-btn">FSRS drills</button>
-              <button type="button" class="btn sm primary" id="spotlight-cta" hidden>Continue lesson</button>
+            <div class="syl-hero-actions">
+              <button type="button" class="btn primary" id="spotlight-cta" hidden>Continue lesson</button>
+              <div class="syl-hero-secondary">
+                <button type="button" class="btn sm" id="study-drill-btn">FSRS drills</button>
+                <button type="button" class="btn sm ghost" id="study-diag-btn">Diagnostic</button>
+              </div>
             </div>
           </section>
 
+          <!-- Compact Progress & Filter Strip -->
           <section class="syl-toolbar-wrap">
             <div class="syl-toolbar">
-              <input class="input syl-search" id="study-search" type="search" placeholder="Filter topics…" aria-label="Filter topics">
-              <select class="input syl-select" id="roadmap-domain-select" aria-label="Filter by domain">
-                <option value="all">All domains</option>
-              </select>
-              <div class="study-track-switch" role="group" aria-label="Study track">
-                <button type="button" class="study-track-btn on" id="study-track-full">All 40</button>
-                <button type="button" class="study-track-btn" id="study-track-pareto">80/20</button>
-              </div>
+              <input class="input syl-search" id="study-search" type="search" placeholder="Search lessons, commands, or traps…" aria-label="Search curriculum">
               <div class="study-track-switch" role="group" aria-label="Curriculum grouping">
-                <button type="button" class="study-track-btn on" id="study-group-guided">Modules</button>
-                <button type="button" class="study-track-btn" id="study-group-domain">Domains</button>
+                <button type="button" class="study-track-btn on" id="study-group-guided">6-Module Path</button>
+                <button type="button" class="study-track-btn" id="study-group-domain">CNCF Domains</button>
               </div>
+              <button type="button" class="btn sm syl-yield-toggle" id="study-track-toggle" aria-pressed="false" title="Show only high-yield 80/20 critical exam topics">80/20 High-Yield</button>
               <select class="input syl-select syl-status-select" id="study-status-select" aria-label="Filter by status">
-                <option value="all">All</option>
+                <option value="all">All status</option>
                 <option value="remaining">To do</option>
                 <option value="cleared">Cleared</option>
               </select>
               <div class="syl-toolbar-meta">
-                <button type="button" class="btn sm ghost" id="study-diag-btn">Diagnostic</button>
-                <button type="button" class="btn sm ghost" id="study-expand-all">Expand all</button>
                 <span class="mono syl-path-count" id="study-path-count"></span>
               </div>
             </div>
@@ -471,6 +470,10 @@
             </div>
           </section>
 
+          <!-- Visual 6-Module Journey Grid (or 5 CNCF Domains) -->
+          <section id="study-module-grid" class="syl-module-grid" aria-label="Curriculum modules"></section>
+
+          <!-- Focused Active Module Track (5-8 lessons) or Cross-Module Search Results -->
           <section id="study-roadmap-modules" class="syl-modules">
             <div class="progress-list"><div class="row">Loading syllabus…</div></div>
           </section>
@@ -487,12 +490,17 @@
             <div class="lesson-stepper" id="study-stage-tabs" role="tablist" aria-label="Lesson stages"></div>
           </div>
           <div class="lesson-subbar-right">
-            <button type="button" class="btn sm ghost" id="study-density-btn">Full</button>
-            <button type="button" class="btn sm ghost" id="study-testout-btn">Test out</button>
-            <button type="button" class="btn sm" id="study-terminal-btn">Dock terminal</button>
-            <button type="button" class="btn sm ghost" id="study-sprint-btn">Sprint</button>
+            <button type="button" class="btn sm ghost" id="study-cheatsheet-btn" title="Open Cheat sheet drawer (C)">Cheat sheet</button>
+            <button type="button" class="btn sm" id="study-terminal-btn">Terminal</button>
+            <button type="button" class="btn sm ghost study-sprint-pill" id="study-sprint-pill" hidden title="Focus sprint running — click to stop"></button>
             <button type="button" class="btn sm ghost study-arrow-btn" id="study-prev" aria-label="Previous topic" disabled>←</button>
             <button type="button" class="btn sm ghost study-arrow-btn" id="study-next" aria-label="Next topic" disabled>→</button>
+            <button type="button" class="btn sm ghost study-more-btn" id="study-more-btn" popovertarget="study-more-menu" aria-label="Lesson options" title="Lesson options">⋯</button>
+            <div class="anchored-menu" id="study-more-menu" popover="auto">
+              <button type="button" id="study-density-btn"><span>Reading mode</span><small id="study-density-label">Guided beats</small></button>
+              <button type="button" id="study-sprint-btn"><span>15m focus sprint</span><small id="study-sprint-label">Off</small></button>
+              <button type="button" id="study-testout-btn"><span>Mark as tested out</span><small id="study-testout-label">No</small></button>
+            </div>
           </div>
         </div>
 
@@ -503,7 +511,7 @@
                 <header class="study-reader-head">
                   <p class="study-meta" id="study-topic-meta"></p>
                   <h1 id="study-topic-title">Select a topic</h1>
-                  <p class="study-sub" id="study-topic-sub">Concept, active drills, cluster practice, cheat sheet, and quiz.</p>
+                  <p class="study-sub" id="study-topic-sub">Visual model, guided lab, active drills, and quiz.</p>
                 </header>
                 <div id="study-stage-body" class="study-stage-body" role="tabpanel">
                   <p class="study-empty">Loading topic…</p>
@@ -522,16 +530,33 @@
         </div>
       </div>
 
+      <!-- Left Slide-Over Chapters Drawer -->
       <div class="chapters-backdrop" id="study-chapters-backdrop" hidden></div>
       <aside class="chapters-drawer" id="study-chapters-drawer" aria-label="Course chapters" hidden>
         <div class="chapters-drawer-head">
           <strong style="font-size:var(--text-sm);font-weight:600">Course chapters</strong>
           <button type="button" class="btn sm ghost" id="study-chapters-close">Close</button>
         </div>
+        <div class="chapters-drawer-search">
+          <input class="input" id="study-drawer-search" type="search" placeholder="Filter chapters…" aria-label="Filter chapters">
+        </div>
         <div class="chapters-drawer-scroll" id="study-topic-list">Loading syllabus…</div>
         <div class="chapters-drawer-foot">
           <button type="button" class="btn sm" id="study-drawer-roadmap-btn" style="flex:1">Open course map</button>
         </div>
+      </aside>
+
+      <!-- Right Slide-Over Cheat Sheet Reference Drawer -->
+      <div class="ref-backdrop" id="study-cheatsheet-backdrop" hidden></div>
+      <aside class="ref-drawer" id="study-cheatsheet-drawer" aria-label="Topic cheat sheet" hidden>
+        <div class="chapters-drawer-head">
+          <div style="min-inline-size:0">
+            <strong style="font-size:var(--text-sm);font-weight:600">Cheat sheet &amp; YAML</strong>
+            <div class="ref-drawer-sub" id="study-cheatsheet-sub"></div>
+          </div>
+          <button type="button" class="btn sm ghost" id="study-cheatsheet-close">Close</button>
+        </div>
+        <div class="chapters-drawer-scroll" id="study-cheatsheet-body"></div>
       </aside>
     </div>
 
@@ -1032,6 +1057,6 @@
 
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
-<script type="module" src="/static/js/app.js?v=11.0"></script>
+<script type="module" src="/static/js/app.js?v=12.0"></script>
 </body>
 </html>

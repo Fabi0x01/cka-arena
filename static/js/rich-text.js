@@ -1,6 +1,6 @@
 // rich-text.js — Shared safe DOM rich-text, command row, code block, section, fold, and table builders
-import { copyText } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+import { copyText } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
 
 export function appendCodeTokens(parent, text, { copyable = false } = {}) {
   const segs = String(text || "").split(/(`[^`]+`)/g);

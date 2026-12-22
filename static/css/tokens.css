@@ -67,6 +67,16 @@
     --code-border: rgba(226, 232, 240, 0.10);
     --code-ink: #E2E8F0;
 
+    /* Syntax tokens (dark) */
+    --syn-key: #7DD3FC;
+    --syn-val: #E2E8F0;
+    --syn-str: #86EFAC;
+    --syn-num: #FCD34D;
+    --syn-comment: #64748B;
+    --syn-cmd: #93C5FD;
+    --syn-flag: #C4B5FD;
+    --syn-kw: #F9A8D4;
+
     /* Matte recessed PTY terminal bay */
     --terminal-bg: #070A0F;
     --terminal-chrome: #0D1118;
@@ -184,6 +194,16 @@
     --code-bg: #F1F4F8;
     --code-border: rgba(17, 24, 39, 0.10);
     --code-ink: #111827;
+
+    /* Syntax tokens (light) */
+    --syn-key: #0369A1;
+    --syn-val: #111827;
+    --syn-str: #15803D;
+    --syn-num: #B45309;
+    --syn-comment: #64748B;
+    --syn-cmd: #1D4ED8;
+    --syn-flag: #6D28D9;
+    --syn-kw: #BE185D;
 
     /* Permanently matte dark PTY terminal */
     --terminal-bg: #0A0D12;

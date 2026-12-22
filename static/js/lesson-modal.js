@@ -1,17 +1,20 @@
-// lesson-modal.js — In-place contextual Study Mode Lesson overlay (reuses rich-text.js & real .study-* classes)
-import { api } from "./api.js?v=11.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
-import { renderVisualDiagram } from "./diagrams.js?v=11.0";
+// lesson-modal.js — In-place contextual Study Mode Lesson overlay reusing shared interactive lesson-blocks.js
+import { api } from "./api.js?v=12.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { renderVisualDiagram } from "./diagrams.js?v=12.0";
+import { appendRichText } from "./rich-text.js?v=12.0";
 import {
-  appendRichText,
-  appendBulletText,
-  buildTable,
-  makeSection,
-  makeFold,
-  makePre,
-  makeCmdRow,
-} from "./rich-text.js?v=11.0";
+  renderMentalModelHero,
+  renderBuildingBlocksExplorer,
+  renderDecisionExplorer,
+  renderAnnotatedCodeInspector,
+  renderSymptomCards,
+  renderDocsStrip,
+  renderCheatsheetContent,
+  renderHighlightedCodeBlock,
+  renderInteractiveFlowFallback,
+} from "./lesson-blocks.js?v=12.0";
 
 export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   const dialog = el("workspace-lesson-modal");
@@ -28,15 +31,25 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   const topicCache = new Map();
   let currentTopics = [];
   let activeTopicId = null;
-  let activeTab = "lesson";
+  let activeTab = "visual";
+  let cleanupDiagram = null;
 
   const TAB_DEFS = [
-    { id: "lesson", label: "Lesson" },
-    { id: "cheatsheet", label: "Cheat sheet & YAML" },
-    { id: "debug", label: "Debug & docs" },
+    { id: "visual", label: "Visual & model" },
+    { id: "code", label: "YAML & code" },
+    { id: "commands", label: "Commands" },
+    { id: "troubleshoot", label: "Troubleshoot" },
   ];
 
+  function stopDiagram() {
+    if (cleanupDiagram) {
+      try { cleanupDiagram(); } catch { /* noop */ }
+      cleanupDiagram = null;
+    }
+  }
+
   function handleClose() {
+    stopDiagram();
     if (!dialog) return;
     closeDialog(dialog);
     focusTerminal?.();
@@ -48,6 +61,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   closeBtn?.addEventListener("click", handleClose);
   xBtn?.addEventListener("click", handleClose);
   openCodexBtn?.addEventListener("click", () => {
+    stopDiagram();
     const tid = activeTopicId;
     if (dialog) closeDialog(dialog);
     if (tid && onOpenCodex) onOpenCodex(tid);
@@ -90,92 +104,40 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
     }
   }
 
-  function renderLessonTab(t) {
-    const lesson = t.lesson;
-    if (lesson?.why_it_exists) {
-      const introSec = makeSection("Mental model & why it matters");
-      const why = document.createElement("p");
-      why.className = "study-lead";
-      appendRichText(why, lesson.why_it_exists, { copyable: true });
-      introSec.appendChild(why);
+  function onRunCmd(cmdText) {
+    if (!sendCommand) return;
+    sendCommand(cmdText);
+    toast("Sent to active terminal", "info", 1400);
+  }
 
-      if (lesson.mental_model) {
-        const mm = document.createElement("aside");
-        mm.className = "lesson-mental-model";
-        const lbl = document.createElement("strong");
-        lbl.textContent = "Mental model: ";
-        mm.appendChild(lbl);
-        appendRichText(mm, lesson.mental_model, { copyable: true });
-        introSec.appendChild(mm);
-      }
-      bodyEl.appendChild(introSec);
-    } else if (t.summary) {
-      const lead = document.createElement("p");
-      lead.className = "study-lead";
-      appendRichText(lead, t.summary, { copyable: true });
-      bodyEl.appendChild(lead);
+  function renderVisualTab(t) {
+    bodyEl.appendChild(renderMentalModelHero(t));
+    if (t.lesson?.diagram) {
+      const dgSlot = document.createElement("div");
+      cleanupDiagram = renderVisualDiagram(dgSlot, t.lesson.diagram);
+      bodyEl.appendChild(dgSlot);
+    } else if (t.flow_nodes?.length) {
+      bodyEl.appendChild(renderInteractiveFlowFallback(t.flow_nodes, {
+        onRun: sendCommand ? onRunCmd : null,
+      }));
     }
-
-    if (lesson?.diagram) {
-      const dgSec = makeSection("Interactive visual walkthrough");
-      const slot = document.createElement("div");
-      renderVisualDiagram(slot, lesson.diagram);
-      dgSec.appendChild(slot);
-      bodyEl.appendChild(dgSec);
+    if (t.lesson?.building_blocks?.length) {
+      bodyEl.appendChild(renderBuildingBlocksExplorer(t.lesson.building_blocks));
     }
+  }
 
-    if (lesson?.worked_example?.snippets?.length) {
-      const we = lesson.worked_example;
-      const weSec = makeSection(`Worked example: ${we.title}`);
-      if (we.scenario) {
-        const sc = document.createElement("p");
-        sc.className = "study-text";
-        appendRichText(sc, we.scenario, { copyable: true });
-        weSec.appendChild(sc);
-      }
-      for (const snip of we.snippets) {
-        const card = document.createElement("div");
-        card.className = "worked-snippet";
-        if (snip.label) {
-          const lbl = document.createElement("div");
-          lbl.className = "worked-snippet-label";
-          appendRichText(lbl, snip.label);
-          card.appendChild(lbl);
-        }
-        card.appendChild(makePre(snip.code));
-        if (snip.annotations?.length) {
-          const ol = document.createElement("ol");
-          ol.className = "worked-annotations";
-          for (const ann of snip.annotations) {
-            const li = document.createElement("li");
-            const hint = document.createElement("code");
-            hint.className = "study-inline-code";
-            hint.textContent = ann.line_hint;
-            const exp = document.createElement("span");
-            appendRichText(exp, ann.explanation, { copyable: true });
-            li.append(hint, document.createTextNode(" — "), exp);
-            ol.appendChild(li);
-          }
-          card.appendChild(ol);
-        }
-        weSec.appendChild(card);
-      }
-      bodyEl.appendChild(weSec);
+  function renderCodeTab(t) {
+    if (t.lesson?.worked_example?.snippets?.length) {
+      bodyEl.appendChild(renderAnnotatedCodeInspector(t.lesson.worked_example, {
+        onRun: sendCommand ? onRunCmd : null,
+      }));
     }
-
-    if (t.theory_points?.length) {
-      const sec = makeSection("Key exam rules");
-      const ul = document.createElement("ul");
-      ul.className = "study-bullets";
-      for (const point of t.theory_points.slice(0, 4)) {
-        const li = document.createElement("li");
-        appendBulletText(li, point);
-        ul.appendChild(li);
-      }
-      sec.appendChild(ul);
-      bodyEl.appendChild(sec);
+    if (t.yaml_template) {
+      bodyEl.appendChild(renderHighlightedCodeBlock(t.yaml_template, { label: "Exam-ready YAML skeleton" }));
     }
+  }
 
+  function renderCommandsTab(t) {
     if (t.exam_trap) {
       const trap = document.createElement("aside");
       trap.className = "study-trap";
@@ -188,102 +150,38 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
       trap.appendChild(trapText);
       bodyEl.appendChild(trap);
     }
-
-    if (t.decision_matrix?.length) {
-      bodyEl.appendChild(makeFold(
-        "Decision matrix",
-        `${t.decision_matrix.length} comparisons`,
-        buildTable(
-          ["Concept", "Behavior", "When to use"],
-          t.decision_matrix.map((r) => [r.concept, r.behavior, r.when_to_use]),
-          "Decision matrix",
-        ),
-      ));
-    }
+    bodyEl.appendChild(renderCheatsheetContent(t, {
+      allowRun: Boolean(sendCommand),
+      onRun: onRunCmd,
+    }));
   }
 
-  function renderCheatsheetTab(t) {
-    if (t.cheatsheet?.length) {
-      const sec = makeSection("Exam cheat sheet");
-      const list = document.createElement("ul");
-      list.className = "study-cheats";
-      const onRun = sendCommand
-        ? (cmdText) => {
-            sendCommand(cmdText);
-            toast("Sent to active terminal", "info", 1400);
-          }
-        : null;
-      for (const item of t.cheatsheet) {
-        const li = document.createElement("li");
-        li.className = "study-cheat";
-        const label = document.createElement("div");
-        label.className = "study-cheat-label";
-        const strong = document.createElement("strong");
-        strong.textContent = item.label;
-        label.appendChild(strong);
-        if (item.note) {
-          const note = document.createElement("span");
-          note.className = "study-cheat-note";
-          appendRichText(note, item.note);
-          label.appendChild(note);
-        }
-        li.append(label, makeCmdRow(item.command, { allowRun: Boolean(onRun), onRun }));
-        list.appendChild(li);
-      }
-      sec.appendChild(list);
-      bodyEl.appendChild(sec);
-    }
-
-    if (t.yaml_template) {
-      bodyEl.appendChild(makeFold(
-        "Exam-ready YAML & command skeleton",
-        "Click Copy to reuse",
-        makePre(t.yaml_template),
-        { defaultOpen: true },
-      ));
-    }
-  }
-
-  function renderDebugTab(t) {
+  function renderTroubleshootTab(t) {
     if (t.debug_playbook?.length) {
-      const sec = makeSection("Troubleshooting playbook");
-      sec.appendChild(buildTable(
-        ["Symptom", "Root cause", "Fast fix"],
-        t.debug_playbook.map((r) => [r.symptom, r.cause, r.fix]),
-        "Troubleshooting playbook",
-      ));
+      const sec = document.createElement("section");
+      sec.className = "study-section";
+      const h = document.createElement("h2");
+      h.className = "study-h";
+      h.textContent = "Symptom → fix troubleshooter";
+      sec.append(h, renderSymptomCards(t.debug_playbook));
       bodyEl.appendChild(sec);
     }
-
+    if (t.decision_matrix?.length) {
+      bodyEl.appendChild(renderDecisionExplorer(t.decision_matrix));
+    }
     if (t.docs_links?.length) {
-      const sec = makeSection("Official docs & PSI search terms");
-      const docsList = document.createElement("ul");
-      docsList.className = "study-docs";
-      for (const d of t.docs_links) {
-        const li = document.createElement("li");
-        const a = document.createElement("a");
-        a.href = d.url;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.append(document.createTextNode(d.label), iconEl("externalLink", 12));
-        const search = document.createElement("button");
-        search.type = "button";
-        search.className = "study-doc-search";
-        search.title = "Copy search term for the PSI exam browser";
-        search.append(document.createTextNode("PSI: "));
-        const code = document.createElement("code");
-        code.textContent = d.exam_search_term;
-        search.appendChild(code);
-        search.onclick = () => copyText(d.exam_search_term, search);
-        li.append(a, search);
-        docsList.appendChild(li);
-      }
-      sec.appendChild(docsList);
+      const sec = document.createElement("section");
+      sec.className = "study-section";
+      const h = document.createElement("h2");
+      h.className = "study-h";
+      h.textContent = "Official exam docs";
+      sec.append(h, renderDocsStrip(t.docs_links));
       bodyEl.appendChild(sec);
     }
   }
 
   function renderTopicBody(t) {
+    stopDiagram();
     if (!bodyEl) return;
     bodyEl.innerHTML = "";
     bodyEl.scrollTop = 0;
@@ -291,17 +189,15 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
     if (subEl) subEl.textContent = t.subtitle || "";
     if (metaEl) metaEl.textContent = `${t.domain} · ${t.exam_frequency || "Exam"} · ~${t.estimated_minutes || 6}m`;
 
-    if (activeTab === "cheatsheet") {
-      renderCheatsheetTab(t);
-    } else if (activeTab === "debug") {
-      renderDebugTab(t);
-    } else {
-      renderLessonTab(t);
-    }
+    if (activeTab === "code") renderCodeTab(t);
+    else if (activeTab === "commands") renderCommandsTab(t);
+    else if (activeTab === "troubleshoot") renderTroubleshootTab(t);
+    else renderVisualTab(t);
   }
 
   async function loadAndRenderTopic(topicId) {
     if (!topicId || !bodyEl) return;
+    stopDiagram();
     activeTopicId = topicId;
     renderTopicSwitcher();
     renderTabs();
@@ -340,7 +236,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   function open(topics, initialTopicId = null) {
     if (!dialog || !topics?.length) return;
     currentTopics = topics;
-    activeTab = "lesson";
+    activeTab = "visual";
     const targetId = initialTopicId && topics.some((t) => t.id === initialTopicId)
       ? initialTopicId
       : topics[0].id;

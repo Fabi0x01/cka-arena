@@ -1,7 +1,7 @@
 // home.js — KubePlane v3 Overview (Live 3-Node Topology Strip, CNCF Blueprint Table, Focus Queue & Certification Gate)
-import { api } from "./api.js?v=11.0";
-import { el } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",

@@ -1,7 +1,7 @@
 // drills.js — Active CKA Micro-Drills (CLI Cloze / Blank Terminal, Parsons, YAML Bug Hunt, Triage Reflex), FSRS Deck & Placement Diagnostic
-import { api } from "./api.js?v=11.0";
-import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
 
 const KIND_LABELS = {
   cli_cloze: "CLI Muscle Memory",
@@ -52,7 +52,7 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
   const feedbackBox = document.createElement("div");
   feedbackBox.hidden = true;
 
-  function showVerdict(res) {
+  let showVerdict = function (res) {
     if (timerHandle) {
       clearInterval(timerHandle);
       timerHandle = null;
@@ -142,7 +142,7 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
       bodyBox.innerHTML = "";
       blankInputs = [];
       fullInput = null;
-      modeBtn.textContent = fullMode ? "Use Faded Cloze (L1)" : "Blank Terminal (L2)";
+      modeBtn.textContent = fullMode ? "Fill blanks" : "Type from memory";
 
       if (fullMode) {
         const inp = document.createElement("input");
@@ -287,6 +287,9 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
 
     let selectedLine = null;
     let selectedOpt = null;
+    const stepGuide = document.createElement("div");
+    stepGuide.className = "drill-step-guide";
+    stepGuide.textContent = "Step 1: Click the broken line below";
     const codeBox = document.createElement("div");
     codeBox.className = "drill-bughunt-code";
     const optBox = document.createElement("div");
@@ -313,6 +316,8 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
       btn.onclick = () => {
         selectedLine = lineNo;
         lineButtons.forEach((b, j) => b.classList.toggle("selected", j === idx));
+        stepGuide.textContent = `Step 2: Line ${lineNo} selected — choose the right fix`;
+        stepGuide.classList.add("ready");
         optBox.hidden = false;
         submitBtn.disabled = selectedOpt === null;
       };
@@ -348,7 +353,7 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
     const actions = document.createElement("div");
     actions.className = "drill-actions";
     actions.appendChild(submitBtn);
-    wrap.append(codeBox, optBox, actions, feedbackBox);
+    wrap.append(stepGuide, codeBox, optBox, actions, feedbackBox);
   } else if (card.kind === "triage") {
     const limitSec = Number(card.time_limit_seconds || 15);
     const barWrap = document.createElement("div");
@@ -365,6 +370,8 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
 
     const choices = document.createElement("div");
     choices.className = "study-quiz-choices";
+    const choiceBtns = [];
+    let pickedIdx = null;
     let locked = false;
     (card.options || []).forEach((optText, idx) => {
       const btn = document.createElement("button");
@@ -378,11 +385,24 @@ export function renderDrillCard(container, card, { onSubmitted, collectOnly = fa
       btn.onclick = () => {
         if (locked) return;
         locked = true;
+        pickedIdx = idx;
         btn.classList.add("selected");
-        submitAnswer({ choice_index: idx });
+        submitAnswer({ choice_index: idx }).then?.(() => {});
       };
+      choiceBtns.push(btn);
       choices.appendChild(btn);
     });
+    const origShowVerdict = showVerdict;
+    showVerdict = (res) => {
+      if (pickedIdx !== null && choiceBtns[pickedIdx]) {
+        choiceBtns[pickedIdx].classList.remove("selected");
+        choiceBtns[pickedIdx].classList.add(res.correct ? "correct" : "wrong");
+      }
+      if (!res.correct && typeof res.correct_index === "number" && choiceBtns[res.correct_index]) {
+        choiceBtns[res.correct_index].classList.add("correct");
+      }
+      origShowVerdict(res);
+    };
     const startTimerBtn = document.createElement("button");
     startTimerBtn.type = "button";
     startTimerBtn.className = "btn sm";
