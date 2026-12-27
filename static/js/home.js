@@ -47,6 +47,12 @@ export function initHome({
   };
   let clusterStatus = getClusterStatus?.() || { state: "unknown" };
   let activeSession = getActiveSession?.() || null;
+  let lastClusterRenderKey = "";
+
+  function clusterKey(status) {
+    const vms = (status?.vms || []).map((v) => `${v.name}:${v.state}`).join(",");
+    return `${status?.state || "unknown"}|${vms}`;
+  }
 
   function triggerWorkoutBlock(block) {
     if (!block) return;
@@ -443,6 +449,9 @@ export function initHome({
 
   function updateCluster(status) {
     clusterStatus = status || { state: "unknown" };
+    const nextKey = clusterKey(clusterStatus);
+    if (nextKey === lastClusterRenderKey) return;
+    lastClusterRenderKey = nextKey;
     render();
   }
 

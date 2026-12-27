@@ -181,7 +181,7 @@ def test_sync_bank_from_backup_imports_missing_questions_preserving_progress(tmp
         conn.execute(
             "INSERT INTO bank_questions"
             " (id, envelope_json, envelope_hash, title, domain, difficulty, weight_pct, source, state, created_at, archetype_id, fingerprint, times_used)"
-            " VALUES ('q-new-1', '{}', 'eh-new-1', 'New Q', 'Storage', 'killer_hardcore', 7, 'llm', 'published', 1003.0, 'st-pvc', 'fp-new-1', 9)"
+            " VALUES ('q-new-1', '{}', 'eh-new-1', 'New Q', 'Storage', 'hardcore', 7, 'llm', 'published', 1003.0, 'st-pvc', 'fp-new-1', 9)"
         )
         conn.execute(
             "INSERT INTO bank_questions"

@@ -24,9 +24,9 @@ git clone https://github.com/Fabi0x01/cka-arena.git && cd cka-arena
 ./setup.sh
 ```
 
-`setup.sh` detects your OS/distro, audits prerequisites, **asks before installing** anything missing (unless you pass `--yes`), provisions the 3-node lab (`controlplane`, `node01`, `node02`), wires `~/.cka-arena/kubeconfig` (contexts `cka`, `cka-ops`, `cka-edge`), installs lab addons, restores (or non-destructively syncs) the bundled 91-scenario question bank from `backups/cka_arena_backup.db`, and starts the server at **http://127.0.0.1:8765**.
+`setup.sh` detects your OS/distro, audits prerequisites, **asks before installing** anything missing (unless you pass `--yes`), provisions the 3-node lab (`controlplane`, `node01`, `node02`), wires `~/.cka-arena/kubeconfig` (contexts `cka`, `cka-ops`, `cka-edge`), installs lab addons, restores (or non-destructively syncs) the bundled 89-scenario question bank from `backups/cka_arena_backup.db`, and starts the server at **http://127.0.0.1:8765**.
 
-Default lab VM credentials (Multipass): `ubuntu` / `ubuntu` (override with `CKA_LAB_PASSWORD`).
+Default Multipass lab VMs boot with **key-only SSH** using `~/.cka-arena/id_ed25519` (set `CKA_LAB_ALLOW_PASSWORD=1` only if you explicitly need password auth, controlled by `CKA_LAB_PASSWORD`).
 
 All setup actions are logged to `~/.cka-arena/setup.log`.
 
@@ -76,7 +76,7 @@ Provider-specific API key variables (`CKA_GLM_API_KEY`, `CKA_DEEPSEEK_API_KEY`, 
 | Path | Contents |
 | :--- | :--- |
 | `data/cka_arena.db` | Local SQLite database: question bank, sessions, mastery, study progress (git-ignored) |
-| `backups/cka_arena_backup.db` | Clean portable snapshot restored/synced automatically by `./setup.sh` (91 published scenarios: 44 seeds + 47 verified labs, zero personal state, no API keys) |
+| `backups/cka_arena_backup.db` | Clean portable snapshot restored/synced automatically by `./setup.sh` (110 unique published scenarios: 67 seeds + 43 bundled labs, zero personal state, no API keys) |
 | `llm_config.json` | Optional LLM provider configuration and API key (git-ignored) |
 | `~/.cka-arena/kubeconfig` | Dedicated lab kubeconfig with contexts `cka`, `cka-ops`, and `cka-edge` |
 | `~/.cka-arena/id_ed25519` | Dedicated SSH key for Multipass nodes |

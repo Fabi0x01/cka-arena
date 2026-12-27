@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-cert-expiry-inspect",
+  "title": "Audit Control-Plane Certificate Expiration Dates",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["TLS", "certificates", "kubeadm", "openssl", "controlplane"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "Security compliance requires an up-to-date expiration audit of the Kubernetes control-plane PKI certificates on `controlplane`.\n\nPerform the following tasks:\n1. SSH to `controlplane` and save the output of `sudo kubeadm certs check-expiration` to `/opt/cka/cert-expiry.txt`.\n2. Extract the API server certificate end date using `sudo openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -enddate` and write it to `/opt/cka/apiserver-enddate.txt`.\n3. Confirm both audit files exist under `/opt/cka/` on `controlplane`.",
+  "copy_tokens": ["controlplane", "/opt/cka/cert-expiry.txt", "/opt/cka/apiserver-enddate.txt", "kubeadm certs check-expiration"],
+  "docs_links": [
+    {"label": "Certificate Management with kubeadm", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/"}
+  ],
+  "hints": [
+    "Run `sudo mkdir -p /opt/cka && sudo kubeadm certs check-expiration | sudo tee /opt/cka/cert-expiry.txt` on `controlplane`.",
+    "Run `sudo openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -enddate | sudo tee /opt/cka/apiserver-enddate.txt`."
+  ],
+  "fast_solution_commands": [
+    "ssh controlplane 'sudo mkdir -p /opt/cka && sudo kubeadm certs check-expiration | sudo tee /opt/cka/cert-expiry.txt'",
+    "ssh controlplane 'sudo openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -enddate | sudo tee /opt/cka/apiserver-enddate.txt'"
+  ],
+  "setup": {
+    "namespaces": [],
+    "manifests": []
+  },
+  "checks": [
+    {
+      "id": "chk-kubeadm-expiry",
+      "description": "`/opt/cka/cert-expiry.txt` contains kubeadm certificate expiration table",
+      "type": "host_file_contains",
+      "params": {"location": "controlplane", "path": "/opt/cka/cert-expiry.txt", "regex_patterns": ["apiserver", "RESIDUAL TIME"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-openssl-enddate",
+      "description": "`/opt/cka/apiserver-enddate.txt` contains `notAfter=` date",
+      "type": "host_file_contains",
+      "params": {"location": "controlplane", "path": "/opt/cka/apiserver-enddate.txt", "regex_patterns": ["notAfter="]},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "mkdir -p /opt/cka && kubeadm certs check-expiration > /opt/cka/cert-expiry.txt && openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -enddate > /opt/cka/apiserver-enddate.txt"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": [],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "rm -f /opt/cka/cert-expiry.txt /opt/cka/apiserver-enddate.txt"
+      }
+    ]
+  },
+  "reference_solution": "On `controlplane`, save `sudo kubeadm certs check-expiration` to `/opt/cka/cert-expiry.txt` and `sudo openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -enddate` to `/opt/cka/apiserver-enddate.txt`.",
+  "destructive": false,
+  "archetype_id": "ca-cert-expiry-inspect",
+  "context_command": "kubectl config use-context cka",
+  "ssh_target": "controlplane"
+}

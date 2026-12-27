@@ -1077,7 +1077,6 @@ class SessionService:
                         {"role": "system", "content": "You are a Socratic Kubernetes CKA coach. Ask focused diagnostic questions without spoiling answers."},
                         {"role": "user", "content": prompt_msg},
                     ],
-                    role="flash",
                     max_tokens=160,
                 ),
                 timeout=5.0,

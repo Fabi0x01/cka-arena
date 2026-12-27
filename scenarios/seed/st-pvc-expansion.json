@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-st-pvc-expansion",
+  "title": "Expand a Bound PersistentVolumeClaim Request",
+  "domain": "Storage",
+  "subtopics": ["PVC", "StorageClass", "allowVolumeExpansion", "storage"],
+  "difficulty": "hardcore",
+  "weight": 6,
+  "estimated_minutes": 4,
+  "prompt": "Namespace `cka-expand` holds bound PVC `data-pvc` requesting `1Gi` on expandable StorageClass `sc-cka-expand` (`allowVolumeExpansion: true`), backed by PersistentVolume `pv-cka-expand` (`2Gi`).\n\nPerform the following tasks:\n1. Confirm StorageClass `sc-cka-expand` enables `allowVolumeExpansion: true`.\n2. Expand PVC `data-pvc` in namespace `cka-expand` by updating `.spec.resources.requests.storage` from `1Gi` to `2Gi`.\n3. Confirm PVC `data-pvc` remains `Bound` with requested storage `2Gi`.",
+  "copy_tokens": ["cka-expand", "data-pvc", "sc-cka-expand", "2Gi", "allowVolumeExpansion"],
+  "docs_links": [
+    {"label": "Resizing Persistent Volumes", "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/#expanding-persistent-volumes-claims"}
+  ],
+  "hints": [
+    "Verify expansion support with `kubectl get sc sc-cka-expand -o yaml`.",
+    "Patch `.spec.resources.requests.storage` on `pvc/data-pvc` to `2Gi`."
+  ],
+  "fast_solution_commands": [
+    "k get sc sc-cka-expand",
+    "k -n cka-expand patch pvc data-pvc -p '{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"2Gi\"}}}}'"
+  ],
+  "setup": {
+    "namespaces": ["cka-expand"],
+    "manifests": [
+      "apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: sc-cka-expand\nprovisioner: rancher.io/local-path\nallowVolumeExpansion: true\nreclaimPolicy: Retain\nvolumeBindingMode: Immediate\n---\napiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-cka-expand\nspec:\n  capacity:\n    storage: 2Gi\n  accessModes: [ReadWriteOnce]\n  storageClassName: sc-cka-expand\n  persistentVolumeReclaimPolicy: Retain\n  hostPath:\n    path: /tmp/cka-expand\n---\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data-pvc\n  namespace: cka-expand\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: sc-cka-expand\n  volumeName: pv-cka-expand\n  resources:\n    requests:\n      storage: 1Gi\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-pvc-bound",
+      "description": "PVC `data-pvc` remains Bound",
+      "type": "pvc_bound",
+      "params": {"namespace": "cka-expand", "name": "data-pvc"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-sc-expand",
+      "description": "StorageClass `sc-cka-expand` enables `allowVolumeExpansion: true`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "storageclass", "name": "sc-cka-expand", "jsonpath": "{.allowVolumeExpansion}", "operator": "equals", "expected": "true"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-pvc-size",
+      "description": "PVC `data-pvc` requests `2Gi` storage",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pvc", "name": "data-pvc", "namespace": "cka-expand", "jsonpath": "{.spec.resources.requests.storage}", "operator": "equals", "expected": "2Gi"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-expand patch pvc data-pvc --type=merge -p '{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"2Gi\"}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-expand"],
+    "commands": [
+      "kubectl delete pv pv-cka-expand --ignore-not-found",
+      "kubectl delete storageclass sc-cka-expand --ignore-not-found"
+    ]
+  },
+  "reference_solution": "Patch PVC `data-pvc` in `cka-expand` setting `.spec.resources.requests.storage` to `2Gi`.",
+  "destructive": false,
+  "archetype_id": "st-pvc-expansion",
+  "context_command": "kubectl config use-context cka"
+}

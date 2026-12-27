@@ -95,7 +95,7 @@ def summary() -> dict:
     if weakest is None:
         empties = [domain for domain in DOMAINS
                    if sum(coverage.get(f"{domain}|{difficulty}", 0)
-                          for difficulty in ("exam_standard", "killer_hardcore", "boss_fight")) == 0]
+                          for difficulty in ("exam_standard", "hardcore", "boss_fight")) == 0]
         weakest = empties[0] if empties else DOMAINS[0]
 
     return {

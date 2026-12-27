@@ -4,7 +4,7 @@
   "title": "Configure PriorityClass and PodDisruptionBudget",
   "domain": "Workloads & Scheduling",
   "subtopics": ["PriorityClass", "PodDisruptionBudget", "Scheduling"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 6,
   "prompt": "Workload `payment-api` in namespace `cka-pdb` requires eviction protection during voluntary drains and high scheduling priority.\n\nPerform the following tasks:\n1. Create PriorityClass `pc-cka-pdb-high` with value `100000` (`globalDefault: false`).\n2. Update Deployment `payment-api` in namespace `cka-pdb` to use `priorityClassName: pc-cka-pdb-high` and maintain `2` ready replicas.\n3. Create PodDisruptionBudget `payment-api-pdb` in namespace `cka-pdb` protecting pods with `app=payment-api` (`minAvailable: 1`).",

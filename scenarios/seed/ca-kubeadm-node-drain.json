@@ -4,7 +4,7 @@
   "title": "Drain Worker Node for Maintenance",
   "domain": "Cluster Architecture, Installation & Configuration",
   "subtopics": ["drain", "cordon", "maintenance", "kubectl"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 5,
   "prompt": "Worker node `node02` requires OS package maintenance without interrupting running `drain-web` replicas in namespace `cka-drain`.\n\nPerform the following tasks:\n1. Safely cordon and drain `node02` (ignore DaemonSets, delete emptyDir data, and use `--force` if unmanaged Pods exist) so no Pods of Deployment `drain-web` remain scheduled on `node02`.\n2. Record maintenance completion by creating `/opt/maintenance/node02.done` containing `DRAINED` on `node02`.\n3. Keep `node02` cordoned (`SchedulingDisabled`) until maintenance verification completes.",

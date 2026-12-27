@@ -27,6 +27,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
   let contextGuardTimer = null;
   let checking = false;
   let notesTimer = null;
+  const revealedHintsByItem = new Map();
   const lessonModal = initLessonModal({ onOpenCodex, sendCommand, focusTerminal });
   const topologyModal = initTopologyModal({ sendCommand, focusTerminal });
 
@@ -659,6 +660,17 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       );
     }
 
+    if (hintDrawer) {
+      const cached = revealedHintsByItem.get(active.item_id) || [];
+      hintDrawer.innerHTML = "";
+      if (cached.length && !isBlindActive) {
+        hintDrawer.hidden = false;
+        for (const entry of cached) renderHintCard(hintDrawer, entry);
+      } else {
+        hintDrawer.hidden = true;
+      }
+    }
+
     const canAdvance = done || isMock;
     nextBtn.disabled = !canAdvance;
     nextBtn.classList.toggle("next-ready", done);
@@ -821,6 +833,44 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
     }
   }
 
+  function renderHintCard(drawer, res) {
+    const card = document.createElement("div");
+    card.className = "hint-card";
+    const lbl = document.createElement("div");
+    lbl.className = "label";
+    lbl.style.marginBlockEnd = "6px";
+    const styleNames = { socratic: "Socratic Question", faded: "Faded Skeleton", canonical: "Fast Solution" };
+    const styleLbl = styleNames[res.style] || `Level ${res.level}/3`;
+    lbl.appendChild(document.createTextNode(`Hint Level ${res.level}/3`));
+    const sb = document.createElement("span");
+    sb.className = "hint-style-badge";
+    sb.textContent = res.llm_powered ? `${styleLbl} · AI` : styleLbl;
+    lbl.appendChild(sb);
+    const txt = document.createElement("div");
+    txt.style.whiteSpace = "pre-wrap";
+    txt.textContent = String(res.hint || "").split("\n\nLive cluster state:\n")[0];
+    card.append(lbl, txt);
+    if (Array.isArray(res.live_diagnostics) && res.live_diagnostics.length) {
+      const liveBox = document.createElement("div");
+      liveBox.className = "hint-live-box";
+      const liveHead = document.createElement("div");
+      liveHead.className = "hint-live-head";
+      const pill = document.createElement("span");
+      pill.className = "pill warn";
+      pill.textContent = "Live Cluster State";
+      liveHead.appendChild(pill);
+      liveBox.appendChild(liveHead);
+      for (const line of res.live_diagnostics) {
+        const item = document.createElement("div");
+        item.className = "hint-live-line";
+        item.textContent = line;
+        liveBox.appendChild(item);
+      }
+      card.appendChild(liveBox);
+    }
+    drawer.appendChild(card);
+  }
+
   async function requestHint() {
     if (!session?.active) return;
     const current = Number(session.active.hints_used || 0);
@@ -829,6 +879,7 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
       return;
     }
     const nextLevel = Math.min(3, current + 1);
+    const itemId = session.active.item_id;
     const btn = el("btn-hint");
     if (btn) btn.disabled = true;
     try {
@@ -837,44 +888,15 @@ export function initWorkspace({ onSessionChanged, onFinished, onBankInvalidated,
         body: { level: nextLevel },
       });
       session.active.hints_used = res.hints_used;
+      const list = revealedHintsByItem.get(itemId) || [];
+      if (!list.some((x) => Number(x.level) === Number(res.level))) {
+        list.push(res);
+        revealedHintsByItem.set(itemId, list);
+      }
       const drawer = el("hint-drawer");
       if (drawer) {
         drawer.hidden = false;
-        const card = document.createElement("div");
-        card.className = "hint-card";
-        const lbl = document.createElement("div");
-        lbl.className = "label";
-        lbl.style.marginBlockEnd = "6px";
-        const styleNames = { socratic: "Socratic Question", faded: "Faded Skeleton", canonical: "Fast Solution" };
-        const styleLbl = styleNames[res.style] || `Level ${res.level}/3`;
-        lbl.appendChild(document.createTextNode(`Hint Level ${res.level}/3`));
-        const sb = document.createElement("span");
-        sb.className = "hint-style-badge";
-        sb.textContent = res.llm_powered ? `${styleLbl} · AI` : styleLbl;
-        lbl.appendChild(sb);
-        const txt = document.createElement("div");
-        txt.style.whiteSpace = "pre-wrap";
-        txt.textContent = String(res.hint || "").split("\n\nLive cluster state:\n")[0];
-        card.append(lbl, txt);
-        if (Array.isArray(res.live_diagnostics) && res.live_diagnostics.length) {
-          const liveBox = document.createElement("div");
-          liveBox.className = "hint-live-box";
-          const liveHead = document.createElement("div");
-          liveHead.className = "hint-live-head";
-          const pill = document.createElement("span");
-          pill.className = "pill warn";
-          pill.textContent = "Live Cluster State";
-          liveHead.appendChild(pill);
-          liveBox.appendChild(liveHead);
-          for (const line of res.live_diagnostics) {
-            const item = document.createElement("div");
-            item.className = "hint-live-line";
-            item.textContent = line;
-            liveBox.appendChild(item);
-          }
-          card.appendChild(liveBox);
-        }
-        drawer.appendChild(card);
+        renderHintCard(drawer, res);
       }
       if (el("q-hint-badge")) el("q-hint-badge").textContent = `${res.hints_used}/3`;
       if (btn) {

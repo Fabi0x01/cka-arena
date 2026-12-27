@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
+import posixpath
 import re
 import shlex
 import time
+from typing import Any
 
 import yaml
 
@@ -26,6 +29,30 @@ BLOCKLIST = (
     "iptables -F",
 )
 
+PROTECTED_NAMESPACES = frozenset({
+    "kube-system",
+    "default",
+    "kube-public",
+    "kube-node-lease",
+})
+
+_DELETE_NS_RE = re.compile(
+    r"\bdelete\s+(?:ns|namespace|namespaces)\s+([^\s;|&]+)",
+    re.I,
+)
+_RM_PKI_RE = re.compile(
+    r"\brm\b[^;|&]*/etc/kubernetes/pki\b",
+    re.I,
+)
+_STOP_SVC_RE = re.compile(
+    r"\bsystemctl\s+stop\s+(kubelet|containerd)(?:\.service)?\b",
+    re.I,
+)
+_START_SVC_RE = re.compile(
+    r"\bsystemctl\s+(?:start|restart|enable\s+--now)\s+(kubelet|containerd)(?:\.service)?\b",
+    re.I,
+)
+
 DESTRUCTIVE_PATTERNS = (
     "etcdctl snapshot restore",
     "kubeadm certs renew",
@@ -35,9 +62,28 @@ DESTRUCTIVE_PATTERNS = (
 
 IMAGE_WHITELIST = (
     "nginx", "busybox", "redis", "postgres", "alpine", "httpd",
-    "curlimages/curl", "registry.k8s.io/pause", "python", "node",
-    "mongo", "mysql", "traefik", "envoyproxy", "ghcr.io",
+    "curlimages/curl", "registry.k8s.io/pause",
 )
+
+FORBIDDEN_KUBECTL_VERBS = frozenset({
+    "exec", "debug", "run", "attach", "port-forward", "proxy", "cp",
+})
+MUTATING_KUBECTL_VERBS = frozenset({
+    "delete", "patch", "edit", "scale", "replace", "apply",
+    "create", "set", "rollout", "annotate", "label", "autoscale", "expose",
+})
+SETUP_ORDER_SENSITIVE_VERBS = frozenset({
+    "patch", "set", "scale", "expose", "rollout",
+})
+PROTECTED_WORKLOAD_NAMESPACES = frozenset({
+    "kube-system", "kube-public", "kube-node-lease",
+})
+_KUBECTL_VALUE_FLAGS = frozenset({
+    "-n", "--namespace", "-l", "--selector", "-o", "--output",
+    "--type", "-p", "--patch", "--timeout", "--context", "--kubeconfig",
+    "-f", "--filename", "-k", "--kustomize", "--field-selector",
+    "--as", "--as-group", "--server", "--token", "--cluster", "--user",
+})
 
 ALLOWED_DOC_DOMAINS = (
     "https://kubernetes.io/",
@@ -60,6 +106,7 @@ HOST_PATH_ROOTS = (
     "/var/lib/kubelet",
     "/etc/containerd",
     "/etc/systemd",
+    "/etc/sysctl.d",
     "/etc/cni",
     "/opt",
     "/var/lib/etcd",
@@ -108,6 +155,182 @@ def image_allowed(image: str) -> bool:
         ):
             return True
     return False
+
+
+def _uses_stdin_filename(args: list[str]) -> bool:
+    for index, token in enumerate(args):
+        if token in ("-f", "--filename") and index + 1 < len(args):
+            if args[index + 1] in ("-", "stdin"):
+                return True
+        elif token in ("--filename=-", "--filename=stdin", "-f-"):
+            return True
+    return False
+
+
+def _parse_kubectl_cmd(tokens: list[str]) -> tuple[str | None, str | None, list[str]]:
+    """Return (subcommand, target_namespace, args_after_subcommand) for a kubectl command."""
+    if not tokens or tokens[0] != "kubectl":
+        return None, None, []
+    ns: str | None = None
+    subcmd: str | None = None
+    sub_args: list[str] = []
+    i = 1
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("-n", "--namespace") and i + 1 < len(tokens):
+            ns = tokens[i + 1]
+            i += 2
+            continue
+        if tok.startswith("--namespace="):
+            ns = tok.split("=", 1)[1]
+            i += 1
+            continue
+        if tok.startswith("-n") and len(tok) > 2:
+            ns = tok[2:]
+            i += 1
+            continue
+        if subcmd is None:
+            if tok in _KUBECTL_VALUE_FLAGS and i + 1 < len(tokens):
+                i += 2
+                continue
+            if tok.startswith("-"):
+                i += 1
+                continue
+            subcmd = tok.lower()
+            i += 1
+            continue
+        sub_args.append(tok)
+        i += 1
+    return subcmd, ns, sub_args
+
+
+def _validate_image_ref(image: str, label: str, errors: list[str]) -> None:
+    if not image:
+        return
+    if image.endswith(":latest"):
+        errors.append(f"imagem sem pin de versão ({label}): {image}")
+    elif not image_allowed(image):
+        errors.append(f"imagem fora da whitelist ({label}): {image}")
+
+
+def _hostpath_allowed(raw_path: str, destructive: bool) -> bool:
+    norm = posixpath.normpath(raw_path.strip())
+    if not norm.startswith("/"):
+        return False
+    allowed_roots = ("/tmp", "/opt")
+    if any(norm == r or norm.startswith(r + "/") for r in allowed_roots):
+        return True
+    if destructive and (norm == "/var/lib/etcd" or norm.startswith("/var/lib/etcd/")):
+        return True
+    return False
+
+
+def _walk_manifest_security(obj: Any, label: str, destructive: bool, errors: list[str]) -> None:
+    if isinstance(obj, dict):
+        sec_ctx = obj.get("securityContext")
+        if isinstance(sec_ctx, dict) and sec_ctx.get("privileged") is True:
+            errors.append(f"{label} manifest sets privileged: true (forbidden)")
+        if obj.get("hostPID") is True:
+            errors.append(f"{label} manifest enables hostPID: true (forbidden)")
+        if obj.get("hostIPC") is True:
+            errors.append(f"{label} manifest enables hostIPC: true (forbidden)")
+        hp = obj.get("hostPath")
+        if isinstance(hp, dict) and hp.get("path"):
+            raw_hp = str(hp["path"])
+            if not _hostpath_allowed(raw_hp, destructive):
+                errors.append(f"{label} manifest uses disallowed hostPath: {raw_hp}")
+        for key in ("containers", "initContainers", "ephemeralContainers"):
+            items = obj.get(key)
+            if isinstance(items, list):
+                for c in items:
+                    if isinstance(c, dict) and c.get("image"):
+                        _validate_image_ref(str(c["image"]), f"{label} {key}", errors)
+        for val in obj.values():
+            _walk_manifest_security(val, label, destructive, errors)
+    elif isinstance(obj, list):
+        for item in obj:
+            _walk_manifest_security(item, label, destructive, errors)
+
+
+def _extract_positional_args(args: list[str]) -> list[str]:
+    pos: list[str] = []
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--":
+            break
+        if tok in _KUBECTL_VALUE_FLAGS and i + 1 < len(args):
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        pos.append(tok)
+        i += 1
+    return pos
+
+
+def _collect_declared_crd_tokens(docs: list[dict]) -> set[str]:
+    tokens: set[str] = set()
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        if str(doc.get("kind") or "").lower() != "customresourcedefinition":
+            continue
+        spec = doc.get("spec") or {}
+        if isinstance(spec, dict):
+            group = str(spec.get("group") or "").lower().strip()
+            names = spec.get("names") or {}
+            if isinstance(names, dict):
+                for k in ("kind", "plural", "singular"):
+                    val = str(names.get(k) or "").lower().strip()
+                    if val:
+                        tokens.add(val)
+                        if group:
+                            tokens.add(f"{val}.{group}")
+    return tokens
+
+
+def _prepare_dry_run_batches(
+    docs: list[dict],
+    scenario_namespaces: set[str],
+    scratch_ns: str = "default",
+) -> list[str]:
+    """Group docs by original namespace and rewrite scenario namespaces to an existing scratch ns."""
+    if not docs:
+        return []
+    groups: dict[str, list[dict]] = {}
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        cloned = copy.deepcopy(doc)
+        meta = cloned.get("metadata")
+        orig_ns = str(meta.get("namespace") or "") if isinstance(meta, dict) else ""
+        if orig_ns and orig_ns in scenario_namespaces and isinstance(meta, dict):
+            meta["namespace"] = scratch_ns
+        kind = str(cloned.get("kind") or "").lower()
+        if kind in ("rolebinding", "clusterrolebinding"):
+            subjects = cloned.get("subjects")
+            if isinstance(subjects, list):
+                for subj in subjects:
+                    if isinstance(subj, dict) and str(subj.get("namespace") or "") in scenario_namespaces:
+                        subj["namespace"] = scratch_ns
+        groups.setdefault(orig_ns, []).append(cloned)
+    return [yaml.safe_dump_all(batch, sort_keys=False) for batch in groups.values() if batch]
+
+
+def _extract_command_images(tokens: list[str], subcmd: str | None, sub_args: list[str]) -> list[str]:
+    found: list[str] = []
+    for i, tok in enumerate(tokens):
+        if tok.startswith("--image="):
+            found.append(tok.split("=", 1)[1])
+        elif tok == "--image" and i + 1 < len(tokens):
+            found.append(tokens[i + 1])
+    if subcmd == "set" and sub_args and sub_args[0].lower() == "image":
+        for tok in sub_args[1:]:
+            if "=" in tok and not tok.startswith("-"):
+                found.append(tok.split("=", 1)[1])
+    return found
 
 
 def _references_missing_local_file(args: list[str]) -> bool:
@@ -435,6 +658,7 @@ async def validate_gates(
     *,
     archetype: curriculum.Archetype | None = None,
     require_pedagogy: bool = False,
+    run_dry_run: bool = True,
 ) -> list[str]:
     errors: list[str] = []
 
@@ -449,8 +673,8 @@ async def validate_gates(
                 errors.append(f"{label}: invalid YAML ({str(exc)[:120]})")
         return docs
 
-    parse_all(env.setup.manifests, "setup")
-    parse_all(env.solution.manifests, "solution")
+    setup_docs = parse_all(env.setup.manifests, "setup")
+    solution_docs = parse_all(env.solution.manifests, "solution")
 
     contents = list(env.setup.manifests) + list(env.solution.manifests)
     contents += list(env.setup.commands) + list(env.solution.commands)
@@ -469,16 +693,92 @@ async def validate_gates(
             "operação destrutiva sem flag destructive: " + ", ".join(sorted(set(destructive_ops)))
         )
 
-    images = re.findall(r"image:\s*[\"']?([^\s\"']+)", blob)
-    for image in images:
-        if image.endswith(":latest"):
-            errors.append(f"imagem sem pin de versão: {image}")
-        elif not image_allowed(image):
-            errors.append(f"imagem fora da whitelist arm64: {image}")
+    # Parse YAML/JSON manifests as structured objects for image, security, and namespace gates.
+    setup_manifest_names: set[str] = set()
+    for label, docs in (("setup", setup_docs), ("solution", solution_docs)):
+        for doc in docs:
+            if not isinstance(doc, dict):
+                continue
+            _walk_manifest_security(doc, label, env.destructive, errors)
+            meta = doc.get("metadata") or {}
+            if isinstance(meta, dict):
+                ns = str(meta.get("namespace") or "")
+                if ns in PROTECTED_WORKLOAD_NAMESPACES:
+                    errors.append(f"{label} manifest targets protected namespace '{ns}'")
+                if label == "setup" and meta.get("name"):
+                    setup_manifest_names.add(str(meta["name"]))
 
     for raw in list(env.solution.commands) + list(env.setup.commands):
         if "<<" in raw:
             errors.append(f"heredoc command is not supported (use manifests): {raw[:70]}")
+
+    def _has_cleanup_uncordon(node_name: str) -> bool:
+        for c_raw in env.cleanup.commands:
+            try:
+                c_toks = shlex.split(c_raw)
+            except ValueError:
+                continue
+            c_sub, _c_ns, c_args = _parse_kubectl_cmd(c_toks)
+            if c_sub == "uncordon" and node_name in _extract_positional_args(c_args):
+                return True
+        return False
+
+    def _has_cleanup_untaint(node_name: str) -> bool:
+        for c_raw in env.cleanup.commands:
+            try:
+                c_toks = shlex.split(c_raw)
+            except ValueError:
+                continue
+            c_sub, _c_ns, c_args = _parse_kubectl_cmd(c_toks)
+            if c_sub == "taint":
+                pos = _extract_positional_args(c_args)
+                if node_name in pos and any(p.endswith("-") for p in pos):
+                    return True
+        return False
+
+    def _check_kubectl_common(raw: str, label: str, tokens: list[str]) -> tuple[str | None, str | None, list[str]]:
+        for tok in tokens:
+            if tok in ("--kubeconfig", "--context") or tok.startswith(("--kubeconfig=", "--context=")):
+                errors.append(f"forbidden flag '{tok.split('=', 1)[0]}' in {label}.commands")
+        subcmd, target_ns, sub_args = _parse_kubectl_cmd(tokens)
+        if subcmd in FORBIDDEN_KUBECTL_VERBS:
+            errors.append(f"forbidden kubectl verb '{subcmd}' in {label}.commands")
+        if target_ns in PROTECTED_WORKLOAD_NAMESPACES and subcmd in MUTATING_KUBECTL_VERBS:
+            errors.append(
+                f"refusing to mutate protected namespace '{target_ns}' via kubectl {subcmd}"
+            )
+        if label in ("setup", "solution"):
+            for img in _extract_command_images(tokens, subcmd, sub_args):
+                _validate_image_ref(img, f"{label}.commands", errors)
+            if subcmd in ("drain", "cordon"):
+                pos = _extract_positional_args(sub_args)
+                nodes = [p for p in pos if p not in ("node", "nodes")]
+                if not env.destructive:
+                    errors.append(f"operação destrutiva sem flag destructive: kubectl {subcmd}")
+                for node_name in nodes:
+                    if not _has_cleanup_uncordon(node_name):
+                        errors.append(
+                            f"kubectl {subcmd} {node_name} without matching 'kubectl uncordon {node_name}' in cleanup.commands"
+                        )
+            elif subcmd == "taint":
+                pos = _extract_positional_args(sub_args)
+                # kubectl taint nodes <node> key=val:Effect ...
+                taint_specs = [p for p in pos if ("=" in p or ":" in p) and not p.endswith("-")]
+                if taint_specs:
+                    non_spec = [p for p in pos if p not in ("node", "nodes") and "=" not in p and ":" not in p]
+                    node_name = non_spec[0] if non_spec else ""
+                    if (
+                        any("noexecute" in s.lower() for s in taint_specs)
+                        or node_name == "controlplane"
+                    ) and not env.destructive:
+                        errors.append(
+                            f"operação destrutiva sem flag destructive: kubectl taint {node_name}"
+                        )
+                    if node_name and not _has_cleanup_untaint(node_name):
+                        errors.append(
+                            f"kubectl taint on {node_name} without matching untaint ('-') in cleanup.commands"
+                        )
+        return subcmd, target_ns, sub_args
 
     for raw in env.solution.commands:
         try:
@@ -486,12 +786,18 @@ async def validate_gates(
         except ValueError as exc:
             errors.append(f"invalid quoting in solution.commands: {raw[:60]} ({exc})")
             continue
+        if _uses_stdin_filename(tokens):
+            errors.append(
+                f"do not use '-f -' in solution.commands (commands run without stdin); "
+                f"put YAML in solution.manifests which are applied automatically: {raw[:70]}"
+            )
         if _references_missing_local_file(tokens):
             errors.append(
                 f"solution references missing local file: {raw[:80]} (use solution.manifests)"
             )
         if not commands.tool_allowed(raw):
             errors.append(f"disallowed command in solution: {raw[:60]} (kubectl/helm)")
+        _check_kubectl_common(raw, "solution", tokens)
         for payload in _extract_patch_payloads(tokens):
             try:
                 json.loads(payload)
@@ -506,6 +812,7 @@ async def validate_gates(
             if " pod " in low_cmd and "volumes" in low_cmd:
                 errors.append("Pod spec.volumes is immutable — delete and recreate via solution.manifests")
 
+    created_in_setup_cmds: set[str] = set()
     for raw in env.setup.commands:
         if not commands.tool_allowed(raw):
             errors.append(f"disallowed command in setup: {raw[:60]} (kubectl/helm)")
@@ -514,6 +821,36 @@ async def validate_gates(
         except ValueError as exc:
             errors.append(f"invalid quoting in setup.commands: {raw[:60]} ({exc})")
             continue
+        if _uses_stdin_filename(setup_tokens):
+            errors.append(
+                f"do not use '-f -' in setup.commands (commands run without stdin); "
+                f"put YAML in setup.manifests which are applied automatically: {raw[:70]}"
+            )
+        if _references_missing_local_file(setup_tokens):
+            errors.append(
+                f"setup references missing local file: {raw[:80]} (use setup.manifests)"
+            )
+        low_setup = raw.lower()
+        if "rollout status" in low_setup or re.search(r"\bwait\b", low_setup):
+            errors.append(
+                "setup.commands runs BEFORE setup.manifests — remove rollout status / wait "
+                "from setup.commands (the engine settles manifests automatically)"
+            )
+        subcmd, _ns, sub_args = _check_kubectl_common(raw, "setup", setup_tokens)
+        if subcmd == "create":
+            pos = _extract_positional_args(sub_args)
+            if len(pos) >= 2:
+                created_in_setup_cmds.add(pos[1])
+        elif subcmd in SETUP_ORDER_SENSITIVE_VERBS:
+            pos = _extract_positional_args(sub_args)
+            for p in pos:
+                res_name = p.split("/", 1)[-1]
+                if res_name in setup_manifest_names and res_name not in created_in_setup_cmds:
+                    errors.append(
+                        f"setup.commands runs BEFORE setup.manifests — '{res_name}' is only declared "
+                        f"in setup.manifests and does not exist yet"
+                    )
+                    break
         for payload in _extract_patch_payloads(setup_tokens):
             try:
                 json.loads(payload)
@@ -523,6 +860,11 @@ async def validate_gates(
     for raw in env.cleanup.commands:
         if not commands.tool_allowed(raw):
             errors.append(f"disallowed command in cleanup: {raw[:60]} (kubectl/helm)")
+        try:
+            clean_tokens = shlex.split(raw)
+        except ValueError:
+            continue
+        _check_kubectl_common(raw, "cleanup", clean_tokens)
 
     system_paths = ("/etc/kubernetes", "/var/lib/kubelet", "/etc/systemd", "/etc/containerd")
     mutation_start = re.compile(
@@ -544,16 +886,41 @@ async def validate_gates(
         head = node_cmd.command.strip().split()
         if head and head[0] in ("kubectl", "helm"):
             errors.append(
-                f"node_command não pode usar {head[0]} (nó sem kubeconfig; "
-                f"use setup.commands): {node_cmd.command[:70]}"
-            )
-    for node_cmd in list(env.setup.node_commands) + list(env.solution.node_commands):
-        head = node_cmd.command.strip().split()
-        if head and head[0] in ("kubectl", "helm"):
-            errors.append(
                 f"node_command cannot use {head[0]} (node has no kubeconfig; "
                 f"use setup.commands): {node_cmd.command[:70]}"
             )
+        if "/etc/kubernetes/manifests" in node_cmd.command and not env.destructive:
+            errors.append(
+                f"operação destrutiva sem flag destructive: /etc/kubernetes/manifests ({node_cmd.command[:60]})"
+            )
+    all_shell_cmds = (
+        list(env.setup.commands)
+        + list(env.solution.commands)
+        + list(env.cleanup.commands)
+        + list(env.cleanup.kubectl_commands)
+        + [nc.command for nc in env.setup.node_commands]
+        + [nc.command for nc in env.solution.node_commands]
+        + [nc.command for nc in env.cleanup.node_commands]
+    )
+    for raw in all_shell_cmds:
+        for match in _DELETE_NS_RE.finditer(raw):
+            ns_name = match.group(1).strip("'\"")
+            if ns_name in PROTECTED_NAMESPACES:
+                errors.append(f"refusing to delete protected namespace: {ns_name}")
+        if _RM_PKI_RE.search(raw):
+            errors.append(f"refusing to delete /etc/kubernetes/pki: {raw[:70]}")
+    for node_cmd in env.setup.node_commands:
+        for match in _STOP_SVC_RE.finditer(node_cmd.command):
+            svc = match.group(1).lower()
+            has_restart = any(
+                c.node == node_cmd.node
+                and any(m.group(1).lower() == svc for m in _START_SVC_RE.finditer(c.command))
+                for c in env.cleanup.node_commands
+            )
+            if not has_restart:
+                errors.append(
+                    f"setup stops {svc} on {node_cmd.node} without restarting it in cleanup.node_commands"
+                )
     for node_cmd in list(env.setup.node_commands) + list(env.solution.node_commands):
         if re.search(r"\bmkdir\b(?! -p)", node_cmd.command):
             node_cmd.command = re.sub(r"\bmkdir\b(?! -p)", "mkdir -p", node_cmd.command)
@@ -587,20 +954,26 @@ async def validate_gates(
         if not link.url.startswith(ALLOWED_DOC_DOMAINS):
             errors.append(f"docs_link url outside allowed exam docs domains: {link.url[:80]}")
 
-    for label, manifests in (("setup", env.setup.manifests), ("solution", env.solution.manifests)):
-        if not manifests:
-            continue
-        payload = "\n---\n".join(manifests)
-        res = await cluster.kubectl(["apply", "--dry-run=server", "-f", "-"], timeout=45, stdin_data=payload)
-        if not res.ok:
-            stderr = (res.err or res.out).strip()
-            if "being terminated" in stderr:
-                for namespace in env.setup.namespaces:
-                    await wait_namespace_gone(namespace)
+    if run_dry_run:
+        declared_crd_tokens = _collect_declared_crd_tokens(setup_docs + solution_docs)
+        scenario_ns_set = set(env.setup.namespaces)
+        for label, docs in (("setup", setup_docs), ("solution", solution_docs)):
+            batches = _prepare_dry_run_batches(docs, scenario_ns_set, scratch_ns="default")
+            for payload in batches:
                 res = await cluster.kubectl(["apply", "--dry-run=server", "-f", "-"], timeout=45, stdin_data=payload)
-                stderr = (res.err or res.out).strip()
-            if not res.ok and "not found" not in stderr.lower():
-                errors.append(f"dry-run server rejeitou {label} manifests: {stderr[:250]}")
+                if not res.ok:
+                    stderr = (res.err or res.out).strip()
+                    if "being terminated" in stderr:
+                        for namespace in env.setup.namespaces:
+                            await wait_namespace_gone(namespace)
+                        res = await cluster.kubectl(["apply", "--dry-run=server", "-f", "-"], timeout=45, stdin_data=payload)
+                        stderr = (res.err or res.out).strip()
+                    low_err = stderr.lower()
+                    is_declared_crd_missing = bool(declared_crd_tokens) and (
+                        "no matches for kind" in low_err or "could not find the requested resource" in low_err
+                    ) and any(tok in low_err for tok in declared_crd_tokens)
+                    if not res.ok and not is_declared_crd_missing:
+                        errors.append(f"dry-run server rejeitou {label} manifests: {stderr[:250]}")
 
     errors.extend(param_errors(env))
     errors.extend(host_path_errors(env))

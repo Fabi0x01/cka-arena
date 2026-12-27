@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-daemonset-controlplane",
+  "title": "Schedule DaemonSet Across All Nodes Including Control Plane",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["DaemonSet", "tolerations", "control-plane"],
+  "difficulty": "hardcore",
+  "weight": 6,
+  "estimated_minutes": 4,
+  "prompt": "DaemonSet `node-agent` in namespace `cka-ds` is only running on worker nodes and misses `controlplane`.\n\nPerform the following tasks:\n1. Inspect the taint on `controlplane` and the pod template of DaemonSet `node-agent`.\n2. Update DaemonSet `node-agent` in namespace `cka-ds` with a toleration allowing scheduling on `node-role.kubernetes.io/control-plane:NoSchedule`.\n3. Confirm `3` pods of `node-agent` are Ready, including one on `controlplane`.",
+  "copy_tokens": ["cka-ds", "node-agent", "node-role.kubernetes.io/control-plane", "NoSchedule"],
+  "docs_links": [
+    {"label": "DaemonSet", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/"}
+  ],
+  "hints": [
+    "Check taints with `kubectl describe node controlplane | grep -i taint`.",
+    "Add `{key: \"node-role.kubernetes.io/control-plane\", operator: \"Exists\", effect: \"NoSchedule\"}` to `spec.template.spec.tolerations`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-ds get pods -o wide",
+    "k -n cka-ds rollout status ds/node-agent"
+  ],
+  "setup": {
+    "namespaces": ["cka-ds"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: node-agent\n  namespace: cka-ds\nspec:\n  selector:\n    matchLabels:\n      app: node-agent\n  template:\n    metadata:\n      labels:\n        app: node-agent\n    spec:\n      containers:\n      - name: agent\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-ds-exists",
+      "description": "DaemonSet `node-agent` exists in `cka-ds`",
+      "type": "kubectl_resource_exists",
+      "params": {"kind": "daemonset", "name": "node-agent", "namespace": "cka-ds"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-toleration",
+      "description": "DaemonSet tolerates `node-role.kubernetes.io/control-plane`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "daemonset", "name": "node-agent", "namespace": "cka-ds", "jsonpath": "{.spec.template.spec.tolerations[*].key}", "operator": "contains", "expected": "node-role.kubernetes.io/control-plane"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-three-ready",
+      "description": "DaemonSet `node-agent` has 3 ready pods",
+      "type": "pod_status_ready",
+      "params": {"namespace": "cka-ds", "label_selector": "app=node-agent", "min_ready": 3},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-on-cp",
+      "description": "A `node-agent` pod runs on `controlplane`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-ds", "label_selector": "app=node-agent", "jsonpath": "{.items[*].spec.nodeName}", "operator": "contains", "expected": "controlplane"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-ds patch daemonset node-agent --type=strategic -p '{\"spec\":{\"template\":{\"spec\":{\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\",\"effect\":\"NoSchedule\"}]}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-ds"]
+  },
+  "reference_solution": "Patch DaemonSet `node-agent` to add the `node-role.kubernetes.io/control-plane:NoSchedule` toleration so it schedules on all 3 nodes.",
+  "destructive": false,
+  "archetype_id": "wl-daemonset-controlplane",
+  "context_command": "kubectl config use-context cka"
+}

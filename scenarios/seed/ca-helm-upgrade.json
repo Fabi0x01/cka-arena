@@ -8,7 +8,7 @@
     "upgrade",
     "replicas"
   ],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 6,
   "prompt": "The Helm release `cka-web` runs in namespace `cka-helm` from the local chart `assets/helm-chart` (revision 1, image nginx:1.26-alpine, 1 replica).\n\nPerform the following tasks:\n1. Upgrade the release `cka-web` to the image `nginx:1.27-alpine`.\n2. Scale the release to `2` replicas.\n3. Keep the release name and chart path unchanged.",
@@ -26,10 +26,12 @@
     }
   ],
   "setup": {
-    "namespaces": [],
+    "namespaces": [
+      "cka-helm"
+    ],
     "manifests": [],
     "commands": [
-      "helm upgrade --install cka-web assets/helm-chart -n cka-helm --create-namespace"
+      "helm upgrade --install cka-web assets/helm-chart -n cka-helm --create-namespace --set image.tag=1.26-alpine --set replicaCount=1"
     ]
   },
   "checks": [

@@ -41,22 +41,37 @@ else
 fi
 [ -n "$host_ip" ] || die "could not determine the host address on $iface"
 
+# Ensure dedicated SSH keypair exists so VMs boot with key-only auth by default.
+if [ ! -f "$CKA_DIR/id_ed25519" ]; then
+  ssh-keygen -t ed25519 -N "" -C "cka-arena" -f "$CKA_DIR/id_ed25519" >/dev/null
+  chmod 600 "$CKA_DIR/id_ed25519"
+fi
+SSH_PUB_KEY="$(cat "$CKA_DIR/id_ed25519.pub")"
+
 # ---------------------------------------------------------------- cloud-init (base packages)
 base_cloud_init() {
+  local pw_block
+  if [ "${CKA_LAB_ALLOW_PASSWORD:-0}" = "1" ]; then
+    pw_block="ssh_pwauth: true
+chpasswd:
+  expire: false
+  list: |
+    ubuntu:${CKA_LAB_PASSWORD:-ubuntu}"
+  else
+    pw_block="ssh_pwauth: false"
+  fi
   cat <<EOF
 #cloud-config
 hostname: \$HOSTNAME_PLACEHOLDER
 manage_etc_hosts: true
-ssh_pwauth: true
-chpasswd:
-  expire: false
-  list: |
-    ubuntu:${CKA_LAB_PASSWORD:-ubuntu}
+${pw_block}
 users:
   - name: ubuntu
     sudo: ALL=(ALL) NOPASSWD:ALL
     shell: /bin/bash
     lock_passwd: false
+    ssh_authorized_keys:
+      - ${SSH_PUB_KEY}
 package_update: true
 packages:
   - apt-transport-https

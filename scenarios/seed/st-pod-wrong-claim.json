@@ -7,7 +7,7 @@
     "PersistentVolumeClaim",
     "volumes"
   ],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 5,
   "prompt": "In namespace `cka-st-claim`, Pod `web` mounts claim `pvc-wrong`, which does not exist, so the Pod stays `Pending`. The correct claim `pvc-data` is already `Bound`.\n\nPerform the following tasks:\n1. Fix Pod `web` so it mounts PersistentVolumeClaim `pvc-data`.\n2. Keep the Pod image `nginx:1.27-alpine`.\n3. The Pod must become `Running` and `Ready`.",

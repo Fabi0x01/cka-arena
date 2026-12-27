@@ -67,6 +67,39 @@ _norm_os() {
   if [ "$OS_NAME" = "macos" ]; then echo "darwin"; else echo "linux"; fi
 }
 
+_sha256_file() {
+  local file="$1"
+  if has_cmd sha256sum; then
+    sha256sum "$file" | awk '{print tolower($1)}'
+  elif has_cmd shasum; then
+    shasum -a 256 "$file" | awk '{print tolower($1)}'
+  else
+    return 1
+  fi
+}
+
+# _verify_sha256 <file> <checksum_url> — strict 64-hex digest match
+_verify_sha256() {
+  local file="$1" url="$2" sumfile expected actual
+  sumfile="$(mktemp)"
+  if ! _download "$url" "$sumfile"; then
+    rm -f "$sumfile"
+    return 1
+  fi
+  expected="$(tr -d '\r' <"$sumfile" | awk 'NR==1{print tolower($1)}')"
+  rm -f "$sumfile"
+  if ! printf '%s' "$expected" | grep -Eq '^[0-9a-f]{64}$'; then
+    echo "error: invalid checksum format from $url" >>"${CKA_SETUP_LOG:-/dev/null}"
+    return 1
+  fi
+  actual="$(_sha256_file "$file")" || return 1
+  if [ "$actual" != "$expected" ]; then
+    echo "error: sha256 mismatch for $file (expected $expected, got $actual)" >>"${CKA_SETUP_LOG:-/dev/null}"
+    return 1
+  fi
+  return 0
+}
+
 # download <url> <dest> — curl or wget, atomic
 _download() {
   local url="$1" dest="$2" tmp="${2}.part"
@@ -169,8 +202,18 @@ install_kubectl() {
       ;;
   esac
   mkdir -p "$CKA_BIN_DIR"
-  _download "https://dl.k8s.io/release/${ver}/bin/${os}/${arch}/kubectl" "$CKA_BIN_DIR/kubectl" || return 1
-  chmod +x "$CKA_BIN_DIR/kubectl"
+  local tmp_file
+  tmp_file="$(mktemp)"
+  if ! _download "https://dl.k8s.io/release/${ver}/bin/${os}/${arch}/kubectl" "$tmp_file"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
+  if ! _verify_sha256 "$tmp_file" "https://dl.k8s.io/release/${ver}/bin/${os}/${arch}/kubectl.sha256"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
+  chmod +x "$tmp_file"
+  mv "$tmp_file" "$CKA_BIN_DIR/kubectl"
   refresh_path
 }
 
@@ -200,6 +243,10 @@ install_helm() {
     rm -rf "$tmp_dir"
     return 1
   fi
+  if ! _verify_sha256 "$tarball" "https://get.helm.sh/helm-${ver}-${os}-${arch}.tar.gz.sha256sum"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
   if ! tar -xzf "$tarball" -C "$tmp_dir" >>"${CKA_SETUP_LOG:-/dev/null}" 2>&1; then
     rm -rf "$tmp_dir"
     return 1
@@ -215,13 +262,22 @@ install_helm() {
 }
 
 install_kind() {
-  local ver="v0.33.0" os arch dest
+  local ver="v0.33.0" os arch dest tmp_file
   arch="$(_norm_arch)" || return 1
   os="$(_norm_os)"
   mkdir -p "$CKA_BIN_DIR"
   dest="$CKA_BIN_DIR/kind"
-  _download "https://kind.sigs.k8s.io/dl/${ver}/kind-${os}-${arch}" "$dest" || return 1
-  chmod +x "$dest"
+  tmp_file="$(mktemp)"
+  if ! _download "https://kind.sigs.k8s.io/dl/${ver}/kind-${os}-${arch}" "$tmp_file"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
+  if ! _verify_sha256 "$tmp_file" "https://kind.sigs.k8s.io/dl/${ver}/kind-${os}-${arch}.sha256sum"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
+  chmod +x "$tmp_file"
+  mv "$tmp_file" "$dest"
   refresh_path
 }
 

@@ -19,7 +19,7 @@ LLM_MIN_QUALITY_SCORE = 70
 
 _TIER_MINUTE_BOUNDS: dict[str, tuple[float, float]] = {
     "exam_standard": (3.0, 12.0),
-    "killer_hardcore": (5.0, 18.0),
+    "hardcore": (5.0, 18.0),
     "boss_fight": (8.0, 25.0),
 }
 
@@ -225,6 +225,91 @@ def structural_fingerprint(env: ScenarioEnvelope) -> str:
         "title": normalize_title(env.title),
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+
+
+_TITLE_STOPWORDS = frozenset({
+    "fix", "the", "a", "an", "and", "in", "of", "for", "to", "on", "with", "via", "using",
+    "configure", "create", "deploy", "kubernetes", "k8s", "cluster", "cka",
+    "pod", "pods", "service", "deployment", "set", "up", "add", "update", "resolve",
+})
+_GENERIC_RESOURCE_NAMES = frozenset({
+    "web", "app", "api", "db", "frontend", "backend", "client", "worker", "server", "cache",
+})
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    if not a and not b:
+        return 0.0
+    union = a | b
+    return len(a & b) / len(union) if union else 0.0
+
+
+def extract_similarity_signature(env: ScenarioEnvelope) -> dict[str, set[str]]:
+    import yaml as _yaml
+
+    title_tokens = {
+        tok for tok in normalize_title(env.title).split()
+        if len(tok) >= 2 and tok not in _TITLE_STOPWORDS
+    }
+    kinds: set[str] = set()
+    resource_names: set[str] = set()
+    for text in list(env.setup.manifests) + list(env.solution.manifests):
+        try:
+            for doc in _yaml.safe_load_all(text):
+                if not isinstance(doc, dict):
+                    continue
+                k = str(doc.get("kind") or "").lower().strip()
+                if k:
+                    kinds.add(k)
+                meta = doc.get("metadata") or {}
+                if isinstance(meta, dict):
+                    name = str(meta.get("name") or "").lower().strip()
+                    if name and name not in _GENERIC_RESOURCE_NAMES:
+                        resource_names.add(name)
+        except _yaml.YAMLError:
+            continue
+    for chk in env.checks:
+        k = (chk.params or {}).get("kind") or (chk.params or {}).get("resource")
+        if k:
+            kinds.add(str(k).lower().strip())
+    return {
+        "title_tokens": title_tokens,
+        "kinds": kinds,
+        "resource_names": resource_names,
+    }
+
+
+def find_similar_published(env: ScenarioEnvelope, *, threshold: float = 0.72) -> dict | None:
+    """Detect near-duplicate scenarios already published in the same domain."""
+    norm_title = normalize_title(env.title)
+    sig = extract_similarity_signature(env)
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, title, difficulty, archetype_id, envelope_json FROM bank_questions"
+            " WHERE state = 'published' AND domain = ?",
+            (env.domain,),
+        ).fetchall()
+    for row in rows:
+        row_title_norm = normalize_title(str(row["title"] or ""))
+        if row_title_norm == norm_title and row["difficulty"] == env.difficulty:
+            return {"id": row["id"], "title": row["title"], "similarity": 1.0}
+        try:
+            other_env = ScenarioEnvelope.model_validate_json(row["envelope_json"])
+        except Exception:
+            continue
+        other_sig = extract_similarity_signature(other_env)
+        title_jacc = _jaccard(sig["title_tokens"], other_sig["title_tokens"])
+        kinds_jacc = _jaccard(sig["kinds"], other_sig["kinds"])
+        names_jacc = _jaccard(sig["resource_names"], other_sig["resource_names"])
+        same_arch = bool(env.archetype_id and env.archetype_id == row["archetype_id"])
+        if same_arch:
+            score = 0.55 * title_jacc + 0.25 * kinds_jacc + 0.20 * names_jacc
+            if title_jacc >= 0.75 or score >= threshold:
+                return {"id": row["id"], "title": row["title"], "similarity": round(score, 2)}
+        elif title_jacc >= 0.80 and kinds_jacc >= 0.75:
+            score = 0.55 * title_jacc + 0.25 * kinds_jacc + 0.20 * names_jacc
+            return {"id": row["id"], "title": row["title"], "similarity": round(score, 2)}
+    return None
 
 
 def publish_question(
@@ -812,12 +897,12 @@ def draw_exam_sample(
     used_archetypes: set[str] = set()
     use_diff_curve = ensure_disjoint_namespaces and count >= 10 and not difficulty and strategy == "exam_balanced"
     tier_targets: dict[str, int] = {}
-    tier_counts: dict[str, int] = {"exam_standard": 0, "killer_hardcore": 0, "boss_fight": 0}
+    tier_counts: dict[str, int] = {"exam_standard": 0, "hardcore": 0, "boss_fight": 0}
     if use_diff_curve:
         std_n = round(count * 0.60)
         hard_n = round(count * 0.30)
         boss_n = max(1, count - std_n - hard_n)
-        tier_targets = {"exam_standard": std_n, "killer_hardcore": hard_n, "boss_fight": boss_n}
+        tier_targets = {"exam_standard": std_n, "hardcore": hard_n, "boss_fight": boss_n}
 
     def sort_with_curve(cands: list[dict]) -> list[dict]:
         if not use_diff_curve:

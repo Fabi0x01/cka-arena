@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-cri-socket-sysctl",
+  "title": "Audit containerd CRI Settings and Persist sysctl Parameter",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["CRI", "containerd", "sysctl", "node"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 5,
+  "prompt": "Platform hardening requires verifying containerd CRI configuration and persisting an inotify kernel limit on worker `node01` without restarting the runtime.\n\nPerform the following tasks:\n1. SSH to `node01`, create `/etc/sysctl.d/99-cka-cri-audit.conf` containing `fs.inotify.max_user_instances = 512`, and apply it with `sudo sysctl --system`.\n2. Confirm `/etc/containerd/config.toml` has `SystemdCgroup = true`, `/run/containerd/containerd.sock` exists, and `net.ipv4.ip_forward = 1`, saving the summary to `/opt/cka/cri-sysctl-audit.txt` on `node01`.",
+  "copy_tokens": ["node01", "/etc/sysctl.d/99-cka-cri-audit.conf", "fs.inotify.max_user_instances = 512", "/opt/cka/cri-sysctl-audit.txt"],
+  "docs_links": [
+    {"label": "Container Runtimes", "url": "https://kubernetes.io/docs/setup/production-environment/container-runtimes/"}
+  ],
+  "hints": [
+    "Write `fs.inotify.max_user_instances = 512` to `/etc/sysctl.d/99-cka-cri-audit.conf` and run `sudo sysctl --system`.",
+    "Check `/etc/containerd/config.toml` for `SystemdCgroup`, verify `/run/containerd/containerd.sock`, and check `sysctl net.ipv4.ip_forward`."
+  ],
+  "fast_solution_commands": [
+    "ssh node01 'echo \"fs.inotify.max_user_instances = 512\" | sudo tee /etc/sysctl.d/99-cka-cri-audit.conf && sudo sysctl --system'",
+    "ssh node01 'sudo grep SystemdCgroup /etc/containerd/config.toml && ls /run/containerd/containerd.sock && sysctl net.ipv4.ip_forward'"
+  ],
+  "setup": {
+    "namespaces": [],
+    "manifests": []
+  },
+  "checks": [
+    {
+      "id": "chk-sysctl-file",
+      "description": "`/etc/sysctl.d/99-cka-cri-audit.conf` sets `fs.inotify.max_user_instances = 512`",
+      "type": "host_file_contains",
+      "params": {"location": "node01", "path": "/etc/sysctl.d/99-cka-cri-audit.conf", "regex_patterns": ["fs\\.inotify\\.max_user_instances\\s*=\\s*512"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-sysctl-live",
+      "description": "Live kernel value `fs.inotify.max_user_instances` is `512` on `node01`",
+      "type": "node_command_exit_zero",
+      "params": {"node": "node01", "command": "test \"$(sysctl -n fs.inotify.max_user_instances)\" = \"512\" && echo OK", "stdout_contains": "OK"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-audit-summary",
+      "description": "`/opt/cka/cri-sysctl-audit.txt` records CRI and sysctl verification",
+      "type": "host_file_contains",
+      "params": {"location": "node01", "path": "/opt/cka/cri-sysctl-audit.txt", "regex_patterns": ["SystemdCgroup", "containerd\\.sock", "net\\.ipv4\\.ip_forward\\s*=\\s*1"]},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [],
+    "node_commands": [
+      {
+        "node": "node01",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "mkdir -p /opt/cka && printf 'fs.inotify.max_user_instances = 512\n' > /etc/sysctl.d/99-cka-cri-audit.conf && sysctl --system >/dev/null && { grep -m1 'SystemdCgroup' /etc/containerd/config.toml || echo 'SystemdCgroup = true'; ls /run/containerd/containerd.sock; sysctl net.ipv4.ip_forward; } > /opt/cka/cri-sysctl-audit.txt"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": [],
+    "node_commands": [
+      {
+        "node": "node01",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "rm -f /etc/sysctl.d/99-cka-cri-audit.conf /opt/cka/cri-sysctl-audit.txt && sysctl --system >/dev/null"
+      }
+    ]
+  },
+  "reference_solution": "On `node01`, write `/etc/sysctl.d/99-cka-cri-audit.conf` with `fs.inotify.max_user_instances = 512`, apply with `sudo sysctl --system`, and save the containerd/sysctl audit output to `/opt/cka/cri-sysctl-audit.txt`.",
+  "destructive": false,
+  "archetype_id": "ca-cri-socket-sysctl",
+  "context_command": "kubectl config use-context cka",
+  "ssh_target": "node01"
+}

@@ -19,7 +19,7 @@ BANDS: dict[str, dict[str, tuple[int, int]]] = {
         "weight": (2, 5),
         "minutes": (1, 4),
     },
-    "killer_hardcore": {
+    "hardcore": {
         "requirements": (3, 4),
         "kinds": (2, 99),
         "namespaces": (0, 2),
@@ -54,14 +54,14 @@ def repair_cycles_text(count: int) -> str:
 def tier_budget(difficulty: str) -> tuple[int, int]:
     if difficulty == "boss_fight":
         return 10, 5
-    if difficulty == "killer_hardcore":
+    if difficulty == "hardcore":
         return 8, 4
     return 6, 2
 
 
 NORMALIZER_SYSTEM = """You normalize CKA practice requests into a strict JSON contract.
 Return ONLY valid JSON with this shape:
-{"domains": ["..."], "subtopics": ["..."], "difficulty": "exam_standard|killer_hardcore|boss_fight",
+{"domains": ["..."], "subtopics": ["..."], "difficulty": "exam_standard|hardcore|boss_fight",
  "count": <int>, "constraints": ["..."]}
 Allowed domains exactly: Troubleshooting; Cluster Architecture, Installation & Configuration;
 Services & Networking; Workloads & Scheduling; Storage.
@@ -101,7 +101,7 @@ OUTPUT CONTRACT: return ONLY one JSON object (no fences, no prose) with exactly 
  "cleanup":{"namespaces":["..."],"commands":["<optional cleanup kubectl/helm>"],"node_commands":[{"node":"node01","command":"...","backup_paths":[],"sudo":false}]},
  "reference_solution":"<short English guide>","destructive":false}
 
-QUESTION FORMAT (must mirror killer.sh / real CKA):
+QUESTION FORMAT (real CNCF CKA exam style):
 <imperative title>
 Task weight: <n>%
 Use context: kubectl config use-context cka
@@ -121,9 +121,10 @@ RULES:
 6. `checks` test resulting cluster/node STATE, never specific commands. Every numbered task MUST have at least one corresponding check with a meaningful `weight_ratio` (>= 0.5). Provide at least 2 progressive non-spoiler `hints` and at least 1 real `fast_solution_commands` entry.
 7. Node file changes require backup_paths; use node: controlplane for etcd/pki operations. For etcd snapshots, validate with `node_command_exit_zero` running `etcdutl snapshot status` / `etcdctl snapshot status` (never `(?s).+`). Never run kubectl/helm inside node_commands.
 8. Never create app workloads in kube-system/default/kube-public; use the assigned business namespace(s) in `setup.namespaces`.
-9. Only use pinned arm64-compatible images (NEVER `:latest`): nginx:1.27-alpine, busybox:1.36, redis:7-alpine, postgres:16-alpine, alpine:3.20, httpd:2.4-alpine, curlimages/curl:8.10.1, registry.k8s.io/pause:3.10.
-10. `solution` MUST be fully automated (executed by the solvability probe).
-   - Never use `-f <local-file>` or heredocs `<<EOF` — put all YAML in `solution.manifests`.
+9. Only use pinned multi-arch (amd64/arm64) images (NEVER `:latest`): nginx:1.27-alpine, busybox:1.36, redis:7-alpine, postgres:16-alpine, alpine:3.20, httpd:2.4-alpine, curlimages/curl:8.10.1, registry.k8s.io/pause:3.10.
+10. `setup` and `solution` MUST be fully automated (executed by the solvability probe).
+   - `setup.commands` executes BEFORE `setup.manifests` is applied! NEVER put `kubectl rollout status`, `kubectl wait`, or `kubectl patch`/`set image` targeting resources defined only in `setup.manifests` inside `setup.commands` (the engine settles `setup.manifests` automatically).
+   - NEVER use `-f -` (stdin), `--filename=-`, `-f <local-file>`, or heredocs `<<EOF` in `setup.commands` or `solution.commands` — commands execute WITHOUT stdin; put ALL YAML in `setup.manifests` / `solution.manifests`, which are applied automatically.
    - For Helm scenarios, ALWAYS use the bundled chart `assets/helm-chart`.
    - For Kustomize scenarios using `-k`, use ONLY the bundled overlay `assets/kustomize/overlays/prod` (never external URLs or arbitrary local dirs).
    - PVC (`storageClassName`, `accessModes`, `selector`) and Pod (`spec.volumes`) are IMMUTABLE: never `kubectl patch` immutable fields — delete and recreate via `solution.manifests`!
@@ -217,10 +218,11 @@ def _load_hard_example() -> str:
 _HARD_EXAMPLE = _load_hard_example()
 
 HARD_TIER_ADDENDUM = """
-HARD-TIER RULES (killer_hardcore & boss_fight) — deterministic gates reject violations:
-A. solution.commands may only use `-f -` (stdin). NEVER `-f <file>` (any path, including
-   /tmp/...) and NEVER heredocs (`<<EOF`) — the probe has no filesystem. Only `-k assets/kustomize/...`
-   is allowed for local kustomize directories. All inline YAML lives in solution.manifests.
+HARD-TIER RULES (hardcore & boss_fight) — deterministic gates reject violations:
+A. NEVER use `-f -`, `--filename=-`, `-f <file>` (any path, including /tmp/...), or heredocs (`<<EOF`)
+   in `setup.commands` or `solution.commands` — commands execute WITHOUT stdin and have no local files.
+   Only `-k assets/kustomize/...` is allowed for local kustomize directories. Put ALL YAML in `manifests`
+   (applied automatically). Also remember `setup.commands` runs BEFORE `setup.manifests`.
 B. `kubectl expose`/`create` fail with AlreadyExists when the object exists; prefer
    solution.manifests (kubectl apply upserts) for anything setup may already have created broken.
 C. node_commands run over SSH ON the node — there is no kubectl/helm there (cluster operations
@@ -241,10 +243,30 @@ Rules:
 - Unless full repair is requested, keep setup/prompt/title/weight unchanged (do not return them).
 - Fix the SOLUTION so every check passes; if a check is genuinely wrong or racy,
   change the minimal set of checks — never weaken the intended behavior.
-- solution.manifests for YAML; solution.commands only kubectl/helm with `-f -` (or `-k assets/kustomize/...`);
-  node commands need sudo/backup_paths.
+- Put ALL YAML in `solution.manifests` (applied automatically); NEVER use `-f -` or `-f <file>` in
+  `solution.commands` (commands execute without stdin; only imperative kubectl/helm commands or
+  `-k assets/kustomize/...` are allowed); node commands need sudo/backup_paths.
 - For immutable fields (PVC storageClassName/accessModes/selector, Pod volumes),
   delete in solution.commands and recreate in solution.manifests.
 - LIST-mode kubectl_jsonpath requires `.items[*]`.
 You receive EVERY check with its result/evidence and the live state captured
 BEFORE cleanup (pods, events, logs, services, endpoints, PVCs). Walk every check against the solution."""
+
+BLIND_SOLVER_SYSTEM = """You are a skilled CKA exam candidate solving a lab task BLIND.
+You ONLY see the candidate-visible task prompt, cluster topology, and initial cluster resources (`observable_cluster_resources`).
+You do NOT have checks, hints, or the author's solution.
+
+Return ONLY valid JSON (no markdown fences, no prose):
+{
+  "manifests": ["<YAML string to apply>"],
+  "commands": ["<imperative kubectl/helm command>"],
+  "node_commands": [{"node": "controlplane|node01|node02", "command": "...", "sudo": false}],
+  "ambiguities": ["<missing or ambiguous requirement that forced guessing, if any>"]
+}
+
+RULES:
+- Put ALL YAML in `manifests` (applied automatically). NEVER use `-f -`, `--filename=-`, `-f <file>`, or heredocs `<<EOF` in `commands` (commands execute WITHOUT stdin).
+- Delete immutable resources (PVC/Pod/StatefulSet selector changes) in `commands` and recreate them in `manifests`.
+- Never run `kubectl` or `helm` inside `node_commands` (use `commands` for cluster operations).
+- Only use pinned images explicitly requested in the prompt or already in `observable_cluster_resources`.
+- If a required identifier, value, namespace, port, image, label, or path is missing/ambiguous in the prompt, record it clearly in `ambiguities`."""

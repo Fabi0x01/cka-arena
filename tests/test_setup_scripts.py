@@ -68,6 +68,10 @@ def test_lib_scripts_source_cleanly_under_strict_mode(tmp_path: Path) -> None:
 
 
 def test_install_kubectl_downloads_correct_os_binary(tmp_path: Path) -> None:
+    import hashlib
+
+    fake_bin = b"#!/bin/sh\necho kubectl\n"
+    fake_sha = hashlib.sha256(fake_bin).hexdigest()
     # macOS without brew MUST request darwin/arm64, NEVER linux/arm64
     mac_script = f"""
     set -euo pipefail
@@ -79,14 +83,21 @@ def test_install_kubectl_downloads_correct_os_binary(tmp_path: Path) -> None:
     OS_NAME=macos
     ARCH=arm64
     has_cmd() {{ [ "$1" = "brew" ] && return 1; command -v "$1" >/dev/null 2>&1; }}
-    _download() {{ printf '%s\\n' "$1" > "{tmp_path}/mac-url.txt"; printf '#!/bin/sh\\n' > "$2"; }}
+    _download() {{
+      printf '%s\\n' "$1" >> "{tmp_path}/mac-url.txt"
+      case "$1" in
+        *.sha256) printf '%s\\n' "{fake_sha}" > "$2" ;;
+        *) printf '#!/bin/sh\\necho kubectl\\n' > "$2" ;;
+      esac
+    }}
     install_kubectl
     """
     res = _run_bash(mac_script)
     assert res.returncode == 0, res.stderr
-    mac_url = (tmp_path / "mac-url.txt").read_text().strip()
-    assert "/bin/darwin/arm64/kubectl" in mac_url
-    assert "/bin/linux/" not in mac_url
+    mac_urls = (tmp_path / "mac-url.txt").read_text().splitlines()
+    assert any("/bin/darwin/arm64/kubectl" in u and not u.endswith(".sha256") for u in mac_urls)
+    assert any(u.endswith("/bin/darwin/arm64/kubectl.sha256") for u in mac_urls)
+    assert all("/bin/linux/" not in u for u in mac_urls)
     assert os.access(tmp_path / "mac-bin" / "kubectl", os.X_OK)
 
     # WSL x86_64 MUST request linux/amd64 directly (without snap)
@@ -100,16 +111,25 @@ def test_install_kubectl_downloads_correct_os_binary(tmp_path: Path) -> None:
     OS_NAME=wsl
     ARCH=x86_64
     _sudo() {{ echo "snap-should-not-run" >&2; return 99; }}
-    _download() {{ printf '%s\\n' "$1" > "{tmp_path}/wsl-url.txt"; printf '#!/bin/sh\\n' > "$2"; }}
+    _download() {{
+      printf '%s\\n' "$1" >> "{tmp_path}/wsl-url.txt"
+      case "$1" in
+        *.sha256) printf '%s\\n' "{fake_sha}" > "$2" ;;
+        *) printf '#!/bin/sh\\necho kubectl\\n' > "$2" ;;
+      esac
+    }}
     install_kubectl
     """
     res_wsl = _run_bash(wsl_script)
     assert res_wsl.returncode == 0, res_wsl.stderr
-    wsl_url = (tmp_path / "wsl-url.txt").read_text().strip()
-    assert "/bin/linux/amd64/kubectl" in wsl_url
+    wsl_urls = (tmp_path / "wsl-url.txt").read_text().splitlines()
+    assert any("/bin/linux/amd64/kubectl" in u and not u.endswith(".sha256") for u in wsl_urls)
+    assert any(u.endswith("/bin/linux/amd64/kubectl.sha256") for u in wsl_urls)
 
 
 def test_install_helm_downloads_and_extracts_correct_tarball(tmp_path: Path) -> None:
+    import hashlib
+
     for os_name, arch, expected_os, expected_arch in (
         ("macos", "arm64", "darwin", "arm64"),
         ("wsl", "x86_64", "linux", "amd64"),
@@ -122,6 +142,7 @@ def test_install_helm_downloads_and_extracts_correct_tarball(tmp_path: Path) -> 
         helm_bin.write_text("#!/bin/sh\necho v3.17.3\n")
         with tarfile.open(tar_path, "w:gz") as tf:
             tf.add(helm_bin, arcname=f"{expected_os}-{expected_arch}/helm")
+        tar_sha = hashlib.sha256(tar_path.read_bytes()).hexdigest()
 
         script = f"""
         set -euo pipefail
@@ -133,14 +154,79 @@ def test_install_helm_downloads_and_extracts_correct_tarball(tmp_path: Path) -> 
         OS_NAME="{os_name}"
         ARCH="{arch}"
         has_cmd() {{ [ "$1" = "brew" ] && return 1; command -v "$1" >/dev/null 2>&1; }}
-        _download() {{ printf '%s\\n' "$1" > "{case_dir}/url.txt"; cp "{tar_path}" "$2"; }}
+        _download() {{
+          printf '%s\\n' "$1" >> "{case_dir}/url.txt"
+          case "$1" in
+            *.sha256sum) printf '%s  helm-{expected_os}-{expected_arch}.tar.gz\\n' "{tar_sha}" > "$2" ;;
+            *) cp "{tar_path}" "$2" ;;
+          esac
+        }}
         install_helm
         """
         res = _run_bash(script)
         assert res.returncode == 0, res.stderr
-        url = (case_dir / "url.txt").read_text().strip()
-        assert f"helm-v3.17.3-{expected_os}-{expected_arch}.tar.gz" in url
+        urls = (case_dir / "url.txt").read_text().splitlines()
+        assert any(f"helm-v3.17.3-{expected_os}-{expected_arch}.tar.gz" in u and not u.endswith(".sha256sum") for u in urls)
+        assert any(u.endswith(f"helm-v3.17.3-{expected_os}-{expected_arch}.tar.gz.sha256sum") for u in urls)
         assert os.access(case_dir / "bin" / "helm", os.X_OK)
+
+
+def test_install_kind_and_checksum_rejections(tmp_path: Path) -> None:
+    import hashlib
+
+    fake_bin = b"#!/bin/sh\necho kind\n"
+    good_sha = hashlib.sha256(fake_bin).hexdigest()
+    bad_sha = "0" * 64
+
+    # Positive install_kind with matching SHA256
+    kind_ok = f"""
+    set -euo pipefail
+    export CKA_BIN_DIR="{tmp_path}/kind-ok-bin"
+    export CKA_SETUP_LOG=/dev/null
+    . scripts/lib/ui.sh
+    . scripts/lib/detect.sh
+    . scripts/lib/pkg.sh
+    OS_NAME=linux
+    ARCH=amd64
+    _download() {{
+      printf '%s\\n' "$1" >> "{tmp_path}/kind-ok-urls.txt"
+      case "$1" in
+        *.sha256sum) printf '%s  kind-linux-amd64\\n' "{good_sha}" > "$2" ;;
+        *) printf '#!/bin/sh\\necho kind\\n' > "$2" ;;
+      esac
+    }}
+    install_kind
+    """
+    res_ok = _run_bash(kind_ok)
+    assert res_ok.returncode == 0, res_ok.stderr
+    kind_urls = (tmp_path / "kind-ok-urls.txt").read_text().splitlines()
+    assert any(u.endswith("/kind-linux-amd64.sha256sum") for u in kind_urls)
+    assert os.access(tmp_path / "kind-ok-bin" / "kind", os.X_OK)
+
+    # Tampered SHA256 must fail cleanly and leave $CKA_BIN_DIR empty for all 3 installers
+    for tool in ("kubectl", "helm", "kind"):
+        bad_dir = tmp_path / f"bad-{tool}"
+        bad_script = f"""
+        set -euo pipefail
+        export CKA_BIN_DIR="{bad_dir}"
+        export CKA_SETUP_LOG=/dev/null
+        . scripts/lib/ui.sh
+        . scripts/lib/detect.sh
+        . scripts/lib/pkg.sh
+        OS_NAME=linux
+        ARCH=amd64
+        has_cmd() {{ [ "$1" = "brew" ] && return 1; command -v "$1" >/dev/null 2>&1; }}
+        _download() {{
+          case "$1" in
+            *.sha256|*.sha256sum) printf '%s  artifact\\n' "{bad_sha}" > "$2" ;;
+            *) printf 'tampered-bytes' > "$2" ;;
+          esac
+        }}
+        install_{tool}
+        """
+        res_bad = _run_bash(bad_script)
+        assert res_bad.returncode != 0, f"install_{tool} must fail on bad SHA256"
+        assert not (bad_dir / tool).exists(), f"install_{tool} must not install binary on bad SHA256"
 
 
 def test_setup_flags_help_and_invalid_args() -> None:

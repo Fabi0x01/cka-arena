@@ -4,7 +4,7 @@
   "title": "Split Gateway Traffic 80/20 Across Services",
   "domain": "Services & Networking",
   "subtopics": ["Gateway API", "HTTPRoute", "Canary", "Traffic Splitting"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 8,
   "estimated_minutes": 6,
   "prompt": "Namespace `cka-canary` serves Services `app-v1` and `app-v2` on port `80` behind an existing Gateway named `edge-canary` (`gatewayClassName: eg`).\n\nPerform the following tasks:\n1. Create `HTTPRoute` `canary-route` in namespace `cka-canary` attached to Gateway `edge-canary` for hostname `canary.cka.local`.\n2. Split HTTP traffic with weight `80` to `app-v1` (port `80`) and weight `20` to `app-v2` (port `80`).\n3. Verify HTTPRoute `canary-route` is Accepted and Service `app-v1` exposes active endpoints.",

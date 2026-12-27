@@ -70,12 +70,13 @@ cka-arena/
 ├── scripts/
 │   ├── lib/                      # ui.sh, detect.sh, pkg.sh, state.sh
 │   └── cluster/                  # up.sh (Multipass), kind-up.sh (kind / WSL2)
-├── scenarios/seed/               # 44 curated scenarios (JSON) + assets/ (Helm, Kustomize)
+├── scenarios/seed/               # 67 curated scenarios (JSON) + assets/ (Helm, Kustomize)
 ├── backups/                      # Clean portable SQLite snapshot + manifest.json
 ├── docs/                         # User, contributor, and technical documentation
 │   └── assets/                   # README screenshots
 ├── app/
-│   ├── main.py                   # FastAPI routes, WS terminal, SSE broker, middleware
+│   ├── main.py                   # FastAPI shell, lifespan, Host/CSRF + token middleware
+│   ├── routers/                  # Modular API routers (cluster, bank, study, sessions, etc.)
 │   ├── config.py                 # Paths, CKA_* env vars, defaults
 │   ├── db.py                     # SQLite WAL schema, idempotent migrations, auto-restore
 │   ├── models.py                 # Pydantic models: ScenarioEnvelope, CHECK_TYPES, DOMAINS
@@ -90,13 +91,13 @@ cka-arena/
 │   ├── cluster_lease.py          # Mutual exclusion across practice, generation, reset, power
 │   ├── setup_wire.py             # SSH + kubeconfig wiring for Multipass and kind
 │   ├── ssh_runner.py             # Dedicated ed25519 key, ~/.ssh/config block, ControlMaster
-│   ├── terminal.py               # Host PTY, isolated exam/strict-PSI shell, WS, audit log
+│   ├── terminal.py               # Host PTY, isolated exam/strict shell, WS, audit log
 │   ├── net_topology.py           # Live topology inspection helper for Exam Lab
 │   ├── sessions.py               # Session variants, hints, flags, partial credit, Speed Coach
 │   ├── bank.py                   # Question bank, dedup, weighted draw, curation CLI
 │   ├── curriculum.py             # 71 CKA archetypes & causal incident blueprints
 │   ├── planner.py                # Slot Planner (coverage gaps & anti-duplication)
-│   ├── fsrs.py                   # FSRS-4.5 spaced repetition scheduler
+│   ├── fsrs.py                   # FSRS-style spaced repetition scheduler
 │   ├── mastery.py                # Mastery scoring, readiness verdict, daily workout
 │   ├── telemetry.py              # Per-domain and pipeline health telemetry
 │   ├── events.py                 # In-memory SSE broker
@@ -195,11 +196,11 @@ The **7-step boot sequence** emits progress over SSE: (1) start VMs/containers, 
 | `llm_generations` | Per-stage LLM call audit (provider, model, latency, tokens; excluded from portable backups) |
 | `terminal_sessions` | Reserved table (active tabs are currently tracked in memory by `TerminalRegistry`) |
 | `command_audit` | Local-only Speed Coach command log (secret-filtered; excluded from portable backups) |
-| `archetype_mastery` | **FSRS-4.5** scheduling (`fsrs_stability`, `fsrs_difficulty`, `fsrs_lapses`, `fsrs_reps`, `next_review_at`, `mastery_score`) |
+| `archetype_mastery` | **FSRS-style** scheduling (`fsrs_stability`, `fsrs_difficulty`, `fsrs_lapses`, `fsrs_reps`, `next_review_at`, `mastery_score`) |
 | `study_progress` | Per-topic completion flags, quiz mask, lab verification mask, micro-drills passed, tested-out, XP |
 | `study_activity` | Daily XP, action counts, and completed topics (streak/heatmap) |
 | `question_feedback` | Learner feedback feeding back into the Slot Planner and Reviewer |
-| `user_settings` | Preferences (target exam date, strict PSI default, destructive practice opt-in) |
+| `user_settings` | Preferences (target exam date, strict exam shell default, destructive practice opt-in) |
 | `drill_memory` | Per-drill spaced repetition state |
 | `custom_drill_cards` | User-created active recall drill cards |
 | `schema_migrations` | Idempotent migration version tracking |

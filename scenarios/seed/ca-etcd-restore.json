@@ -4,7 +4,7 @@
   "title": "Restore Etcd Snapshot & Reconfigure Manifest",
   "domain": "Cluster Architecture, Installation & Configuration",
   "subtopics": ["etcd", "backup", "restore", "static-pods"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 10,
   "estimated_minutes": 7,
   "prompt": "A pre-captured etcd snapshot exists on `controlplane` at `/opt/cka-restore/snap.db`. You must verify disaster-recovery procedures by restoring this snapshot into a clean data directory.\n\nPerform the following tasks:\n1. Restore the etcd snapshot `/opt/cka-restore/snap.db` on `controlplane` to data directory `/var/lib/etcd-restore`.\n2. Update `/etc/kubernetes/manifests/etcd.yaml` so etcd mounts and uses `/var/lib/etcd-restore` as its `etcd-data` hostPath.\n3. Wait for `etcd` and the Kubernetes API server to recover cleanly and confirm ConfigMap `restore-anchor` and Secret `restore-secret` exist in namespace `cka-etcd-restore`.",
@@ -14,7 +14,7 @@
   ],
   "hints": [
     "Extract `--name`, `--initial-cluster`, and `--initial-advertise-peer-urls` from `/etc/kubernetes/manifests/etcd.yaml`, then run `sudo etcdutl snapshot restore /opt/cka-restore/snap.db --name=<name> --initial-cluster=<cluster> --initial-advertise-peer-urls=<peer> --data-dir=/var/lib/etcd-restore`.",
-    "Edit `/etc/kubernetes/manifests/etcd.yaml` and update `volumes` -> `name: etcd-data` -> `hostPath.path` to `/var/lib/etcd-restore`."
+    "Edit `/etc/kubernetes/manifests/etcd.yaml` and update `volumes` -> `name: etcd-data` -> `hostPath.path` to `/var/lib/etcd-restore`, then restart `kube-apiserver` (or control-plane static pods) if watch-cache consistency lags."
   ],
   "fast_solution_commands": [
     "ssh controlplane 'sudo grep -E \"name=|initial-cluster=|initial-advertise-peer-urls=\" /etc/kubernetes/manifests/etcd.yaml'",
@@ -47,7 +47,7 @@
       "id": "chk-etcd-manifest",
       "description": "`/etc/kubernetes/manifests/etcd.yaml` points hostPath to `/var/lib/etcd-restore`",
       "type": "host_file_contains",
-      "params": {"location": "controlplane", "path": "/etc/kubernetes/manifests/etcd.yaml", "regex_patterns": ["/var/lib/etcd-restore"]},
+      "params": {"location": "controlplane", "path": "/etc/kubernetes/manifests/etcd.yaml", "regex_patterns": ["(?m)^\\s*path:\\s*/var/lib/etcd-restore\\s*$"]},
       "weight_ratio": 1.0
     },
     {
@@ -84,7 +84,7 @@
         "node": "controlplane",
         "sudo": true,
         "backup_paths": [],
-        "command": "rm -r -f /var/lib/etcd-restore && NAME=$(grep -oE -- '--name=[^\" ]+' /etc/kubernetes/manifests/etcd.yaml | head -n1 | cut -d= -f2-) && INIT_CLUSTER=$(grep -oE -- '--initial-cluster=[^\" ]+' /etc/kubernetes/manifests/etcd.yaml | head -n1 | cut -d= -f2-) && PEER_URLS=$(grep -oE -- '--initial-advertise-peer-urls=[^\" ]+' /etc/kubernetes/manifests/etcd.yaml | head -n1 | cut -d= -f2-) && (command -v etcdutl >/dev/null 2>&1 && etcdutl snapshot restore /opt/cka-restore/snap.db --name=\"$NAME\" --initial-cluster=\"$INIT_CLUSTER\" --initial-advertise-peer-urls=\"$PEER_URLS\" --data-dir=/var/lib/etcd-restore || ETCDCTL_API=3 etcdctl snapshot restore /opt/cka-restore/snap.db --name=\"$NAME\" --initial-cluster=\"$INIT_CLUSTER\" --initial-advertise-peer-urls=\"$PEER_URLS\" --data-dir=/var/lib/etcd-restore) && sed -i 's|path: /var/lib/etcd$|path: /var/lib/etcd-restore|' /etc/kubernetes/manifests/etcd.yaml && sleep 6 && for i in $(seq 1 35); do kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz >/dev/null 2>&1 && break; sleep 2; done"
+        "command": "rm -r -f /var/lib/etcd-restore && NAME=$(grep -oE -- '--name=[^\" ]+' /etc/kubernetes/manifests/etcd.yaml | head -n1 | cut -d= -f2-) && INIT_CLUSTER=$(grep -oE -- '--initial-cluster=[^\" ]+' /etc/kubernetes/manifests/etcd.yaml | head -n1 | cut -d= -f2-) && PEER_URLS=$(grep -oE -- '--initial-advertise-peer-urls=[^\" ]+' /etc/kubernetes/manifests/etcd.yaml | head -n1 | cut -d= -f2-) && (command -v etcdutl >/dev/null 2>&1 && etcdutl snapshot restore /opt/cka-restore/snap.db --name=\"$NAME\" --initial-cluster=\"$INIT_CLUSTER\" --initial-advertise-peer-urls=\"$PEER_URLS\" --data-dir=/var/lib/etcd-restore || ETCDCTL_API=3 etcdctl snapshot restore /opt/cka-restore/snap.db --name=\"$NAME\" --initial-cluster=\"$INIT_CLUSTER\" --initial-advertise-peer-urls=\"$PEER_URLS\" --data-dir=/var/lib/etcd-restore) && sed -i 's|path: /var/lib/etcd$|path: /var/lib/etcd-restore|' /etc/kubernetes/manifests/etcd.yaml && sleep 6 && (pkill -TERM -x kube-apiserver || true) && (pkill -TERM -x kube-controller-manager || true) && (pkill -TERM -x kube-scheduler || true) && sleep 4 && for i in $(seq 1 45); do kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz >/dev/null 2>&1 && break; sleep 2; done"
       }
     ]
   },
@@ -95,11 +95,11 @@
         "node": "controlplane",
         "sudo": true,
         "backup_paths": [],
-        "command": "sed -i 's|path: /var/lib/etcd-restore|path: /var/lib/etcd|g' /etc/kubernetes/manifests/etcd.yaml && rm -r -f /opt/cka-restore /var/lib/etcd-restore && sleep 6 && for i in $(seq 1 35); do kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz >/dev/null 2>&1 && break; sleep 2; done"
+        "command": "sed -i 's|path: /var/lib/etcd-restore|path: /var/lib/etcd|g' /etc/kubernetes/manifests/etcd.yaml && rm -r -f /opt/cka-restore /var/lib/etcd-restore && sleep 6 && (pkill -TERM -x kube-apiserver || true) && (pkill -TERM -x kube-controller-manager || true) && (pkill -TERM -x kube-scheduler || true) && sleep 4 && for i in $(seq 1 45); do kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz >/dev/null 2>&1 && break; sleep 2; done && kubectl --kubeconfig=/etc/kubernetes/admin.conf delete namespace cka-etcd-restore --ignore-not-found --wait=false"
       }
     ]
   },
-  "reference_solution": "Restore `/opt/cka-restore/snap.db` into `/var/lib/etcd-restore` with `--name`, `--initial-cluster`, and `--initial-advertise-peer-urls` matching `/etc/kubernetes/manifests/etcd.yaml` using `etcdutl` (or `etcdctl`), then update `etcd-data` hostPath in `/etc/kubernetes/manifests/etcd.yaml`.",
+  "reference_solution": "Restore `/opt/cka-restore/snap.db` into `/var/lib/etcd-restore` with `--name`, `--initial-cluster`, and `--initial-advertise-peer-urls` matching `/etc/kubernetes/manifests/etcd.yaml` using `etcdutl` (or `etcdctl`), then update `etcd-data` hostPath in `/etc/kubernetes/manifests/etcd.yaml` and restart `kube-apiserver` (and control-plane static pods) if watch-cache consistency lags.",
   "destructive": true,
   "archetype_id": "ca-etcd-restore",
   "context_command": "kubectl config use-context cka",

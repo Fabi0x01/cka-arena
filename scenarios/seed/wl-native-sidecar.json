@@ -4,7 +4,7 @@
   "title": "Add Native Sidecar InitContainer",
   "domain": "Workloads & Scheduling",
   "subtopics": ["initContainers", "sidecar", "emptyDir"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 6,
   "prompt": "Deployment `web` in namespace `cka-sidecar` writes access logs to shared volume `/var/log/app` (`emptyDir`), and needs a Kubernetes native sidecar streaming helper alongside the main container.\n\nPerform the following tasks:\n1. Add a native sidecar `initContainer` named `log-shipper` (`image: busybox:1.36`, `restartPolicy: Always`) to Deployment `web` in namespace `cka-sidecar`.\n2. Mount volume `logs` at `/var/log/app` on `log-shipper` running `[\"sh\", \"-c\", \"tail -F /var/log/app/access.log\"]`.\n3. Ensure Deployment `web` rolls out cleanly with `1` ready replica.",

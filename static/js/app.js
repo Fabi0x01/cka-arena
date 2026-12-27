@@ -8,7 +8,7 @@ import { initWorkspace } from "./workspace.js?v=12.0";
 import { initStudio } from "./studio.js?v=12.0";
 import { initReadiness } from "./readiness.js?v=12.0";
 import { initStudy } from "./study.js?v=12.0";
-import { initSettings } from "./settings.js?v=12.0";
+import { initSettings } from "./settings.js?v=12.1";
 import { initPalette } from "./palette.js?v=12.0";
 import { initHome } from "./home.js?v=12.0";
 import { openExamReview } from "./review.js?v=12.0";
@@ -19,6 +19,53 @@ const state = { session: null, cluster: null, bank: null, panel: "home" };
 let examTimerHandle = null;
 let expiredNotifiedId = null;
 let lastFinishedSessionId = null;
+let navigatingFromHash = false;
+let currentSubRoute = null;
+
+function parseHash(rawHash = window.location.hash) {
+  const cleaned = String(rawHash || "").replace(/^#\/?/, "").trim();
+  if (!cleaned) return null;
+  const parts = cleaned.split("/").filter(Boolean);
+  const head = (parts[0] || "").toLowerCase();
+  const tail = parts.slice(1).map((p) => {
+    try { return decodeURIComponent(p); } catch { return p; }
+  }).join("/") || null;
+  if (head === "overview" || head === "home") return { panel: "home", sub: null };
+  if (head === "curriculum" || head === "study") return { panel: "study", sub: tail };
+  if (head === "exam" || head === "arena" || head === "lab") return { panel: null, sub: null };
+  if (head === "progress" || head === "readiness") {
+    const sub = ["overview", "skills", "mocks"].includes(tail) ? tail : null;
+    return { panel: "readiness", sub };
+  }
+  if (head === "studio") {
+    const sub = ["pipeline", "bank"].includes(tail) ? tail : null;
+    return { panel: "studio", sub };
+  }
+  if (head === "settings") return { panel: "settings", sub: null };
+  return null;
+}
+
+function formatHash(panel, sub = null) {
+  if (panel === "home") return "#overview";
+  if (panel === "study") return sub ? `#curriculum/${encodeURIComponent(sub)}` : "#curriculum";
+  if (!panel) return "#exam";
+  if (panel === "readiness") return sub && sub !== "overview" ? `#progress/${sub}` : "#progress";
+  if (panel === "studio") return sub && sub !== "pipeline" ? `#studio/${sub}` : "#studio";
+  if (panel === "settings") return "#settings";
+  return "#overview";
+}
+
+function syncHash(panel, sub = null, { replace = false } = {}) {
+  if (navigatingFromHash) return;
+  currentSubRoute = sub || null;
+  const next = formatHash(panel, sub);
+  if (window.location.hash === next) return;
+  if (replace) {
+    window.history.replaceState(null, "", next);
+  } else {
+    window.location.hash = next;
+  }
+}
 
 function openCodexTopic(topicId) {
   showPanel("study");
@@ -218,6 +265,9 @@ const studio = initStudio({
   onEndActiveSession: () => {
     if (state.session?.session?.status === "active") openEndModal(state.session, { early: true });
   },
+  onTabChange: (tab) => {
+    if (state.panel === "studio") syncHash("studio", tab === "bank" ? "bank" : null, { replace: true });
+  },
 });
 const readiness = initReadiness({
   onSessionStarted: (session) => {
@@ -227,6 +277,9 @@ const readiness = initReadiness({
   openWorkspace: () => showPanel(null),
   openStudio: () => showPanel("studio"),
   onOpenCodex: (topicId) => openCodexTopic(topicId),
+  onTabChange: (tab) => {
+    if (state.panel === "readiness") syncHash("readiness", tab === "overview" ? null : tab, { replace: true });
+  },
 });
 function setStudyTerminalDocked(open) {
   const lessonView = el("study-lesson-view");
@@ -282,6 +335,9 @@ const study = initStudy({
     if (state.panel === "study") updateBreadcrumb(segs);
   },
   onOverviewUpdated: (ov) => syncRailStudyProgress(ov),
+  onRouteChange: (topicId) => {
+    if (state.panel === "study") syncHash("study", topicId || null);
+  },
 });
 const settings = initSettings({
   onPowerChanged: () => power.refresh(),
@@ -342,7 +398,7 @@ bus.on("cluster.reset.done", (event) => {
 
 // ------------------------------------------------------------ views & View Transitions
 
-function applyPanelDOM(name) {
+function applyPanelDOM(name, { sub = null, skipHash = false, replaceHash = false } = {}) {
   state.panel = name || null;
   closeMobileRail();
   if (name !== "study") setStudyTerminalDocked(false);
@@ -371,29 +427,58 @@ function applyPanelDOM(name) {
   el("queue").hidden = Boolean(name);
   syncExamFocusMode();
 
+  if (!skipHash) syncHash(state.panel, sub, { replace: replaceHash });
+
   if (name === "home") home.refresh();
-  if (name === "readiness") readiness.refresh();
+  if (name === "readiness") {
+    if (sub) readiness.openTab?.(sub);
+    readiness.refresh();
+  }
   if (name === "settings") settings.refreshAll();
-  if (name === "study") study.refresh();
+  if (name === "study") {
+    if (sub) study.selectTopic?.(sub);
+    else study.refresh();
+  }
   if (name === "studio") {
+    if (sub) studio.openTab?.(sub);
     studio.refreshCoverage();
     studio.recoverJob?.();
   }
   if (!name) requestAnimationFrame(() => terminal.fitActive?.());
 }
 
-function showPanel(name) {
+function showPanel(name, opts = {}) {
   const target = name || null;
-  if (target === state.panel) {
-    applyPanelDOM(target);
+  if (target === state.panel && !opts.sub) {
+    applyPanelDOM(target, opts);
     return;
   }
   if (document.startViewTransition) {
-    document.startViewTransition(() => applyPanelDOM(target));
+    document.startViewTransition(() => applyPanelDOM(target, opts));
   } else {
-    applyPanelDOM(target);
+    applyPanelDOM(target, opts);
   }
 }
+
+function applyHashRoute(rawHash = window.location.hash) {
+  const route = parseHash(rawHash);
+  if (!route) return false;
+  navigatingFromHash = true;
+  try {
+    currentSubRoute = route.sub || null;
+    applyPanelDOM(route.panel, { sub: route.sub, skipHash: true });
+    if (route.panel === "study" && !route.sub) study.showRoadmap?.();
+    if (route.panel === "readiness") readiness.openTab?.(route.sub || "overview");
+    if (route.panel === "studio") studio.openTab?.(route.sub || "pipeline");
+  } finally {
+    navigatingFromHash = false;
+  }
+  return true;
+}
+
+window.addEventListener("hashchange", () => {
+  applyHashRoute(window.location.hash);
+});
 
 el("btn-brand-home")?.addEventListener("click", () => showPanel("home"));
 el("btn-focus-brand")?.addEventListener("click", () => showPanel("home"));
@@ -840,7 +925,13 @@ document.addEventListener("keydown", (event) => {
       workspace.setSession(active.active);
     }
   } catch { /* no session */ }
-  applyPanelDOM(hasActive ? null : "home");
+  const initialRoute = parseHash(window.location.hash);
+  if (initialRoute) {
+    applyHashRoute(window.location.hash);
+  } else {
+    const defaultPanel = hasActive ? null : "home";
+    applyPanelDOM(defaultPanel, { replaceHash: true });
+  }
   terminal.ensureHost().catch(() => {});
   try {
     const coverage = await api("/api/bank/coverage");

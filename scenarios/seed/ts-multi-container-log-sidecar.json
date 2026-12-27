@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-multi-container-log-sidecar",
+  "title": "Align Shared emptyDir Mount Paths for Log Sidecar",
+  "domain": "Troubleshooting",
+  "subtopics": ["sidecar", "multi-container", "logs", "emptyDir", "volumeMounts"],
+  "difficulty": "hardcore",
+  "weight": 7,
+  "estimated_minutes": 5,
+  "prompt": "Deployment `log-app` in namespace `cka-sidecar` runs a `writer` container and a `reader` sidecar sharing an `emptyDir` volume. Operators report the `reader` container cannot find `/var/log/app/events.log`.\n\nPerform the following tasks:\n1. Inspect `volumeMounts` on both containers in Deployment `log-app` (namespace `cka-sidecar`).\n2. Update container `reader` so the shared volume `app-logs` is mounted at `mountPath: /var/log/app`.\n3. Confirm the pod becomes Ready and container `reader` can read `/var/log/app/events.log` containing `APP_EVENT`.",
+  "copy_tokens": ["cka-sidecar", "log-app", "reader", "app-logs", "/var/log/app"],
+  "docs_links": [
+    {"label": "Communicate Between Containers in the Same Pod Using a Shared Volume", "url": "https://kubernetes.io/docs/tasks/access-application-cluster/communicate-containers-same-pod-shared-volume/"}
+  ],
+  "hints": [
+    "Compare `volumeMounts` for `writer` and `reader` via `kubectl -n cka-sidecar get deploy log-app -o yaml`.",
+    "Fix `reader`'s `mountPath` on volume `app-logs` from `/var/log/wrong` to `/var/log/app`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-sidecar get deploy log-app -o jsonpath='{.spec.template.spec.containers[*].volumeMounts}'",
+    "k -n cka-sidecar exec deploy/log-app -c reader -- cat /var/log/app/events.log"
+  ],
+  "setup": {
+    "namespaces": ["cka-sidecar"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: log-app\n  namespace: cka-sidecar\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: log-app\n  template:\n    metadata:\n      labels:\n        app: log-app\n    spec:\n      volumes:\n      - name: app-logs\n        emptyDir: {}\n      containers:\n      - name: writer\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"while true; do echo APP_EVENT >> /var/log/app/events.log; sleep 2; done\"]\n        volumeMounts:\n        - name: app-logs\n          mountPath: /var/log/app\n      - name: reader\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"sleep 3600\"]\n        volumeMounts:\n        - name: app-logs\n          mountPath: /var/log/wrong\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-ready",
+      "description": "Deployment `log-app` pod is Ready",
+      "type": "pod_status_ready",
+      "params": {"namespace": "cka-sidecar", "label_selector": "app=log-app", "min_ready": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-mount-path",
+      "description": "Container `reader` mounts `app-logs` at `/var/log/app`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "log-app", "namespace": "cka-sidecar", "jsonpath": "{.spec.template.spec.containers[?(@.name=='reader')].volumeMounts[?(@.name=='app-logs')].mountPath}", "operator": "equals", "expected": "/var/log/app"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-writer-mount",
+      "description": "Container `writer` still mounts `app-logs` at `/var/log/app`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "log-app", "namespace": "cka-sidecar", "jsonpath": "{.spec.template.spec.containers[?(@.name=='writer')].volumeMounts[?(@.name=='app-logs')].mountPath}", "operator": "equals", "expected": "/var/log/app"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-reader-sees-log",
+      "description": "Container `reader` reads `APP_EVENT` from `/var/log/app/events.log`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-sidecar", "label_selector": "app=log-app", "container": "reader", "command": "grep -q APP_EVENT /var/log/app/events.log"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-sidecar patch deployment log-app --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/1/volumeMounts/0/mountPath\",\"value\":\"/var/log/app\"}]'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-sidecar"]
+  },
+  "reference_solution": "Patch Deployment `log-app` so container `reader` mounts volume `app-logs` at `/var/log/app` matching `writer`.",
+  "destructive": false,
+  "archetype_id": "ts-multi-container-log-sidecar",
+  "context_command": "kubectl config use-context cka"
+}

@@ -20,7 +20,7 @@ jobs:
         run: uv run pytest -q
 
       - name: Seed gates (no cluster required)
-        run: uv run python -m app.seed validate --gates-only 2>/dev/null || true
+        run: uv run python -m app.seed validate --gates-only
 
   shell:
     runs-on: ubuntu-latest

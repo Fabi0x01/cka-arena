@@ -4,11 +4,9 @@ Copyright (c) 2026 Fabio
 Third-party notices
 ===================
 
-Cluster provisioning scripts in scripts/cluster/ are adapted from the
-"certified-kubernetes-administrator-course" project by Kim Wuestkamp / killer.sh
-community materials (kubeadm-clusters/apple-silicon), used under the terms of
-its repository license. The scripts were generalised for macOS/Linux and
-extended with WSL2 (kind) support.
+Cluster provisioning scripts in scripts/cluster/ follow standard public
+kubeadm installation procedures and were written independently for CKA Arena;
+no upstream course code was copied.
 
 Vendored JavaScript
 -------------------

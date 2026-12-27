@@ -237,7 +237,7 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
     }
 
     if (t.docs_links?.length) {
-      const sec = makeSection("Official docs & PSI search terms");
+      const sec = makeSection("Official docs & exam search terms");
       const docsList = document.createElement("ul");
       docsList.className = "study-docs";
       for (const d of t.docs_links) {
@@ -250,8 +250,8 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
         const search = document.createElement("button");
         search.type = "button";
         search.className = "study-doc-search";
-        search.title = "Copy search term for the PSI exam browser";
-        search.append(document.createTextNode("PSI: "));
+        search.title = "Copy search term for the exam docs browser";
+        search.append(document.createTextNode("Docs: "));
         const code = document.createElement("code");
         code.textContent = d.exam_search_term;
         search.appendChild(code);

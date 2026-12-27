@@ -390,8 +390,37 @@ class ScenarioEngine:
         if not res.ok:
             raise RuntimeError(f"failed to label namespace {name}: {res.err[:200]}")
 
+    def _clean_tmp_check_files(self, env: ScenarioEnvelope) -> list[str]:
+        """Remove host /tmp files referenced by host_file_contains checks so re-runs start clean."""
+        from pathlib import Path
+
+        removed: list[str] = []
+        tmp_root = Path("/tmp").resolve()
+        for check in env.checks:
+            if check.type != "host_file_contains":
+                continue
+            params = check.params or {}
+            if params.get("location") != "host":
+                continue
+            raw_path = str(params.get("path") or "").strip()
+            if not raw_path:
+                continue
+            try:
+                resolved = Path(raw_path).resolve()
+                resolved.relative_to(tmp_root)
+            except (OSError, ValueError):
+                continue
+            if resolved.is_file() or resolved.is_symlink():
+                try:
+                    resolved.unlink()
+                    removed.append(str(resolved))
+                except OSError:
+                    pass
+        return removed
+
     async def apply_setup(self, env: ScenarioEnvelope) -> dict:
         started = time.monotonic()
+        self._clean_tmp_check_files(env)
         try:
             for namespace in env.setup.namespaces:
                 await self._ensure_namespace(namespace, self.label_args(env))
@@ -596,6 +625,24 @@ class ScenarioEngine:
                 node, self._restore_script(env.id), sudo=True, timeout=90
             )
             restored[node] = res.ok and "RESTORE_OK" in res.out
+
+        # Safety invariant: always restart kubelet/containerd on any node where setup stopped it.
+        stop_re = re.compile(r"\bsystemctl\s+stop\s+(kubelet|containerd)(?:\.service)?\b", re.I)
+        start_re = re.compile(r"\bsystemctl\s+(?:start|restart|enable\s+--now)\s+(kubelet|containerd)(?:\.service)?\b", re.I)
+        for node_cmd in env.setup.node_commands:
+            for match in stop_re.finditer(node_cmd.command):
+                svc = match.group(1).lower()
+                already = any(
+                    c.node == node_cmd.node
+                    and any(m.group(1).lower() == svc for m in start_re.finditer(c.command))
+                    for c in env.cleanup.node_commands
+                )
+                if not already:
+                    await provider.get().exec(
+                        node_cmd.node, f"systemctl start {svc}", sudo=True, timeout=30
+                    )
+
+        self._clean_tmp_check_files(env)
 
         return {
             "namespaces_deleted": deleted,

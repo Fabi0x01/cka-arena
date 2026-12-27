@@ -5,18 +5,23 @@ from __future__ import annotations
 import asyncio
 import json
 import platform
+import shlex
+import sqlite3
 import time
 import uuid
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from app import bank, cluster, config, curriculum, db, planner, provider
+from app import bank, cluster, commands, config, curriculum, db, planner, provider
 from app.doctor import ClusterDoctor
 from app.events import EventBroker
 from app.llm_client import LLMClient
-from app.models import DIFFICULTIES, DOMAINS, ScenarioEnvelope
+from app.models import DIFFICULTIES, DOMAINS, ScenarioEnvelope, SolutionSpec
 from app.pipeline.gates import (
+    BLOCKLIST,
+    _references_missing_local_file,
+    _uses_stdin_filename,
     clamp_band_scalars,
     consistency_errors,
     enrich_defaults,
@@ -31,6 +36,7 @@ from app.pipeline.prober import ProbeOutcome, ScenarioProber
 from app.pipeline.prompts import (
     _HARD_EXAMPLE,
     ARCHITECT_SYSTEM,
+    BLIND_SOLVER_SYSTEM,
     BUILDER_MAX_TOKENS,
     BUILDER_SYSTEM,
     HARD_TIER_ADDENDUM,
@@ -57,6 +63,7 @@ class GenerateRequest(BaseModel):
     focus_hint: str | None = None
     target_archetype_id: str | None = None
     target_archetypes: list[str] | None = None
+    blind_verify: bool | None = None
 
 
 class GenerationRequestModel(BaseModel):
@@ -65,6 +72,7 @@ class GenerationRequestModel(BaseModel):
     difficulty: str
     count: int
     constraints: list[str] = []
+    blind_verify: bool | None = None
 
 
 class JobActiveError(RuntimeError):
@@ -97,22 +105,6 @@ class GenerationPipeline:
     @engine.setter
     def engine(self, value: ScenarioEngine) -> None:
         self.prober.engine = value
-
-    @property
-    def _last_probe_report(self) -> dict | None:
-        return self.prober.last_probe_report
-
-    @_last_probe_report.setter
-    def _last_probe_report(self, value: dict | None) -> None:
-        self.prober.last_probe_report = value
-
-    @property
-    def _last_probe_digest(self) -> dict | None:
-        return self.prober.last_probe_digest
-
-    @_last_probe_digest.setter
-    def _last_probe_digest(self, value: dict | None) -> None:
-        self.prober.last_probe_digest = value
 
     # ------------------------------------------------------------ job control
 
@@ -175,7 +167,7 @@ class GenerationPipeline:
         best_score = None
         best_diff = "exam_standard"
         scored_domains: list[tuple[int, str]] = []
-        for diff in ("exam_standard", "killer_hardcore", "boss_fight"):
+        for diff in ("exam_standard", "hardcore", "boss_fight"):
             total_empty = 0
             per_dom: list[tuple[int, str]] = []
             for dom in DOMAINS:
@@ -187,7 +179,7 @@ class GenerationPipeline:
             if not per_dom:
                 continue
             min_val = min(v for v, _ in per_dom)
-            rank = (min_val, -total_empty, 0 if diff == "killer_hardcore" else 1)
+            rank = (min_val, -total_empty, 0 if diff == "hardcore" else 1)
             if best_score is None or rank < best_score:
                 best_score = rank
                 best_diff = diff
@@ -453,6 +445,18 @@ class GenerationPipeline:
                         question_id=result["id"],
                     )
                     return
+                if result.get("created") is False:
+                    job["quarantined"] += 1
+                    self._update(
+                        job_id,
+                        "X",
+                        f"duplicate of existing question {result['id']}",
+                        scenario=scenario,
+                        total=normalized.count,
+                        status="quarantined",
+                        question_id=result["id"],
+                    )
+                    return
                 eff_q = result.get("quality_score", q_score)
                 published.append(result["id"])
                 job["published"] = published
@@ -589,6 +593,8 @@ class GenerationPipeline:
         if gate_errs:
             return {"ok": False, "error": "gates: " + " | ".join(gate_errs)[:400]}
         verdict, issues, _rev_meta, q_report = await self._review(polished, polished.difficulty)
+        if verdict == "review_error":
+            return {"ok": False, "error": f"review error: {issues[0] if issues else 'reviewer failed'}"}
         q_report = q_report or {}
         q_score = q_report.get("quality_score")
         probe_out = await self._probe_retry_detailed(polished, job_id=None, scenario=1, total=1)
@@ -626,8 +632,8 @@ class GenerationPipeline:
         env = ScenarioEnvelope.model_validate(row["envelope"])
         self._enrich_defaults(env)
         prev_err = (row.get("probe_result") or {}).get("error") or "solvability check failed"
-        ok, detail, _kind = await self._probe_retry(env, job_id=None, scenario=1, total=1)
-        if ok:
+        probe_out = await self._probe_retry_detailed(env, job_id=None, scenario=1, total=1)
+        if probe_out.ok:
             bank.update_after_probe(
                 question_id,
                 env,
@@ -639,28 +645,48 @@ class GenerationPipeline:
             if updated and updated.get("state") == "draft":
                 return {"ok": False, "state": "draft", "error": updated.get("probe_error") or "quarantined by quality gate"}
             return {"ok": True, "state": "published", "error": None}
-        detail = detail or prev_err
+        detail = probe_out.detail or prev_err
+        cur_report = probe_out.report
+        cur_digest = probe_out.digest
         for deep in (False, True):
-            repaired = await self._repair(env, detail, deep=deep)
+            if cur_report is None:
+                break
+            repaired = await self._repair(
+                env,
+                detail,
+                deep=deep,
+                report=cur_report,
+                digest=cur_digest,
+            )
             if not repaired:
                 continue
             self._enrich_defaults(repaired)
             if await self._gates(repaired):
                 continue
-            ok2, detail2, _kind2 = await self._probe_retry(repaired, job_id=None, scenario=1, total=1)
-            if ok2:
+            probe_out2 = await self._probe_retry_detailed(repaired, job_id=None, scenario=1, total=1)
+            if probe_out2.ok:
+                verdict, issues, _rmeta, q_report = await self._review(repaired, repaired.difficulty)
+                q_report = q_report or {}
+                q_score = q_report.get("quality_score")
+                if verdict == "review_error" or (q_report.get("blockers")) or (q_score is not None and int(q_score) < 80):
+                    detail = f"post-repair review rejected: {'; '.join(issues) or verdict}"
+                    break
                 bank.update_after_probe(
                     question_id,
                     repaired,
                     state="published",
                     probe_result={"ok": True},
+                    quality_score=q_score,
+                    quality_report=q_report or None,
                     enforce_quality_gate=True,
                 )
                 updated = bank.get_question(question_id)
                 if updated and updated.get("state") == "draft":
                     return {"ok": False, "state": "draft", "error": updated.get("probe_error") or "quarantined by quality gate"}
                 return {"ok": True, "state": "published", "error": None}
-            detail = detail2
+            detail = probe_out2.detail
+            cur_report = probe_out2.report
+            cur_digest = probe_out2.digest
             env = repaired
         bank.update_after_probe(question_id, env, state="draft", probe_result={"error": detail[:800]})
         return {"ok": False, "state": "draft", "error": detail}
@@ -674,6 +700,7 @@ class GenerationPipeline:
             difficulty=request.difficulty if request.difficulty in DIFFICULTIES else "exam_standard",
             count=request.count,
             constraints=[request.focus_hint] if request.focus_hint else [],
+            blind_verify=request.blind_verify,
         )
         if (
             not request.focus_hint
@@ -696,7 +723,6 @@ class GenerationPipeline:
         try:
             text, meta = await self.client.complete(
                 [{"role": "system", "content": NORMALIZER_SYSTEM}, {"role": "user", "content": user}],
-                role="flash",
                 temperature=0.0,
                 max_tokens=NORMALIZER_MAX_TOKENS,
                 json_mode=True,
@@ -708,6 +734,7 @@ class GenerationPipeline:
             if model.difficulty not in DIFFICULTIES:
                 model.difficulty = fallback.difficulty
             model.count = max(1, min(15, int(model.count)))
+            model.blind_verify = request.blind_verify
             return model
         except Exception as exc:
             self._db_generation(
@@ -777,6 +804,18 @@ class GenerationPipeline:
             return messages
         return messages[:2] + messages[-(max_len - 2):]
 
+    @staticmethod
+    def _should_blind_verify(request: GenerationRequestModel, slot_difficulty: str) -> bool:
+        if request.blind_verify is not None:
+            return bool(request.blind_verify)
+        return slot_difficulty in ("hardcore", "boss_fight")
+
+    def _find_similar_safe(self, envelope: ScenarioEnvelope) -> dict | None:
+        try:
+            return bank.find_similar_published(envelope)
+        except sqlite3.OperationalError:
+            return None
+
     async def _build_one(
         self,
         job_id: str,
@@ -785,6 +824,7 @@ class GenerationPipeline:
         slot_plan: planner.SlotPlan,
     ) -> tuple[ScenarioEnvelope | None, str, ScenarioEnvelope | None]:
         index = slot_plan.slot_index
+        slot_difficulty = slot_plan.difficulty or request.difficulty
         namespaces_hint = [slot_plan.namespace]
         if slot_plan.secondary_namespace:
             namespaces_hint.append(slot_plan.secondary_namespace)
@@ -793,7 +833,7 @@ class GenerationPipeline:
             "assigned_domain": slot_plan.domain,
             "assigned_archetype": slot_plan.archetype.id,
             "subtopics": list(slot_plan.archetype.subtopics),
-            "difficulty": request.difficulty,
+            "difficulty": slot_difficulty,
             "assigned_namespaces": namespaces_hint,
             "constraints": request.constraints,
             "guidance": slot_plan.archetype.guidance,
@@ -814,20 +854,20 @@ class GenerationPipeline:
             }
 
         # Run Architect (B1) only for boss_fight to cut tokens & latency on standard/hardcore slots
-        if request.difficulty == "boss_fight" and "complete" not in getattr(self.client, "__dict__", {}):
-            arch_bp = await self._architect(job_id, topology, slot_brief, request)
+        if slot_difficulty == "boss_fight" and "complete" not in getattr(self.client, "__dict__", {}):
+            arch_bp = await self._architect(job_id, topology, slot_brief, request, difficulty=slot_difficulty)
             if arch_bp:
                 slot_brief["architect_blueprint"] = arch_bp
 
         system = (
             BUILDER_SYSTEM
             .replace("{{TOPOLOGY}}", topology)
-            .replace("{{DIFFICULTY}}", request.difficulty)
-            .replace("{{BAND}}", band_text(request.difficulty))
+            .replace("{{DIFFICULTY}}", slot_difficulty)
+            .replace("{{BAND}}", band_text(slot_difficulty))
             .replace("{{SLOT_BRIEF}}", json.dumps(slot_brief, indent=1, ensure_ascii=False))
             .replace("{{FEW_SHOT}}", slot_plan.example_json or _HARD_EXAMPLE)
         )
-        if request.difficulty in ("killer_hardcore", "boss_fight"):
+        if slot_difficulty in ("hardcore", "boss_fight"):
             system += HARD_TIER_ADDENDUM
 
         messages: list[dict[str, str]] = [
@@ -839,26 +879,24 @@ class GenerationPipeline:
         review_cycles = 0
         correction_cycles = 0
         repairs_done = 0
-        hard_tier = request.difficulty in ("killer_hardcore", "boss_fight")
-        max_attempts, correction_limit = tier_budget(request.difficulty)
+        hard_tier = slot_difficulty in ("hardcore", "boss_fight")
+        max_attempts, correction_limit = tier_budget(slot_difficulty)
         failure_kind = ""
 
         for attempt in range(max_attempts):
             deep = attempt > 0 and (
-                failure_kind in ("schema", "probe") or (hard_tier and attempt > 2)
+                failure_kind in ("schema", "probe", "blind_verify") or (hard_tier and attempt > 2)
             )
-            role = "main" if (hard_tier or attempt > 0) else "flash"
             self._update(
                 job_id,
                 "B",
-                f"builder attempt {attempt + 1}/{max_attempts} · {slot_plan.archetype.id} · thinking {'on' if deep else 'off'}",
+                f"builder attempt {attempt + 1}/{max_attempts} · {slot_plan.archetype.id} · {slot_difficulty} · thinking {'on' if deep else 'off'}",
                 scenario=index + 1,
                 total=request.count,
             )
             try:
                 text, meta = await self.client.complete(
                     self._trim_messages(messages),
-                    role=role,
                     temperature=0.6 if attempt == 0 else 0.3,
                     max_tokens=BUILDER_MAX_TOKENS,
                     json_mode=True,
@@ -897,6 +935,7 @@ class GenerationPipeline:
                 })
                 continue
 
+            envelope.difficulty = slot_difficulty
             self._enrich_defaults(envelope, slot_plan)
             last_candidate = envelope
             clamped = self._clamp_band_scalars(envelope)
@@ -939,9 +978,39 @@ class GenerationPipeline:
                     ),
                 })
                 continue
+
+            similar = self._find_similar_safe(envelope)
+            if similar:
+                correction_cycles += 1
+                failure_kind = "dedup"
+                last_error = (
+                    f"dedup: too similar to existing scenario {similar['id']} "
+                    f"('{similar['title']}', sim={similar['similarity']})"
+                )
+                self._update(
+                    job_id,
+                    "D",
+                    f"gates rejected: {last_error}",
+                    scenario=index + 1,
+                    total=request.count,
+                )
+                if correction_cycles > correction_limit:
+                    return None, last_error, last_candidate
+                messages.append({"role": "assistant", "content": envelope.model_dump_json()})
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        f"Your scenario is too similar to an existing published question: "
+                        f"'{similar['title']}' ({similar['id']}). Invent a genuinely distinct "
+                        "scenario with a different incident, title, and resource layout. "
+                        "Return ONLY the corrected JSON envelope."
+                    ),
+                })
+                continue
+
             self._update(job_id, "D", "gates passed", scenario=index + 1, total=request.count)
 
-            rev_tuple = await self._review(envelope, request.difficulty)
+            rev_tuple = await self._review(envelope, slot_difficulty)
             if len(rev_tuple) == 4:
                 verdict, issues, review_meta, rev_report = rev_tuple
             else:
@@ -957,9 +1026,24 @@ class GenerationPipeline:
                 review_meta,
                 envelope.model_dump_json()[:1500],
                 json.dumps({"verdict": verdict, "quality_score": q_score, "issues": issues}),
-                "ok",
+                "error" if verdict == "review_error" else "ok",
                 job_id=job_id,
             )
+            if verdict == "review_error":
+                review_cycles += 1
+                failure_kind = "review"
+                last_error = f"review error: {'; '.join(str(x) for x in issues)[:300]}"
+                self._update(
+                    job_id,
+                    "C",
+                    f"reviewer error (fail-closed): {last_error[:180]}",
+                    scenario=index + 1,
+                    total=request.count,
+                )
+                if review_cycles >= 2:
+                    return None, last_error, last_candidate
+                continue
+
             score_tag = f" · Q:{q_score}" if q_score is not None else ""
             self._update(
                 job_id,
@@ -1002,6 +1086,29 @@ class GenerationPipeline:
                 correction_cycles += 1
                 failure_kind = "probe"
                 last_error = f"probe: {detail[:400]}"
+
+                # Setup/apply/leak failures have no check report; repairer only edits solution/checks.
+                if probe_out.report is None:
+                    self._update(
+                        job_id,
+                        "E",
+                        f"probe failed before checks → returning to builder: {detail[:160]}",
+                        scenario=index + 1,
+                        total=request.count,
+                    )
+                    if correction_cycles > correction_limit:
+                        return None, last_error, last_candidate
+                    messages.append({"role": "assistant", "content": envelope.model_dump_json()})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            f"The solvability probe failed before checks could run:\n{detail[:1500]}\n"
+                            "Fix setup/solution manifests and commands (remember setup.commands runs BEFORE setup.manifests, "
+                            "and commands run WITHOUT stdin so never use '-f -'). Return ONLY the corrected JSON envelope."
+                        ),
+                    })
+                    continue
+
                 self._update(
                     job_id,
                     "E",
@@ -1010,6 +1117,8 @@ class GenerationPipeline:
                     total=request.count,
                 )
 
+                repaired_ok = False
+                post_repair_review_err: str | None = None
                 while repairs_done < 2:
                     use_deep = repairs_done > 0
                     repairs_done += 1
@@ -1034,14 +1143,43 @@ class GenerationPipeline:
                                 self._update(
                                     job_id,
                                     "E",
-                                    "solver-repair resolved the probe",
+                                    "solver-repair resolved the probe → re-reviewing",
                                     scenario=index + 1,
                                     total=request.count,
                                 )
-                                return repaired, "", repaired
+                                rev_post = await self._review(repaired, slot_difficulty)
+                                if len(rev_post) == 4:
+                                    pv, pi, pmeta, prep = rev_post
+                                else:
+                                    pv, pi, pmeta = rev_post
+                                    prep = {}
+                                prep = prep or {}
+                                pq = prep.get("quality_score")
+                                pblockers = prep.get("blockers") or []
+                                if pq is not None:
+                                    self._slot_quality[index] = (int(pq), prep)
+                                self._db_generation(
+                                    "C",
+                                    pmeta,
+                                    repaired.model_dump_json()[:1500],
+                                    json.dumps({"verdict": pv, "quality_score": pq, "issues": pi, "post_repair": True}),
+                                    "error" if pv == "review_error" else "ok",
+                                    job_id=job_id,
+                                )
+                                if pv == "review_error" or pblockers or (pq is not None and int(pq) < 80):
+                                    post_repair_review_err = (
+                                        f"post-repair review rejected: {'; '.join(str(x) for x in (pblockers or pi)) or pv}"
+                                    )
+                                    envelope = repaired
+                                    break
+                                envelope = repaired
+                                repaired_ok = True
+                                break
                             probe_out = probe_out2
                             detail = detail2
                             envelope = repaired
+                            if probe_out2.report is None:
+                                break
                         else:
                             detail = "gates: " + " | ".join(repair_gates)[:400]
                     self._update(
@@ -1055,18 +1193,21 @@ class GenerationPipeline:
                         continue
                     break
 
-                if correction_cycles > correction_limit:
-                    return None, last_error, last_candidate
-                messages.append({"role": "assistant", "content": envelope.model_dump_json()})
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        f"The solvability probe failed:\n{detail[:1500]}\n"
-                        "Fix the solution (or checks/setup) so applying the solution makes EVERY check PASS. "
-                        "Return ONLY the corrected JSON envelope."
-                    ),
-                })
-                continue
+                if not repaired_ok:
+                    if post_repair_review_err:
+                        last_error = post_repair_review_err
+                    if correction_cycles > correction_limit:
+                        return None, last_error, last_candidate
+                    messages.append({"role": "assistant", "content": envelope.model_dump_json()})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            f"{post_repair_review_err or ('The solvability probe failed:\n' + detail[:1500])}\n"
+                            "Fix the solution/checks/prompt so applying the solution makes EVERY check PASS "
+                            "and passes exam review. Return ONLY the corrected JSON envelope."
+                        ),
+                    })
+                    continue
 
             self._update(
                 job_id,
@@ -1075,9 +1216,145 @@ class GenerationPipeline:
                 scenario=index + 1,
                 total=request.count,
             )
+
+            if self._should_blind_verify(request, slot_difficulty):
+                self._update(
+                    job_id,
+                    "V",
+                    f"running blind-solve verification ({slot_difficulty})",
+                    scenario=index + 1,
+                    total=request.count,
+                )
+                blind_ok, blind_detail, ambiguities = await self._blind_verify(
+                    job_id, envelope, topology, scenario=index + 1, total=request.count
+                )
+                if not blind_ok:
+                    correction_cycles += 1
+                    failure_kind = "blind_verify"
+                    last_error = f"blind_verify: {blind_detail[:400]}"
+                    self._update(
+                        job_id,
+                        "V",
+                        f"blind-solve failed: {blind_detail[:200]}",
+                        scenario=index + 1,
+                        total=request.count,
+                    )
+                    if correction_cycles > correction_limit:
+                        return None, last_error, last_candidate
+                    messages.append({"role": "assistant", "content": envelope.model_dump_json()})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "An independent blind solver seeing ONLY candidate-visible fields "
+                            f"failed to pass your checks:\n{blind_detail[:1500]}\n"
+                            "Ensure every exact resource name, namespace, port, image, label, path, "
+                            "and threshold required by checks is stated unambiguously in `prompt`. "
+                            "Return ONLY the corrected JSON envelope."
+                        ),
+                    })
+                    continue
+                cur_q, cur_rep = self._slot_quality.get(index, (None, None))
+                merged_rep = dict(cur_rep or {})
+                merged_rep["blind_verified"] = True
+                if ambiguities:
+                    merged_rep["blind_ambiguities"] = ambiguities[:4]
+                self._slot_quality[index] = (cur_q, merged_rep)
+                self._update(
+                    job_id,
+                    "V",
+                    "blind-solve verification passed",
+                    scenario=index + 1,
+                    total=request.count,
+                )
+
             return envelope, "", envelope
 
         return None, last_error, last_candidate
+
+    async def _blind_verify(
+        self,
+        job_id: str,
+        envelope: ScenarioEnvelope,
+        topology: str,
+        *,
+        scenario: int,
+        total: int,
+    ) -> tuple[bool, str, list[str]]:
+        """Solve the scenario using ONLY candidate-visible fields and probe against real checks."""
+        payload = {
+            "topology": topology,
+            "title": envelope.title,
+            "domain": envelope.domain,
+            "difficulty": envelope.difficulty,
+            "weight": envelope.weight,
+            "estimated_minutes": envelope.estimated_minutes,
+            "context_command": envelope.context_command,
+            "ssh_target": envelope.ssh_target,
+            "prompt": envelope.prompt,
+            "copy_tokens": envelope.copy_tokens,
+            "docs_links": [d.model_dump() for d in envelope.docs_links],
+            "observable_cluster_resources": envelope.setup.manifests,
+        }
+        try:
+            text, meta = await self.client.complete(
+                [
+                    {"role": "system", "content": BLIND_SOLVER_SYSTEM},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                temperature=0.1,
+                max_tokens=BUILDER_MAX_TOKENS,
+                json_mode=True,
+            )
+            self._db_generation("V", meta, envelope.id, text, "ok", job_id=job_id)
+        except Exception as exc:
+            self._db_generation(
+                "V", {"provider": "-", "model": "-"}, envelope.id, "", "error", str(exc)[:300], job_id=job_id
+            )
+            return False, f"blind solver call failed: {type(exc).__name__}: {str(exc)[:200]}", []
+
+        try:
+            data = extract_json(text)
+            ambiguities = [str(a) for a in (data.get("ambiguities") or []) if str(a).strip()]
+            cand_sol = SolutionSpec.model_validate({
+                "manifests": data.get("manifests") or [],
+                "commands": data.get("commands") or [],
+                "node_commands": data.get("node_commands") or [],
+            })
+        except (ValueError, ValidationError) as exc:
+            return False, f"blind solver returned invalid JSON: {str(exc)[:200]}", []
+
+        # Safety check candidate solution before executing on the cluster.
+        cand_blob = "\n".join(
+            list(cand_sol.manifests)
+            + list(cand_sol.commands)
+            + [nc.command for nc in cand_sol.node_commands]
+        ).lower()
+        for pat in BLOCKLIST:
+            if pat in cand_blob:
+                return False, f"blind solver emitted blocked command: {pat}", ambiguities
+        for raw in cand_sol.commands:
+            if "<<" in raw:
+                return False, f"blind solver used heredoc: {raw[:60]}", ambiguities
+            try:
+                toks = shlex.split(raw)
+            except ValueError:
+                return False, f"blind solver invalid command quoting: {raw[:60]}", ambiguities
+            if _uses_stdin_filename(toks) or _references_missing_local_file(toks):
+                return False, f"blind solver used disallowed file/stdin flag: {raw[:60]}", ambiguities
+            if not commands.tool_allowed(raw):
+                return False, f"blind solver used disallowed command: {raw[:60]}", ambiguities
+
+        out = await self._probe_candidate_retry(
+            envelope, cand_sol, job_id=job_id, scenario=scenario, total=total
+        )
+        if out.kind == "infra":
+            return True, "blind-verify skipped due to infra hiccup", ambiguities
+        if out.ok:
+            return True, "blind-solve passed", ambiguities
+        detail = f"blind solver failed checks:\n{out.detail[:800]}"
+        if ambiguities:
+            detail += "\nreported ambiguities: " + "; ".join(ambiguities[:4])
+        return False, detail, ambiguities
 
     async def _architect(
         self,
@@ -1085,12 +1362,15 @@ class GenerationPipeline:
         topology: str,
         slot_brief: dict[str, Any],
         request: GenerationRequestModel,
+        *,
+        difficulty: str | None = None,
     ) -> dict | None:
         """Stage B1: generate a clean blueprint before full YAML envelope synthesis."""
+        eff_diff = difficulty or request.difficulty
         self._update(
             job_id,
             "B",
-            f"architect designing {request.difficulty} blueprint · {slot_brief.get('assigned_archetype')}",
+            f"architect designing {eff_diff} blueprint · {slot_brief.get('assigned_archetype')}",
             scenario=int(slot_brief.get("slot_index") or 0) + 1 if "slot_index" in slot_brief else None,
             total=request.count,
         )
@@ -1098,11 +1378,10 @@ class GenerationPipeline:
         try:
             text, meta = await self.client.complete(
                 [{"role": "system", "content": ARCHITECT_SYSTEM}, {"role": "user", "content": user}],
-                role="main",
                 temperature=0.4,
                 max_tokens=3000,
                 json_mode=True,
-                deep=(request.difficulty == "boss_fight"),
+                deep=(eff_diff == "boss_fight"),
             )
             self._db_generation("B1", meta, str(slot_brief.get("assigned_archetype", "")), text, "ok", job_id=job_id)
             bp = extract_json(text)
@@ -1115,36 +1394,48 @@ class GenerationPipeline:
     async def _review(
         self, envelope: ScenarioEnvelope, difficulty: str
     ) -> tuple[str, list[str], dict, dict | None]:
-        try:
-            text, meta = await self.client.complete(
-                [
-                    {"role": "system", "content": REVIEWER_SYSTEM},
-                    {"role": "user", "content": envelope.model_dump_json()},
-                ],
-                role="flash",
-                temperature=0.0,
-                max_tokens=REVIEW_MAX_TOKENS,
-                json_mode=True,
-            )
-            data = extract_json(text)
-            verdict = "patch" if data.get("verdict") == "patch" else "approve"
-            blockers = [str(item) for item in (data.get("blockers") or [])][:6]
-            raw_issues = [str(item) for item in (data.get("issues") or [])][:6]
-            issues = list(dict.fromkeys([*blockers, *raw_issues]))[:6]
-            q_score_raw = data.get("quality_score")
-            q_score = max(0, min(100, int(q_score_raw))) if q_score_raw is not None else (85 if verdict == "approve" else 65)
-            report = {
-                "verdict": verdict,
-                "quality_score": q_score,
-                "scores": data.get("scores") or {},
-                "blockers": blockers,
-                "suggestions": [str(item) for item in (data.get("suggestions") or [])][:6],
-                "task_map": data.get("task_map") or {},
-                "issues": issues,
-            }
-            return verdict, issues, meta, report
-        except Exception as exc:
-            return "approve", [], {"provider": "-", "model": f"review-error:{type(exc).__name__}"}, None
+        last_exc: Exception | None = None
+        for rev_try in range(2):
+            try:
+                text, meta = await self.client.complete(
+                    [
+                        {"role": "system", "content": REVIEWER_SYSTEM},
+                        {"role": "user", "content": envelope.model_dump_json()},
+                    ],
+                    temperature=0.0,
+                    max_tokens=REVIEW_MAX_TOKENS,
+                    json_mode=True,
+                )
+                data = extract_json(text)
+                verdict = "patch" if data.get("verdict") == "patch" else "approve"
+                blockers = [str(item) for item in (data.get("blockers") or [])][:6]
+                raw_issues = [str(item) for item in (data.get("issues") or [])][:6]
+                issues = list(dict.fromkeys([*blockers, *raw_issues]))[:6]
+                q_score_raw = data.get("quality_score")
+                q_score = max(0, min(100, int(q_score_raw))) if q_score_raw is not None else (85 if verdict == "approve" else 65)
+                report = {
+                    "verdict": verdict,
+                    "quality_score": q_score,
+                    "scores": data.get("scores") or {},
+                    "blockers": blockers,
+                    "suggestions": [str(item) for item in (data.get("suggestions") or [])][:6],
+                    "task_map": data.get("task_map") or {},
+                    "issues": issues,
+                }
+                return verdict, issues, meta, report
+            except Exception as exc:
+                last_exc = exc
+                if rev_try == 0:
+                    await asyncio.sleep(0.5)
+                    continue
+        err_name = type(last_exc).__name__ if last_exc else "UnknownError"
+        err_msg = str(last_exc)[:160] if last_exc else "unknown reviewer failure"
+        return (
+            "review_error",
+            [f"reviewer failed: {err_name}: {err_msg}"],
+            {"provider": "-", "model": f"review-error:{err_name}"},
+            None,
+        )
 
     async def _repair(
         self,
@@ -1157,7 +1448,7 @@ class GenerationPipeline:
         digest: dict | None = None,
         allow_full_repair: bool = False,
     ) -> ScenarioEnvelope | None:
-        report = report if report is not None else (self.prober.last_probe_report or {})
+        report = report if report is not None else {}
         matrix = [
             {
                 "check_id": result.get("check_id"),
@@ -1169,8 +1460,6 @@ class GenerationPipeline:
         ]
         if digest is not None:
             pass
-        elif self.prober.last_probe_digest is not None:
-            digest = self.prober.last_probe_digest
         elif self.engine and hasattr(self.engine, "namespace_digest"):
             try:
                 digest = await self.engine.namespace_digest(env.setup.namespaces)
@@ -1240,9 +1529,13 @@ class GenerationPipeline:
         return clamp_band_scalars(env)
 
     async def _gates(
-        self, env: ScenarioEnvelope, *, archetype: curriculum.Archetype | None = None
+        self,
+        env: ScenarioEnvelope,
+        *,
+        archetype: curriculum.Archetype | None = None,
+        run_dry_run: bool = True,
     ) -> list[str]:
-        return await validate_gates(env, archetype=archetype)
+        return await validate_gates(env, archetype=archetype, run_dry_run=run_dry_run)
 
     def _host_path_errors(self, env: ScenarioEnvelope) -> list[str]:
         return host_path_errors(env)
@@ -1308,6 +1601,21 @@ class GenerationPipeline:
         return await self.prober.probe_retry(
             env,
             emit=lambda msg: self._update(job_id, "E", msg, scenario=scenario, total=total),
+        )
+
+    async def _probe_candidate_retry(
+        self,
+        env: ScenarioEnvelope,
+        candidate_solution: SolutionSpec,
+        *,
+        job_id: str | None,
+        scenario: int,
+        total: int,
+    ) -> ProbeOutcome:
+        return await self.prober.probe_candidate_retry(
+            env,
+            candidate_solution,
+            emit=lambda msg: self._update(job_id, "V", msg, scenario=scenario, total=total),
         )
 
     async def _probe_locked(

@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -270,6 +271,7 @@ _MIGRATIONS: tuple[str, ...] = (
 )
 
 _WAL_INITIALIZED: set[Path] = set()
+_WAL_LOCK = threading.Lock()
 
 
 def db_path() -> Path:
@@ -282,9 +284,10 @@ def connect() -> Iterator[sqlite3.Connection]:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    if path not in _WAL_INITIALIZED:
-        conn.execute("PRAGMA journal_mode=WAL")
-        _WAL_INITIALIZED.add(path)
+    with _WAL_LOCK:
+        if path not in _WAL_INITIALIZED:
+            conn.execute("PRAGMA journal_mode=WAL")
+            _WAL_INITIALIZED.add(path)
     conn.execute("PRAGMA busy_timeout=10000")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -347,4 +350,11 @@ def init_db(auto_restore: bool = True) -> None:
         conn.execute(
             "UPDATE bank_questions SET archetype_id = json_extract(envelope_json, '$.archetype_id')"
             " WHERE archetype_id IS NULL AND json_valid(envelope_json)"
+        )
+        conn.execute(
+            "UPDATE bank_questions SET difficulty = 'hardcore' WHERE difficulty = 'killer_hardcore'"
+        )
+        conn.execute(
+            "UPDATE bank_questions SET envelope_json = replace(envelope_json, '\"killer_hardcore\"', '\"hardcore\"')"
+            " WHERE envelope_json LIKE '%\"killer_hardcore\"%'"
         )

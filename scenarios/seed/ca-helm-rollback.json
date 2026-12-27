@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-helm-rollback",
+  "title": "Rollback a Failing Helm Release",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["Helm", "rollback", "history"],
+  "difficulty": "hardcore",
+  "weight": 6,
+  "estimated_minutes": 4,
+  "prompt": "Helm release `cka-rb` in namespace `cka-helm-rb` stopped serving after a recent upgrade introduced a failing image pull.\n\nPerform the following tasks:\n1. Inspect the release history of `cka-rb` in namespace `cka-helm-rb`.\n2. Roll back `cka-rb` to revision `1` so the release uses the last working image (`nginx:1.27-alpine`).\n3. Confirm release `cka-rb` is `deployed` at revision `>= 3` with `1` Ready pod.",
+  "copy_tokens": ["cka-rb", "cka-helm-rb", "nginx:1.27-alpine", "helm rollback"],
+  "docs_links": [
+    {"label": "Helm Rollback", "url": "https://helm.sh/docs/helm/helm_rollback/"}
+  ],
+  "hints": [
+    "Run `helm history cka-rb -n cka-helm-rb` to confirm revision `1` was the healthy release.",
+    "Run `helm rollback cka-rb 1 -n cka-helm-rb` to create revision `3` restoring revision `1`."
+  ],
+  "fast_solution_commands": [
+    "helm history cka-rb -n cka-helm-rb",
+    "helm rollback cka-rb 1 -n cka-helm-rb"
+  ],
+  "setup": {
+    "namespaces": ["cka-helm-rb"],
+    "manifests": [],
+    "commands": [
+      "helm upgrade --install cka-rb assets/helm-chart -n cka-helm-rb --create-namespace --set image.tag=1.27-alpine --set replicaCount=1",
+      "helm upgrade cka-rb assets/helm-chart -n cka-helm-rb --set image.tag=1.27-broken --set replicaCount=1"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-helm-rev",
+      "description": "Release `cka-rb` is deployed at revision >= 3",
+      "type": "helm_release_state",
+      "params": {"namespace": "cka-helm-rb", "release_name": "cka-rb", "expected_status": "deployed", "min_revision": 3},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-pod-ready",
+      "description": "Deployment `cka-web` pod in `cka-helm-rb` is Ready",
+      "type": "pod_status_ready",
+      "params": {"namespace": "cka-helm-rb", "label_selector": "app=cka-web", "min_ready": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-image",
+      "description": "Deployment image is restored to `nginx:1.27-alpine`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-helm-rb", "label_selector": "app=cka-web", "jsonpath": "{.items[0].spec.containers[0].image}", "operator": "equals", "expected": "nginx:1.27-alpine"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-replicas",
+      "description": "Pod `cka-web` is in Running phase",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-helm-rb", "label_selector": "app=cka-web", "jsonpath": "{.items[*].status.phase}", "operator": "all_match", "expected": "Running"},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "helm rollback cka-rb 1 -n cka-helm-rb"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-helm-rb"],
+    "commands": [
+      "helm uninstall cka-rb -n cka-helm-rb"
+    ]
+  },
+  "reference_solution": "Run `helm rollback cka-rb 1 -n cka-helm-rb` to roll back to revision 1 (creating revision 3 with `nginx:1.27-alpine`).",
+  "destructive": false,
+  "archetype_id": "ca-helm-rollback",
+  "context_command": "kubectl config use-context cka"
+}

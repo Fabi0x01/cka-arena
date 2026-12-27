@@ -1,4 +1,8 @@
-"""FSRS (Free Spaced Repetition Scheduler) engine for CKA Arena labs and active micro-drills."""
+"""FSRS-style spaced repetition scheduler for CKA Arena labs and active micro-drills.
+
+Uses the FSRS power-law forgetting curve R(t, S) = (1 + F * t / S)^C with simplified
+CKA-tuned stability/difficulty update rules (not the full FSRS-4.5 optimizer).
+"""
 
 from __future__ import annotations
 
@@ -6,7 +10,7 @@ from dataclasses import dataclass
 import math
 import time
 
-# Standard FSRS-4.5 power-law forgetting curve parameters:
+# FSRS-style power-law forgetting curve parameters:
 # R(t, S) = (1 + F * t / S)^C where R(S, S) = 0.90
 F = 19.0 / 81.0
 C = -0.5

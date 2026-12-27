@@ -8,7 +8,7 @@
     "HTTPRoute",
     "GatewayClass"
   ],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 5,
   "prompt": "In namespace `cka-gw` a Gateway named `edge` (GatewayClass `eg`, HTTP listener on port `80`) fronts a Deployment `web` exposed by Service `web-svc` on port `80`.\n\nPerform the following tasks:\n1. Create an HTTPRoute named `web-route` in namespace `cka-gw` attached to Gateway `edge`.\n2. Route hostname `web.example.com` on path `/` to Service `web-svc` on port `80`.\n3. The route must be accepted by the Gateway controller.",

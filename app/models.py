@@ -82,6 +82,8 @@ class SetupSshResponse(BaseModel):
 
 from typing import Any, Literal
 
+from pydantic import field_validator
+
 NODE_NAMES = ("controlplane", "node01", "node02")
 
 CHECK_TYPES = (
@@ -100,7 +102,14 @@ CHECK_TYPES = (
     "pvc_bound",
 )
 
-DIFFICULTIES = ("exam_standard", "killer_hardcore", "boss_fight")
+DIFFICULTIES = ("exam_standard", "hardcore", "boss_fight")
+LEGACY_DIFFICULTY_ALIASES: dict[str, str] = {"killer_hardcore": "hardcore"}
+
+
+def normalize_difficulty(value: Any) -> Any:
+    if isinstance(value, str):
+        return LEGACY_DIFFICULTY_ALIASES.get(value.strip(), value.strip())
+    return value
 
 DOMAINS = (
     "Troubleshooting",
@@ -178,7 +187,12 @@ class ScenarioEnvelope(BaseModel):
         "Storage",
     ]
     subtopics: list[str] = Field(default_factory=list)
-    difficulty: Literal["exam_standard", "killer_hardcore", "boss_fight"]
+    difficulty: Literal["exam_standard", "hardcore", "boss_fight"]
+
+    @field_validator("difficulty", mode="before")
+    @classmethod
+    def _normalize_legacy_difficulty(cls, value: Any) -> Any:
+        return normalize_difficulty(value)
     weight: int = Field(ge=1, le=100)
     estimated_minutes: float = 5.0
     context_command: str = "kubectl config use-context cka"

@@ -104,6 +104,20 @@ class Teardown:
                 "detail": (r.err or "").strip()[:200],
             }
 
+        # Safety net: if any node is NotReady after L1 cleanup, ensure kubelet is running.
+        try:
+            nodes_now = await cluster.get_nodes()
+            for node in nodes_now:
+                if not node.get("ready"):
+                    logical = next(
+                        (k for k, v in provider.node_name_map().items() if v == node.get("name")),
+                        node.get("name"),
+                    )
+                    if logical in config.VM_NAMES:
+                        await provider.get().exec(logical, "systemctl start kubelet", sudo=True, timeout=20)
+        except Exception:
+            pass
+
         drift = await self.drift()
         await self._restore_node_taints()
         return {

@@ -4,7 +4,7 @@
   "title": "Repair Broken Control-Plane Static Pod",
   "domain": "Cluster Architecture, Installation & Configuration",
   "subtopics": ["static-pods", "kube-scheduler", "controlplane", "troubleshooting"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 9,
   "estimated_minutes": 7,
   "prompt": "Newly created Deployment `sched-probe` (backed by Service `sched-svc`) in namespace `cka-static-cp` fails to schedule and stays `Pending` even though worker nodes report `Ready`.\n\nPerform the following tasks:\n1. Diagnose the control-plane scheduling subsystem on `controlplane`.\n2. Repair `/etc/kubernetes/manifests/kube-scheduler.yaml` on `controlplane` so `kube-scheduler-controlplane` in `kube-system` becomes `Ready`.\n3. Verify Deployment `sched-probe` schedules (`1` ready replica) and Service `sched-svc` exposes ready endpoints in namespace `cka-static-cp`.",

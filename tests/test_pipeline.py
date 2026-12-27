@@ -390,27 +390,31 @@ def test_node_commands_get_mkdir_p_and_sudo_uplift() -> None:
     assert not any("backup_paths" in e for e in errors)      # cria o próprio dir
 
 
-def test_probe_accepts_oscillating_checks_by_two_of_three() -> None:
+def test_probe_rejects_oscillating_checks(monkeypatch) -> None:
     pipeline = make_pipeline()
 
     class FakeEngine:
         def __init__(self, final_reports):
             self.reports = [{"all_passed": False, "infra_error": False,
-                             "results": [{"check_id": "c1", "status": "FAIL", "description": "x"}]}
+                             "results": [{"check_id": "c1", "status": "FAIL", "description": "x"},
+                                         {"check_id": "c2", "status": "FAIL", "description": "y"}]}
                             ] + final_reports
             self.settles = 0
 
         async def apply_setup(self, env): return {"ok": True}
         async def settle(self, ns, timeout_s=60):
             self.settles += 1
-            # segundos "passam" rápido: os sleeps do probe são curtos (2s) e o teste
-            # tolera os poucos awaits reais
             return True
 
         async def run_checks(self, env, settle=True):
-            report = self.reports.pop(0)
-            return {**report,
-                    "results": list(report["results"])}
+            if self.reports:
+                report = self.reports.pop(0)
+            else:
+                # Keep oscillating forever until deadline
+                report = {"all_passed": False, "infra_error": False,
+                          "results": [{"check_id": "c1", "status": "FAIL", "description": "x"},
+                                      {"check_id": "c2", "status": "PASS", "description": "y"}]}
+            return {**report, "results": list(report["results"])}
 
         async def cleanup(self, env): return {"ok": True}
 
@@ -419,18 +423,37 @@ def test_probe_accepts_oscillating_checks_by_two_of_three() -> None:
                 "results": [{"check_id": c, "status": "PASS" if c in passing else "FAIL",
                              "description": "x"} for c in ("c1", "c2")]}
 
-    # P,P → F(c1) → P,P: c1 passa em 2 dos últimos 3 rounds → aceito (anti-oscilação)
+    clock = {"t": 0.0}
+
+    async def fast_sleep(_s):
+        return None
+
+    def fake_monotonic():
+        clock["t"] += 15.0
+        return clock["t"]
+
+    monkeypatch.setattr("app.pipeline.prober.asyncio.sleep", fast_sleep)
+    monkeypatch.setattr("app.pipeline.prober.time.monotonic", fake_monotonic)
+
+    # Oscillating P,P -> F(c1) -> P,P -> F(c1) must NOT be accepted by 2-of-3
     engine = FakeEngine([report({"c1", "c2"}), report({"c2"}),
-                         report({"c1", "c2"}), report({"c1", "c2"})])
+                         report({"c1", "c2"}), report({"c2"})])
     pipeline.engine = engine  # type: ignore[assignment]
     ok, detail, _kind = asyncio.run(pipeline._probe_locked(make_envelope()))
-    assert ok, detail
+    assert not ok, detail
+
+    # Consecutive 2 full PASS rounds succeeds
+    clock["t"] = 0.0
+    engine2 = FakeEngine([report({"c1", "c2"}), report({"c1", "c2"})])
+    pipeline.engine = engine2  # type: ignore[assignment]
+    ok2, detail2, _kind2 = asyncio.run(pipeline._probe_locked(make_envelope()))
+    assert ok2, detail2
 
 
 def test_hard_tier_addendum_has_rules_and_example() -> None:
     assert "node_commands run over SSH" in pl.HARD_TIER_ADDENDUM
     assert "DETERMINISTIC" in pl.HARD_TIER_ADDENDUM
-    assert pl._HARD_EXAMPLE.strip().startswith("{") and "killer_hardcore" in pl._HARD_EXAMPLE
+    assert pl._HARD_EXAMPLE.strip().startswith("{") and "hardcore" in pl._HARD_EXAMPLE
 
 
 def test_backup_script_tolerates_missing_paths() -> None:
@@ -523,7 +546,7 @@ def test_repair_merges_only_solution_and_checks() -> None:
 
 def test_tier_budget_grows_with_difficulty() -> None:
     assert pl.tier_budget("exam_standard") == (6, 2)
-    assert pl.tier_budget("killer_hardcore") == (8, 4)
+    assert pl.tier_budget("hardcore") == (8, 4)
     assert pl.tier_budget("boss_fight") == (10, 5)
 
 
@@ -573,12 +596,12 @@ def test_repair_receives_full_check_matrix_and_namespace_state() -> None:
 
     pipeline.client = FakeClient()  # type: ignore[assignment]
     pipeline.engine = FakeEngine()  # type: ignore[assignment]
-    pipeline._last_probe_report = {"results": [
+    probe_report = {"results": [
         {"check_id": "c1", "description": "pod ready", "status": "FAIL",
          "evidence": {"ready": 0, "min_ready": 1}},
         {"check_id": "c2", "description": "image kept", "status": "PASS", "evidence": {}},
     ]}
-    asyncio.run(pipeline._repair(make_envelope(), "solução não resolve os checks"))
+    asyncio.run(pipeline._repair(make_envelope(), "solução não resolve os checks", report=probe_report))
     assert [c["check_id"] for c in captured["user"]["checks"]] == ["c1", "c2"]
     assert captured["user"]["checks"][0]["status"] == "FAIL"
     assert captured["user"]["live_namespace_state"]["cka-gen"]["pods"][0]["reason"] == "Unschedulable"

@@ -175,3 +175,36 @@ def test_host_file_contains_falls_back_to_sudo(monkeypatch) -> None:
     }))
     assert calls == [False, True]
     assert status == validator.PASS, evidence
+
+
+def test_pod_exec_must_fail_and_exit_zero_classify_infra_error(monkeypatch) -> None:
+    responses = [
+        (1, "Unable to connect to the server: dial tcp 192.168.1.79:6443: connect: connection refused", "exec:client"),
+        (28, "curl: (28) Connection timed out after 5001 milliseconds", "exec:client"),
+        (7, "curl: (7) Failed to connect to api-svc port 80: Connection refused", "exec:client"),
+    ]
+    idx = {"i": 0}
+
+    async def fake_exec(params, allow_warm_probe=True):
+        out = responses[idx["i"]]
+        idx["i"] += 1
+        return out
+
+    monkeypatch.setattr(validator, "_exec_or_probe", fake_exec)
+
+    # Infra error from kubectl -> ERROR on must_fail (NOT false PASS)
+    s1, _ = asyncio.run(validator.chk_pod_exec_must_fail({"namespace": "ns", "command": ["curl", "http://x"]}))
+    assert s1 == validator.ERROR
+
+    # Normal in-pod curl timeout -> PASS on must_fail
+    s2, _ = asyncio.run(validator.chk_pod_exec_must_fail({"namespace": "ns", "command": ["curl", "http://x"]}))
+    assert s2 == validator.PASS
+
+    # Normal in-pod curl connection refused -> FAIL on exit_zero (NOT infra ERROR)
+    s3, _ = asyncio.run(validator.chk_pod_exec_exit_zero({"namespace": "ns", "command": ["curl", "http://x"]}))
+    assert s3 == validator.FAIL
+
+    idx["i"] = 0
+    # Infra error from kubectl -> ERROR on exit_zero (NOT user FAIL)
+    s4, _ = asyncio.run(validator.chk_pod_exec_exit_zero({"namespace": "ns", "command": ["curl", "http://x"]}))
+    assert s4 == validator.ERROR

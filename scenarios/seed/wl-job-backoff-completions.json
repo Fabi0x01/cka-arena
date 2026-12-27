@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-job-backoff-completions",
+  "title": "Configure Batch Job Completions, Parallelism, and Backoff",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["Job", "completions", "parallelism", "backoffLimit"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "A batch processing task requires running a parallel Kubernetes `Job` in namespace `cka-job`.\n\nPerform the following tasks:\n1. Create a `batch/v1` Job named `batch-calc` in namespace `cka-job` (`busybox:1.36`, `sh -c \"echo DONE\"`, `restartPolicy: Never`) with `completions: 3`, `parallelism: 2`, and `backoffLimit: 4`.\n2. Confirm Job `batch-calc` completes with `status.succeeded == 3`.",
+  "copy_tokens": ["cka-job", "batch-calc", "busybox:1.36", "completions", "parallelism", "backoffLimit"],
+  "docs_links": [
+    {"label": "Jobs", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/job/"}
+  ],
+  "hints": [
+    "Include `spec.completions: 3`, `spec.parallelism: 2`, `spec.backoffLimit: 4`, and `spec.template.spec.restartPolicy: Never`.",
+    "Check completion status with `kubectl -n cka-job get job batch-calc`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-job get job batch-calc",
+    "k -n cka-job logs -l job-name=batch-calc"
+  ],
+  "setup": {
+    "namespaces": ["cka-job"],
+    "manifests": []
+  },
+  "checks": [
+    {
+      "id": "chk-completions",
+      "description": "Job sets `completions: 3`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "job", "name": "batch-calc", "namespace": "cka-job", "jsonpath": "{.spec.completions}", "operator": "equals_int", "expected": 3},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-parallelism",
+      "description": "Job sets `parallelism: 2`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "job", "name": "batch-calc", "namespace": "cka-job", "jsonpath": "{.spec.parallelism}", "operator": "equals_int", "expected": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-backoff",
+      "description": "Job sets `backoffLimit: 4`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "job", "name": "batch-calc", "namespace": "cka-job", "jsonpath": "{.spec.backoffLimit}", "operator": "equals_int", "expected": 4},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-succeeded",
+      "description": "Job completes with `status.succeeded == 3`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "job", "name": "batch-calc", "namespace": "cka-job", "jsonpath": "{.status.succeeded}", "operator": "equals_int", "expected": 3},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: batch-calc\n  namespace: cka-job\nspec:\n  completions: 3\n  parallelism: 2\n  backoffLimit: 4\n  template:\n    spec:\n      restartPolicy: Never\n      containers:\n      - name: calc\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"echo DONE\"]\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-job"]
+  },
+  "reference_solution": "Create `batch/v1` Job `batch-calc` in `cka-job` with `completions: 3`, `parallelism: 2`, `backoffLimit: 4`, and `restartPolicy: Never`.",
+  "destructive": false,
+  "archetype_id": "wl-job-backoff-completions",
+  "context_command": "kubectl config use-context cka"
+}

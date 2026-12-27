@@ -127,7 +127,7 @@ def plan_slots(
             slot_difficulty = difficulty
 
         incident: CausalIncidentBlueprint | None = None
-        if difficulty == "boss_fight":
+        if slot_difficulty == "boss_fight":
             inc_candidates = eligible_incidents(domain, available_addons, constraints)
             if inc_candidates:
                 inc_ranked = sorted(
@@ -154,7 +154,7 @@ def plan_slots(
         if idx >= len(ns_pool):
             ns = f"{ns}-{idx + 1}"
         secondary_ns = None
-        if "multi-ns" in archetype.id or (difficulty == "killer_hardcore" and "multi" in archetype.guidance.lower()):
+        if "multi-ns" in archetype.id or (slot_difficulty == "hardcore" and "multi" in archetype.guidance.lower()):
             secondary_ns = f"{ns}-edge"
 
         seed_file = incident.example_seed if incident else archetype.example_seed

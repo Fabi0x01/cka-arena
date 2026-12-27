@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-liveness-oom",
+  "title": "Fix OOMKilled Deployment and Failing Liveness Probe",
+  "domain": "Troubleshooting",
+  "subtopics": ["OOMKilled", "livenessProbe", "resources", "limits"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Deployment `api-worker` in namespace `cka-oom` keeps restarting and fails to stay Ready.\n\nPerform the following tasks:\n1. Inspect pod events, container status, and the Deployment specification in namespace `cka-oom`.\n2. Update Deployment `api-worker` so container `web` uses a memory limit of `128Mi` (keeping requests at `32Mi` or lower) and probes HTTP path `/` on port `80`.\n3. Confirm Deployment `api-worker` completes rollout with `1` ready replica.",
+  "copy_tokens": ["cka-oom", "api-worker", "128Mi", "/"],
+  "docs_links": [
+    {"label": "Configure Liveness, Readiness and Startup Probes", "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"}
+  ],
+  "hints": [
+    "Run `kubectl -n cka-oom describe pod -l app=api-worker` and check the liveness probe path/port and container memory limit.",
+    "Update `livenessProbe.httpGet` to path `/` port `80` and `resources.limits.memory` to `128Mi`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-oom describe deploy api-worker",
+    "k -n cka-oom rollout status deploy/api-worker"
+  ],
+  "setup": {
+    "namespaces": ["cka-oom"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api-worker\n  namespace: cka-oom\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: api-worker\n  template:\n    metadata:\n      labels:\n        app: api-worker\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n        resources:\n          requests:\n            memory: 8Mi\n            cpu: 25m\n          limits:\n            memory: 16Mi\n            cpu: 100m\n        livenessProbe:\n          httpGet:\n            path: /healthz\n            port: 8080\n          initialDelaySeconds: 2\n          periodSeconds: 3\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-rollout",
+      "description": "Deployment `api-worker` is rolled out and ready",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-oom", "name": "api-worker", "min_ready_replicas": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-mem-limit",
+      "description": "Container `web` memory limit is `128Mi`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "api-worker", "namespace": "cka-oom", "jsonpath": "{.spec.template.spec.containers[0].resources.limits.memory}", "operator": "equals", "expected": "128Mi"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-probe-port",
+      "description": "Liveness probe checks port `80`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "api-worker", "namespace": "cka-oom", "jsonpath": "{.spec.template.spec.containers[0].livenessProbe.httpGet.port}", "operator": "equals_int", "expected": 80},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-oom patch deployment api-worker --type=strategic -p '{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"web\",\"resources\":{\"limits\":{\"memory\":\"128Mi\"}},\"livenessProbe\":{\"httpGet\":{\"path\":\"/\",\"port\":80}}}]}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-oom"]
+  },
+  "reference_solution": "Patch Deployment `api-worker` to set `resources.limits.memory` to `128Mi` and `livenessProbe.httpGet` to path `/` on port `80`.",
+  "destructive": false,
+  "archetype_id": "ts-liveness-oom",
+  "context_command": "kubectl config use-context cka"
+}

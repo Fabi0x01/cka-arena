@@ -4,7 +4,7 @@
   "title": "Restore Stalled Deployment Reconciliation",
   "domain": "Troubleshooting",
   "subtopics": ["kube-controller-manager", "static-pods", "Deployment"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 9,
   "estimated_minutes": 7,
   "prompt": "Deployment `reconcile-web` in namespace `cka-ts-cm` was created with `2` replicas, yet zero Pods are being created by its controller and scaling changes have no effect.\n\nPerform the following tasks:\n1. Diagnose the control-plane component responsible for reconciling Deployments and ReplicaSets on `controlplane`.\n2. Repair `/etc/kubernetes/manifests/kube-controller-manager.yaml` so the pod becomes `Running` and `Ready`.\n3. Confirm Deployment `reconcile-web` in namespace `cka-ts-cm` reaches `2` ready replicas.",

@@ -4,7 +4,7 @@
   "title": "Approve CSR & Grant Namespaced Access",
   "domain": "Cluster Architecture, Installation & Configuration",
   "subtopics": ["CSR", "TLS", "RBAC", "RoleBinding"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 8,
   "estimated_minutes": 6,
   "prompt": "A pending Kubernetes `CertificateSigningRequest` named `dev-cka-csr` has been submitted for user `jane-cka` to authenticate via `kubernetes.io/kube-apiserver-client`.\n\nPerform the following tasks:\n1. Approve CertificateSigningRequest `dev-cka-csr`.\n2. In namespace `cka-csr`, create Role `dev-pod-ops` permitting `get`, `list`, and `create` on `pods`.\n3. In namespace `cka-csr`, create RoleBinding `jane-pod-ops` binding Role `dev-pod-ops` to User `jane-cka`.",

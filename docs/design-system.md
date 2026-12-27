@@ -36,7 +36,7 @@ CKA Arena runs in **Operate** surface mode — a high-concentration engineering 
 | `--ink-faint` | `#64748B` | `#778294` | Subtle metadata & hints |
 | `--accent` / `--accent-hover` | `#326CE5` / `#2456BF` | `#4B83F2` / `#6095F8` | Kubernetes Blue |
 | `--sky` | `#0284C7` | `#38BDF8` | Active diagram flow highlights |
-| `--pass` | `#0D9468` | `#34D399` | Ready / PASS |
+| `--pass` | `#047857` | `#34D399` | Ready / PASS |
 | `--warn` | `#B45309` | `#FBBF24` | Degraded / warnings / high-yield |
 | `--fail` | `#C81E1E` | `#F87171` | Failed / destructive |
 | `--flag` | `#4338CA` | `#A5B4FC` | Flagged mock exam tasks |

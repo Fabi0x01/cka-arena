@@ -12,7 +12,7 @@ const DOMAIN_SHORT = {
   "Storage": "Storage",
 };
 
-export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onOpenCodex }) {
+export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onOpenCodex, onTabChange }) {
   let cachedData = null;
   let cachedWorkout = null;
   let activeDomain = "all";
@@ -33,6 +33,7 @@ export function initReadiness({ onSessionStarted, openWorkspace, openStudio, onO
         renderSkillTree();
       }
     }
+    onTabChange?.(valid);
   }
 
   function renderKpis(data, workout) {

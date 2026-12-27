@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-sn-headless-service-dns",
+  "title": "Expose Multi-Pod Deployment via Headless Service DNS",
+  "domain": "Services & Networking",
+  "subtopics": ["Headless Service", "clusterIP", "DNS", "nslookup"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Namespace `cka-headless` runs Deployment `backend` (`2` replicas, label `app=backend`, port `80`) and a diagnostic pod `dns-client` that must discover individual pod IPs directly via DNS.\n\nPerform the following tasks:\n1. Create a headless Service named `backend-headless` in namespace `cka-headless` with `clusterIP: None`, selector `app: backend`, and TCP port `80`.\n2. Confirm `backend-headless` exposes `2` ready endpoint addresses and resolves from `dns-client` via `nslookup backend-headless.cka-headless.svc.cluster.local`.",
+  "copy_tokens": ["cka-headless", "backend-headless", "clusterIP: None", "app=backend"],
+  "docs_links": [
+    {"label": "Headless Services", "url": "https://kubernetes.io/docs/concepts/services-networking/service/#headless-services"}
+  ],
+  "hints": [
+    "Set `spec.clusterIP: None` with `selector.app: backend` and `ports: [{port: 80, targetPort: 80}]`.",
+    "Verify DNS resolution via `kubectl -n cka-headless exec dns-client -- nslookup backend-headless.cka-headless.svc.cluster.local`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-headless get ep backend-headless",
+    "k -n cka-headless exec dns-client -- nslookup backend-headless.cka-headless.svc.cluster.local"
+  ],
+  "setup": {
+    "namespaces": ["cka-headless"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: backend\n  namespace: cka-headless\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: backend\n  template:\n    metadata:\n      labels:\n        app: backend\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: dns-client\n  namespace: cka-headless\n  labels:\n    app: dns-client\nspec:\n  containers:\n  - name: client\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-clusterip-none",
+      "description": "Service `backend-headless` sets `clusterIP: None`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "service", "name": "backend-headless", "namespace": "cka-headless", "jsonpath": "{.spec.clusterIP}", "operator": "equals", "expected": "None"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-endpoints",
+      "description": "Headless Service exposes 2 ready endpoint addresses",
+      "type": "service_endpoints_ready",
+      "params": {"namespace": "cka-headless", "service_name": "backend-headless", "min_ready_addresses": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-dns-lookup",
+      "description": "`dns-client` resolves `backend-headless.cka-headless.svc.cluster.local`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-headless", "pod": "dns-client", "command": "nslookup backend-headless.cka-headless.svc.cluster.local"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: v1\nkind: Service\nmetadata:\n  name: backend-headless\n  namespace: cka-headless\nspec:\n  clusterIP: None\n  selector:\n    app: backend\n  ports:\n  - name: http\n    port: 80\n    targetPort: 80\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-headless"]
+  },
+  "reference_solution": "Create Service `backend-headless` in `cka-headless` with `spec.clusterIP: None`, `selector.app: backend`, and TCP port `80`.",
+  "destructive": false,
+  "archetype_id": "sn-headless-service-dns",
+  "context_command": "kubectl config use-context cka"
+}

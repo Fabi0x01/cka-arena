@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-pod-node-selector-hostname",
+  "title": "Pin Deployment Pods Using nodeSelector Label",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["nodeSelector", "labels", "scheduling"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "Deployment `pin-web` (`2` replicas) in namespace `cka-nodesel` is stuck Pending and cannot match any worker node in the cluster.\n\nPerform the following tasks:\n1. Inspect the node labels on `node01` and `node02` to find the node labeled `cka-arena/tier=compute`.\n2. Update `spec.template.spec.nodeSelector` on Deployment `pin-web` so both replicas target `cka-arena/tier: compute`.\n3. Confirm both replicas roll out and run on `node01`.",
+  "copy_tokens": ["cka-nodesel", "pin-web", "cka-arena/tier", "compute", "node01"],
+  "docs_links": [
+    {"label": "Assign Pods to Nodes", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"}
+  ],
+  "hints": [
+    "Run `kubectl get nodes --show-labels | grep cka-arena/tier` to see which node carries `compute`.",
+    "Patch `pin-web` `nodeSelector` to `{\"cka-arena/tier\": \"compute\"}`."
+  ],
+  "fast_solution_commands": [
+    "k get nodes -l cka-arena/tier=compute",
+    "k -n cka-nodesel get pods -o wide"
+  ],
+  "setup": {
+    "namespaces": ["cka-nodesel"],
+    "commands": [
+      "kubectl label node node01 cka-arena/tier=compute --overwrite"
+    ],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: pin-web\n  namespace: cka-nodesel\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: pin-web\n  template:\n    metadata:\n      labels:\n        app: pin-web\n    spec:\n      nodeSelector:\n        cka-arena/tier: nonexistent\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-rollout",
+      "description": "Deployment `pin-web` has 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-nodesel", "name": "pin-web", "min_ready_replicas": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-selector",
+      "description": "Deployment `nodeSelector` matches `compute`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "pin-web", "namespace": "cka-nodesel", "jsonpath": "{.spec.template.spec.nodeSelector['cka-arena/tier']}", "operator": "equals", "expected": "compute"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-all-on-node01",
+      "description": "All `pin-web` pods run on `node01`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-nodesel", "label_selector": "app=pin-web", "jsonpath": "{.items[*].spec.nodeName}", "operator": "all_match", "expected": "node01"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-nodesel patch deployment pin-web --type=strategic -p '{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"cka-arena/tier\":\"compute\"}}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-nodesel"],
+    "commands": [
+      "kubectl label node node01 cka-arena/tier-"
+    ]
+  },
+  "reference_solution": "Patch `pin-web` `spec.template.spec.nodeSelector` to `cka-arena/tier: compute` so both replicas schedule onto `node01`.",
+  "destructive": false,
+  "archetype_id": "wl-pod-node-selector-hostname",
+  "context_command": "kubectl config use-context cka"
+}

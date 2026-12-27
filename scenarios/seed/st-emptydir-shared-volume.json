@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-st-emptydir-shared-volume",
+  "title": "Share an emptyDir Volume Between Two Containers",
+  "domain": "Storage",
+  "subtopics": ["emptyDir", "multi-container", "volumes", "Pod"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "Pod `shared-pod` in namespace `cka-shared` runs containers `writer` and `reader`, but `reader` cannot see the file produced by `writer` at `/data/status.txt`.\n\nPerform the following tasks:\n1. Recreate Pod `shared-pod` in namespace `cka-shared` with an `emptyDir` volume named `shared-data` mounted at `/data` in both `writer` and `reader` containers (`busybox:1.36`).\n2. Have `writer` write `SHARED_OK` to `/data/status.txt` and sleep (`sleep 3600`), while `reader` sleeps (`sleep 3600`).\n3. Confirm Pod `shared-pod` is Ready and `reader` reads `SHARED_OK` from `/data/status.txt`.",
+  "copy_tokens": ["cka-shared", "shared-pod", "shared-data", "/data/status.txt", "SHARED_OK"],
+  "docs_links": [
+    {"label": "emptyDir Volume", "url": "https://kubernetes.io/docs/concepts/storage/volumes/#emptydir"}
+  ],
+  "hints": [
+    "Pod `spec.volumes` is immutable: delete `shared-pod` and apply the updated manifest with `emptyDir: {}`.",
+    "Mount volume `shared-data` at `/data` in both `writer` and `reader` containers."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-shared delete pod shared-pod",
+    "k -n cka-shared exec shared-pod -c reader -- cat /data/status.txt"
+  ],
+  "setup": {
+    "namespaces": ["cka-shared"],
+    "manifests": [
+      "apiVersion: v1\nkind: Pod\nmetadata:\n  name: shared-pod\n  namespace: cka-shared\nspec:\n  containers:\n  - name: writer\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"mkdir -p /data && echo SHARED_OK > /data/status.txt && sleep 3600\"]\n  - name: reader\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-ready",
+      "description": "Pod `shared-pod` is Ready",
+      "type": "pod_status_ready",
+      "params": {"namespace": "cka-shared", "label_selector": "app=shared-pod", "min_ready": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-emptydir",
+      "description": "Pod defines an `emptyDir` volume named `shared-data`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "name": "shared-pod", "namespace": "cka-shared", "jsonpath": "{.spec.volumes[?(@.name=='shared-data')].emptyDir}", "operator": "not_empty"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-reader-file",
+      "description": "`reader` sees `SHARED_OK` in `/data/status.txt`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-shared", "pod": "shared-pod", "container": "reader", "command": "grep -q SHARED_OK /data/status.txt"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: v1\nkind: Pod\nmetadata:\n  name: shared-pod\n  namespace: cka-shared\n  labels:\n    app: shared-pod\nspec:\n  volumes:\n  - name: shared-data\n    emptyDir: {}\n  containers:\n  - name: writer\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"echo SHARED_OK > /data/status.txt && sleep 3600\"]\n    volumeMounts:\n    - name: shared-data\n      mountPath: /data\n  - name: reader\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n    volumeMounts:\n    - name: shared-data\n      mountPath: /data\n"
+    ],
+    "commands": [
+      "kubectl -n cka-shared delete pod shared-pod --ignore-not-found --force --grace-period=0"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-shared"]
+  },
+  "reference_solution": "Delete and recreate `shared-pod` with an `emptyDir` volume `shared-data` mounted at `/data` in both `writer` and `reader`.",
+  "destructive": false,
+  "archetype_id": "st-emptydir-shared-volume",
+  "context_command": "kubectl config use-context cka"
+}

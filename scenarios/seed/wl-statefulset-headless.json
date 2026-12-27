@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-statefulset-headless",
+  "title": "Repair StatefulSet with Matching Headless Service",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["StatefulSet", "Headless Service", "serviceName", "ordered-pods"],
+  "difficulty": "hardcore",
+  "weight": 7,
+  "estimated_minutes": 5,
+  "prompt": "StatefulSet `cache-sts` in namespace `cka-sts` fails to scale cleanly with stable pod identities and readiness checks.\n\nPerform the following tasks:\n1. Create a headless Service named `cache-headless` in namespace `cka-sts` with `clusterIP: None`, selector `app: cache-sts`, and port `80`.\n2. Recreate StatefulSet `cache-sts` with `serviceName: cache-headless`, `replicas: 2`, and a working HTTP readiness probe on `/` port `80` (using `emptyDir` storage at `/usr/share/nginx/html`).\n3. Confirm ordered pods `cache-sts-0` and `cache-sts-1` are both Ready.",
+  "copy_tokens": ["cka-sts", "cache-sts", "cache-headless", "serviceName", "clusterIP: None"],
+  "docs_links": [
+    {"label": "StatefulSets", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/"}
+  ],
+  "hints": [
+    "`spec.serviceName` on a StatefulSet is immutable: delete `sts/cache-sts` and recreate it pointing to `cache-headless`.",
+    "Fix `readinessProbe.httpGet.port` from `8080` to `80`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-sts delete sts cache-sts",
+    "k -n cka-sts get pods -l app=cache-sts"
+  ],
+  "setup": {
+    "namespaces": ["cka-sts"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: cache-sts\n  namespace: cka-sts\nspec:\n  serviceName: missing-svc\n  replicas: 1\n  selector:\n    matchLabels:\n      app: cache-sts\n  template:\n    metadata:\n      labels:\n        app: cache-sts\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n        readinessProbe:\n          httpGet:\n            path: /\n            port: 8080\n          initialDelaySeconds: 2\n          periodSeconds: 3\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-headless",
+      "description": "Service `cache-headless` sets `clusterIP: None`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "service", "name": "cache-headless", "namespace": "cka-sts", "jsonpath": "{.spec.clusterIP}", "operator": "equals", "expected": "None"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-svcname",
+      "description": "StatefulSet `cache-sts` sets `serviceName: cache-headless`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "statefulset", "name": "cache-sts", "namespace": "cka-sts", "jsonpath": "{.spec.serviceName}", "operator": "equals", "expected": "cache-headless"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-ordered-pods",
+      "description": "Ordered pods `cache-sts-0` and `cache-sts-1` exist",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-sts", "label_selector": "app=cache-sts", "jsonpath": "{.items[*].metadata.name}", "operator": "regex", "expected": "cache-sts-0.*cache-sts-1|cache-sts-1.*cache-sts-0"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-ready-2",
+      "description": "Both `cache-sts` pods are Ready",
+      "type": "pod_status_ready",
+      "params": {"namespace": "cka-sts", "label_selector": "app=cache-sts", "min_ready": 2},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: v1\nkind: Service\nmetadata:\n  name: cache-headless\n  namespace: cka-sts\nspec:\n  clusterIP: None\n  selector:\n    app: cache-sts\n  ports:\n  - name: http\n    port: 80\n    targetPort: 80\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: cache-sts\n  namespace: cka-sts\nspec:\n  serviceName: cache-headless\n  replicas: 2\n  selector:\n    matchLabels:\n      app: cache-sts\n  template:\n    metadata:\n      labels:\n        app: cache-sts\n    spec:\n      volumes:\n      - name: html\n        emptyDir: {}\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n        readinessProbe:\n          httpGet:\n            path: /\n            port: 80\n          initialDelaySeconds: 2\n          periodSeconds: 3\n"
+    ],
+    "commands": [
+      "kubectl -n cka-sts delete statefulset cache-sts --ignore-not-found --wait=true"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-sts"]
+  },
+  "reference_solution": "Create headless Service `cache-headless` (`clusterIP: None`), then recreate StatefulSet `cache-sts` with `serviceName: cache-headless`, `replicas: 2`, and readiness probe port `80`.",
+  "destructive": false,
+  "archetype_id": "wl-statefulset-headless",
+  "context_command": "kubectl config use-context cka"
+}

@@ -4,7 +4,7 @@
   "title": "Migrate Ingress Traffic to Gateway HTTPRoute",
   "domain": "Services & Networking",
   "subtopics": ["Gateway API", "HTTPRoute", "Ingress", "Migration"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 8,
   "estimated_minutes": 6,
   "prompt": "Namespace `cka-migrate` runs workload `store` exposed by Service `store-svc` on port `80`, along with an existing `Gateway` named `store-gw` (`gatewayClassName: eg`). Legacy Ingress routing must be replaced with Gateway API.\n\nPerform the following tasks:\n1. Create an `HTTPRoute` named `store-route` in namespace `cka-migrate` attached to `parentRefs` `store-gw` matching hostname `store.cka.local`.\n2. Route requests to Service `store-svc` on port `80` with prefix match `/`.\n3. Delete the legacy Ingress `store-legacy` in namespace `cka-migrate`.",

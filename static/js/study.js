@@ -65,6 +65,7 @@ export function initStudy({
   runInTerminal,
   onBreadcrumbChange,
   onOverviewUpdated,
+  onRouteChange,
 }) {
   let overview = null;
   let activeTopicId = null;
@@ -302,6 +303,7 @@ export function initStudy({
       toggleTerminalDock?.(false);
       renderRoadmap();
       if (roadEl) roadEl.scrollTop = 0;
+      onRouteChange?.(null);
     }
     emitBreadcrumb();
   }
@@ -1557,9 +1559,9 @@ export function initStudy({
       outlineItems.push({ id: "sec-rules", label: "Exam rules & trap" });
     }
 
-    // 8. Official Docs & PSI Search Terms
+    // 8. Official Docs & Exam Search Terms
     if (t.docs_links?.length) {
-      const docsSec = makeSection("Official docs & PSI search terms");
+      const docsSec = makeSection("Official docs & exam search terms");
       docsSec.id = "sec-docs";
       const docsList = document.createElement("ul");
       docsList.className = "study-docs";
@@ -1573,8 +1575,8 @@ export function initStudy({
         const search = document.createElement("button");
         search.type = "button";
         search.className = "study-doc-search";
-        search.title = "Copy search term for the PSI exam browser";
-        search.append(document.createTextNode("PSI: "));
+        search.title = "Copy search term for the exam docs browser";
+        search.append(document.createTextNode("Docs: "));
         const code = document.createElement("code");
         code.textContent = d.exam_search_term;
         search.appendChild(code);
@@ -1584,7 +1586,7 @@ export function initStudy({
       }
       docsSec.appendChild(docsList);
       body.appendChild(docsSec);
-      outlineItems.push({ id: "sec-docs", label: "Docs & PSI terms" });
+      outlineItems.push({ id: "sec-docs", label: "Docs & search terms" });
     }
 
     renderOutline(outlineItems);
@@ -1952,7 +1954,7 @@ export function initStudy({
 
     if (t.doc_lookup_challenge) {
       const dlc = t.doc_lookup_challenge;
-      const dlcSec = makeSection("PSI doc lookup sprint (90s)");
+      const dlcSec = makeSection("Exam doc lookup sprint (90s)");
       const dlcCard = document.createElement("div");
       dlcCard.className = "dlc-card";
       const dlcPrompt = document.createElement("p");
@@ -1978,7 +1980,7 @@ export function initStudy({
       searchBtn.type = "button";
       searchBtn.className = "study-doc-search";
       searchBtn.title = "Copy search term for kubernetes.io/docs";
-      searchBtn.append(document.createTextNode("PSI: "));
+      searchBtn.append(document.createTextNode("Docs: "));
       const sCode = document.createElement("code");
       sCode.textContent = dlc.search_term;
       searchBtn.appendChild(sCode);
@@ -2019,7 +2021,7 @@ export function initStudy({
             clearInterval(docLookupTimer);
             docLookupTimer = null;
             docLookupTopicId = null;
-            toast("90s up — practice locating this doc page faster for the PSI exam.", "error");
+            toast("90s up — practice locating this doc page faster for the exam.", "error");
             if (activeTopic?.id === t.id && activeStage === "practice") renderReader();
             return;
           }
@@ -2473,6 +2475,7 @@ export function initStudy({
     activeFlowIdx = 0;
     cheatFilterQuery = "";
     setViewMode("lesson");
+    onRouteChange?.(topicId);
     try {
       const topic = await api(`/api/study/topics/${encodeURIComponent(topicId)}`);
       if (activeTopicId !== topicId) return;
@@ -2517,7 +2520,10 @@ export function initStudy({
       renderRoadmap();
       renderTopicList();
       if (viewMode === "lesson" && activeTopicId) {
+        const scroller = el("study-reader-scroll");
+        const prevTop = scroller ? scroller.scrollTop : 0;
         await selectTopic(activeTopicId);
+        if (scroller) scroller.scrollTop = prevTop;
       } else {
         setViewMode(viewMode);
       }

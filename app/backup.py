@@ -324,6 +324,24 @@ def create_published_bank_backup(
                     snap.execute(f'DELETE FROM "{tbl}"')
             if "bank_questions" in tables:
                 snap.execute("DELETE FROM bank_questions WHERE state != 'published'")
+                # Deduplicate by envelope.id, preferring source='seed' over source='llm'.
+                rows = snap.execute(
+                    "SELECT id, source, json_extract(envelope_json, '$.id') AS env_id"
+                    " FROM bank_questions"
+                    " ORDER BY CASE WHEN source = 'seed' THEN 0 ELSE 1 END, id"
+                ).fetchall()
+                seen_env_ids: set[str] = set()
+                dup_ids: list[str] = []
+                for row_id, _src, env_id in rows:
+                    key = str(env_id or "").strip()
+                    if not key:
+                        continue
+                    if key in seen_env_ids:
+                        dup_ids.append(row_id)
+                    else:
+                        seen_env_ids.add(key)
+                for dup_id in dup_ids:
+                    snap.execute("DELETE FROM bank_questions WHERE id = ?", (dup_id,))
                 cols = {
                     r[1] for r in snap.execute("PRAGMA table_info(bank_questions)").fetchall()
                 }
@@ -409,10 +427,20 @@ def sync_bank_from_backup(
                 "SELECT envelope_hash FROM bank_questions WHERE envelope_hash IS NOT NULL AND envelope_hash != ''"
             ).fetchall()
         }
+        existing_env_ids = {
+            r[0]
+            for r in dst_conn.execute(
+                "SELECT json_extract(envelope_json, '$.id') FROM bank_questions"
+                " WHERE json_valid(envelope_json)"
+            ).fetchall()
+            if r[0]
+        }
 
         select_sql = ", ".join(f'"{c}"' for c in shared_cols)
         rows = src_conn.execute(
-            f"SELECT {select_sql} FROM bank_questions WHERE state = 'published'"
+            f"SELECT {select_sql}, json_extract(envelope_json, '$.id') AS __env_id"
+            " FROM bank_questions WHERE state = 'published'"
+            " ORDER BY CASE WHEN source = 'seed' THEN 0 ELSE 1 END, id"
         ).fetchall()
 
         placeholders = ", ".join("?" for _ in shared_cols)
@@ -422,7 +450,12 @@ def sync_bank_from_backup(
         for row in rows:
             row_id = row["id"]
             env_hash = row["envelope_hash"] if "envelope_hash" in shared_cols else None
-            if row_id in existing_ids or (env_hash and env_hash in existing_hashes):
+            env_id = str(row["__env_id"] or "").strip()
+            if (
+                row_id in existing_ids
+                or (env_hash and env_hash in existing_hashes)
+                or (env_id and env_id in existing_env_ids)
+            ):
                 skipped += 1
                 continue
             values = [
@@ -433,6 +466,8 @@ def sync_bank_from_backup(
             existing_ids.add(row_id)
             if env_hash:
                 existing_hashes.add(env_hash)
+            if env_id:
+                existing_env_ids.add(env_id)
             imported += 1
         dst_conn.commit()
         counts = _collect_counts(dst_conn)

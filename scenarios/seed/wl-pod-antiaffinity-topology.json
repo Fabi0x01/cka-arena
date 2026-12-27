@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-pod-antiaffinity-topology",
+  "title": "Spread Replicas Across Worker Nodes with podAntiAffinity",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["podAntiAffinity", "topologyKey", "HA", "scheduling"],
+  "difficulty": "hardcore",
+  "weight": 6,
+  "estimated_minutes": 5,
+  "prompt": "Deployment `ha-web` (`2` replicas) in namespace `cka-anti` currently lands all pods on a single worker node.\n\nPerform the following tasks:\n1. Remove the `nodeSelector` pinning `ha-web` to `node01`.\n2. Configure `podAntiAffinity` (`requiredDuringSchedulingIgnoredDuringExecution`) using `topologyKey: kubernetes.io/hostname` matching label `app=ha-web` so the `2` replicas schedule on different worker nodes.\n3. Confirm both replicas are Ready across `node01` and `node02`.",
+  "copy_tokens": ["cka-anti", "ha-web", "podAntiAffinity", "kubernetes.io/hostname"],
+  "docs_links": [
+    {"label": "Assigning Pods to Nodes", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"}
+  ],
+  "hints": [
+    "Set `nodeSelector: null` and add `affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution` with `topologyKey: kubernetes.io/hostname`.",
+    "Verify spread with `kubectl -n cka-anti get pods -o wide`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-anti get pods -o wide",
+    "k -n cka-anti rollout status deploy/ha-web"
+  ],
+  "setup": {
+    "namespaces": ["cka-anti"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ha-web\n  namespace: cka-anti\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: ha-web\n  template:\n    metadata:\n      labels:\n        app: ha-web\n    spec:\n      nodeSelector:\n        kubernetes.io/hostname: node01\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-rollout",
+      "description": "Deployment `ha-web` has 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-anti", "name": "ha-web", "min_ready_replicas": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-affinity-rule",
+      "description": "Deployment defines `topologyKey: kubernetes.io/hostname`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "ha-web", "namespace": "cka-anti", "jsonpath": "{.spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey}", "operator": "equals", "expected": "kubernetes.io/hostname"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-on-node01",
+      "description": "One replica runs on `node01`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-anti", "label_selector": "app=ha-web", "jsonpath": "{.items[*].spec.nodeName}", "operator": "contains", "expected": "node01"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-on-node02",
+      "description": "One replica runs on `node02`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pod", "namespace": "cka-anti", "label_selector": "app=ha-web", "jsonpath": "{.items[*].spec.nodeName}", "operator": "contains", "expected": "node02"},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-anti patch deployment ha-web --type=strategic -p '{\"spec\":{\"strategy\":{\"rollingUpdate\":{\"maxSurge\":0,\"maxUnavailable\":1}},\"template\":{\"spec\":{\"nodeSelector\":null,\"affinity\":{\"podAntiAffinity\":{\"requiredDuringSchedulingIgnoredDuringExecution\":[{\"labelSelector\":{\"matchLabels\":{\"app\":\"ha-web\"}},\"topologyKey\":\"kubernetes.io/hostname\"}]}}}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-anti"]
+  },
+  "reference_solution": "Remove `nodeSelector` and configure required `podAntiAffinity` on `topologyKey: kubernetes.io/hostname` matching `app: ha-web`.",
+  "destructive": false,
+  "archetype_id": "wl-pod-antiaffinity-topology",
+  "context_command": "kubectl config use-context cka"
+}

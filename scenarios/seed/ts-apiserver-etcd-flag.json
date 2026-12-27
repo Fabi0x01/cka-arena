@@ -4,7 +4,7 @@
   "title": "Restore Unreachable Cluster API Endpoint",
   "domain": "Troubleshooting",
   "subtopics": ["kube-apiserver", "static-pods", "etcd", "crictl"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 10,
   "estimated_minutes": 7,
   "prompt": "Following a maintenance change on `controlplane`, `kubectl` commands fail to reach the cluster API server on port `6443`.\n\nPerform the following tasks:\n1. Connect to `controlplane` and diagnose why the control-plane API container fails to stay running using container runtime logs (`crictl`).\n2. Correct the misconfigured endpoint port in `/etc/kubernetes/manifests/kube-apiserver.yaml` so the API server reconnects to local etcd cleanly.\n3. Verify `/readyz` responds `ok` and cluster nodes report `Ready`.",

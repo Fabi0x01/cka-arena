@@ -16,12 +16,12 @@ Preparing for the CKA means practicing under real operational constraints, not m
 - **Deterministic state-based grading:** Clicking **Check** inspects the resulting cluster and node state with 13 deterministic check types — never the commands you typed.
 - **Single-window exam cockpit:** Read the task prompt, copy exact identifiers with Copy-Pills, and work in a real embedded `xterm.js` PTY terminal with tabs for your local exam shell and each lab node.
 - **Guided 40-topic curriculum:** Six structured modules with animated SVG diagrams, a Split-Pane Interactive YAML Dissector, live guided sandboxes, focused drills, field sheets, and quizzes.
-- **91 pre-verified scenarios + FSRS-4.5 readiness:** Practice out of the box across all five official CNCF domains and all three difficulty tiers (44 curated seeds in `scenarios/seed/` + 47 verified labs shipped in `backups/cka_arena_backup.db`), weighted to the real exam blueprint (30 / 25 / 20 / 15 / 10).
+- **110 pre-built scenarios + FSRS-style readiness:** Practice out of the box across all five official CNCF domains, all three difficulty tiers, and all `71/71` curriculum archetypes (`67` curated reviewable seeds in `scenarios/seed/` CI-gated + `43` additional bundled scenarios in `backups/cka_arena_backup.db`), weighted to the real exam blueprint (30 / 25 / 20 / 15 / 10).
 - **Optional AI Scenario Studio:** Bring your own LLM (or local Ollama) to generate new scenarios through a 5-stage pipeline that only publishes scenarios proven solvable on your live cluster.
 
 ## Quick Start
 
-One command detects your OS, audits prerequisites, **asks before installing** anything missing, provisions a 3-node lab, restores the bundled 91-scenario question bank, and launches the app:
+One command detects your OS, audits prerequisites, **asks before installing** anything missing, provisions a 3-node lab, restores the bundled 110-scenario question bank, and launches the app:
 
 ```bash
 git clone https://github.com/Fabi0x01/cka-arena.git && cd cka-arena
@@ -63,7 +63,7 @@ Inspect your 5x3 bank coverage matrix (`domain x difficulty`), audit and repair 
 
 ## Optional AI Scenario Generation
 
-Everything in the bundled 91-scenario bank and 40-topic curriculum works **without an API key**. If you want to generate new scenarios, open **Settings -> AI provider**, pick a provider (`glm_coding`, `deepseek`, `opencode_go`, `anthropic`, `openai_compatible`, or local `ollama`), choose a model, add your key, and click **Test connection**. Keys are stored locally in `llm_config.json` (git-ignored) and masked in the UI.
+Everything in the bundled 110-scenario bank and 40-topic curriculum works **without an API key**. If you want to generate new scenarios, open **Settings -> AI provider**, pick a provider (`glm_coding`, `deepseek`, `opencode_go`, `anthropic`, `openai_compatible`, or local `ollama`), click **Model catalog** to fetch and select a live model from your provider (one unified model powers every stage), add your key, and click **Test connection**. Keys are stored locally in `llm_config.json` (git-ignored) and masked in the UI. On **Hardcore** and **Boss Fight** tiers, generated scenarios automatically pass **blind-solve verification** using your configured model before publishing.
 
 See [docs/ai-providers.md](docs/ai-providers.md) for configuration options, environment variables, and privacy details.
 
@@ -83,7 +83,7 @@ Read [SECURITY.md](SECURITY.md) for the full threat model and vulnerability repo
 | Document | Audience | Contents |
 | :--- | :--- | :--- |
 | [Getting Started](docs/getting-started.md) | New users | Prerequisites, `setup.sh` flags, env vars, filesystem layout, troubleshooting, and uninstall |
-| [User Guide](docs/user-guide.md) | Learners | All 6 views, curriculum modules, session modes, FSRS-4.5 readiness, terminal, shortcuts, backups, and CLI |
+| [User Guide](docs/user-guide.md) | Learners | All 6 views, curriculum modules, session modes, FSRS-style readiness, terminal, shortcuts, backups, and CLI |
 | [AI Providers](docs/ai-providers.md) | Studio users | Provider catalog, `llm_config.json`, Ollama local setup, env vars, and data sent to LLMs |
 | [Authoring Scenarios](docs/authoring-scenarios.md) | Contributors | `ScenarioEnvelope v1.2` schema, prompt format, 13 check types, difficulty rubric, guardrails, and validation |
 | [Architecture](docs/architecture.md) | Developers | System design, node providers, SSH/kind bridge, safety/rollback, terminal PTY, SQLite schema, and API overview |
@@ -103,4 +103,4 @@ Contributions are welcome — especially **new seed scenarios**, curriculum fixe
 
 MIT — see [LICENSE](./LICENSE). Third-party notices live in [NOTICE](./NOTICE).
 
-*CKA Arena is an independent open-source study tool. "Certified Kubernetes Administrator" and "CKA" are trademarks of The Linux Foundation. Killer.sh, KodeKloud, and PSI are trademarks of their respective owners. This project is not affiliated with or endorsed by any of them and contains no official exam content.*
+*CKA Arena is an independent open-source study tool. "Certified Kubernetes Administrator" and "CKA" are trademarks of The Linux Foundation. This project is not affiliated with or endorsed by The Linux Foundation, CNCF, or any exam simulator provider, and contains no official exam content.*

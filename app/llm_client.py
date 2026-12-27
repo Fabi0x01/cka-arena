@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -135,6 +136,22 @@ class Provider:
     thinking_mode: str = "toggle"   # toggle | glm-effort | none
 
 
+RETRIABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+MAX_RETRIES = 2
+RETRY_BACKOFF_BASE_S = 1.5
+
+
+def _retry_delay(attempt: int, retry_after: str | None) -> float:
+    if retry_after is not None:
+        try:
+            val = float(retry_after.strip())
+            if 0.0 <= val <= 15.0:
+                return val
+        except ValueError:
+            pass
+    return min(10.0, RETRY_BACKOFF_BASE_S * (2 ** attempt))
+
+
 def _env_key(provider_id: str) -> str | None:
     for name in ENV_KEYS.get(provider_id, ()):
         value = os.environ.get(name)
@@ -223,7 +240,8 @@ def load_config() -> dict[str, Any]:
             cfg[key] = value
     if cfg["provider"] in CATALOG and not cfg["model"]:
         cfg["model"] = CATALOG[cfg["provider"]]["model"]
-        cfg["model_flash"] = CATALOG[cfg["provider"]]["model_flash"]
+    # Single unified model across all stages (keep model_flash mirrored for compatibility).
+    cfg["model_flash"] = cfg["model"]
     if cfg["provider"] == "deepseek":
         cfg["timeout_s"] = max(float(cfg["timeout_s"]), 300.0)
     if cfg["auth_mode"] == "none":
@@ -259,6 +277,19 @@ def public_config() -> dict[str, Any]:
     }
 
 
+def _same_origin(url_a: str, url_b: str) -> bool:
+    pa, pb = urlparse(url_a.strip()), urlparse(url_b.strip())
+    if not pa.scheme or not pa.hostname or not pb.scheme or not pb.hostname:
+        return False
+    port_a = pa.port if pa.port is not None else (443 if pa.scheme.lower() == "https" else 80)
+    port_b = pb.port if pb.port is not None else (443 if pb.scheme.lower() == "https" else 80)
+    return (
+        pa.scheme.lower() == pb.scheme.lower()
+        and pa.hostname.lower() == pb.hostname.lower()
+        and port_a == port_b
+    )
+
+
 def save_config(payload: dict[str, Any]) -> dict[str, Any]:
     """Persist provider config, preserving the stored key when the UI sends a masked value."""
     path = config_path()
@@ -275,21 +306,33 @@ def save_config(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("base_url must start with http:// or https://")
 
     model = str(payload.get("model") or preset["model"]).strip()
-    model_flash = str(payload.get("model_flash") or preset["model_flash"]).strip()
-    if not model or not model_flash:
-        raise ValueError("model and model_flash are required")
+    if not model:
+        raise ValueError("model is required")
+    model_flash = model
 
     auth_mode = str(payload.get("auth_mode") or preset["auth_mode"]).strip()
     if auth_mode not in ("api_key", "auth_token", "none"):
         auth_mode = "api_key"
 
     raw_key = payload.get("api_key")
+    explicit_new_key = (
+        raw_key is not None
+        and str(raw_key).strip() != ""
+        and not str(raw_key).strip().startswith("••")
+    )
+    prev_url = str(current.get("base_url") or "")
+    prev_key = str(current.get("api_key") or "") if current.get("_source") == "file" else ""
+    origin_changed = bool(prev_url) and not _same_origin(prev_url, base_url)
     if payload.get("clear_key"):
         final_key = ""
-    elif raw_key is None or str(raw_key).strip() == "" or str(raw_key).strip().startswith("••"):
-        final_key = str(current.get("api_key") or "") if current.get("_source") == "file" else ""
-    else:
+    elif explicit_new_key:
         final_key = str(raw_key).strip()
+    elif origin_changed and prev_key and auth_mode != "none":
+        raise ValueError("changing base_url requires providing an explicit api_key")
+    elif origin_changed:
+        final_key = ""
+    else:
+        final_key = prev_key
 
     thinking = str(payload.get("thinking") or current.get("thinking") or ("off" if provider_id == "deepseek" else "on")).strip().lower()
     if thinking not in ("on", "off"):
@@ -329,13 +372,129 @@ def merge_for_test(override: dict[str, Any] | None = None) -> dict[str, Any]:
                 "model_flash", "timeout_s", "thinking", "reasoning_effort"):
         if override.get(key) not in (None, ""):
             merged[key] = override[key]
+    orig_base_url = str(cfg.get("base_url") or "")
     key = override.get("api_key")
-    if key and not str(key).startswith("••"):
+    explicit_new_key = bool(key and not str(key).startswith("••"))
+    if explicit_new_key:
         merged["api_key"] = str(key)
+    elif override.get("base_url") and orig_base_url and not _same_origin(orig_base_url, str(merged["base_url"])):
+        # Never forward a stored API key to an overridden base_url origin.
+        merged["api_key"] = ""
     preset = CATALOG.get(str(merged["provider"]), {})
     merged["protocol"] = merged.get("protocol") or preset.get("protocol", "openai")
     merged["timeout_s"] = float(merged.get("timeout_s") or 120)
+    merged["model_flash"] = merged.get("model") or preset.get("model", "")
     return merged
+
+
+def _parse_models_payload(payload: Any, default_owner: str = "") -> list[dict[str, str]]:
+    """Normalize OpenAI, Anthropic, Gemini, and Ollama model listing responses."""
+    raw_items: list[Any] = []
+    if isinstance(payload, list):
+        raw_items = payload
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("data"), list):
+            raw_items = payload["data"]
+        elif isinstance(payload.get("models"), list):
+            raw_items = payload["models"]
+    seen: set[str] = set()
+    models: list[dict[str, str]] = []
+    for item in raw_items:
+        model_id = ""
+        label = ""
+        owned_by = default_owner
+        if isinstance(item, str):
+            model_id = item.strip()
+            label = model_id
+        elif isinstance(item, dict):
+            raw_id = item.get("id") or item.get("name") or item.get("model") or ""
+            model_id = str(raw_id).strip()
+            if model_id.startswith("models/"):
+                model_id = model_id[len("models/"):]
+            label = str(item.get("display_name") or item.get("displayName") or model_id).strip() or model_id
+            owned_by = str(item.get("owned_by") or item.get("type") or default_owner).strip()
+        if not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        entry: dict[str, str] = {"id": model_id, "label": label}
+        if owned_by:
+            entry["owned_by"] = owned_by
+        models.append(entry)
+    models.sort(key=lambda m: m["id"].lower())
+    return models
+
+
+async def list_models(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Fetch the live model catalog from the configured provider."""
+    base_url = str(cfg.get("base_url") or "").strip()
+    if not base_url.startswith(("http://", "https://")):
+        raise ValueError("base_url must start with http:// or https://")
+    api_key = str(cfg.get("api_key") or "").strip()
+    auth_mode = str(cfg.get("auth_mode") or "api_key").strip()
+    protocol = str(cfg.get("protocol") or "openai").strip().lower()
+    provider_id = str(cfg.get("provider") or "openai_compatible").strip()
+    if not api_key and auth_mode != "none":
+        raise LLMError("missing api_key — enter your API key first to fetch the model catalog")
+
+    timeout_s = min(float(cfg.get("timeout_s") or 20.0), 20.0)
+    trimmed = base_url.rstrip("/")
+    headers: dict[str, str] = {"accept": "application/json"}
+    attempts: list[tuple[str, str]] = []
+
+    if protocol == "anthropic":
+        if auth_mode == "auth_token":
+            headers["authorization"] = f"Bearer {api_key}"
+        else:
+            headers["x-api-key"] = api_key
+        headers["anthropic-version"] = "2023-06-01"
+        url = f"{trimmed}/models?limit=100" if trimmed.endswith("/v1") else f"{trimmed}/v1/models?limit=100"
+        attempts.append((url, "anthropic"))
+    else:
+        if api_key:
+            headers["authorization"] = f"Bearer {api_key}"
+        elif auth_mode == "none":
+            headers["authorization"] = "Bearer ollama"
+        is_ollama = provider_id == "ollama" or ":11434" in trimmed
+        if is_ollama:
+            attempts.append((f"{trimmed}/models", "ollama"))
+            ollama_root = trimmed[:-3].rstrip("/") if trimmed.endswith("/v1") else trimmed
+            attempts.append((f"{ollama_root}/api/tags", "ollama"))
+        else:
+            attempts.append((f"{trimmed}/models", ""))
+            if not trimmed.endswith("/v1"):
+                attempts.append((f"{trimmed}/v1/models", ""))
+
+    last_err = "no model endpoint responded"
+    async with httpx.AsyncClient() as http:
+        for idx, (url, owner_hint) in enumerate(attempts):
+            try:
+                resp = await http.get(url, headers=headers, timeout=timeout_s)
+            except httpx.HTTPError as exc:
+                last_err = f"{type(exc).__name__}: {str(exc)[:200]}"
+                continue
+            if resp.status_code >= 400:
+                last_err = f"HTTP {resp.status_code}: {resp.text[:240]}"
+                # For Ollama fall back to /api/tags on any error; for OpenAI-compat only on 404.
+                if (provider_id == "ollama" or ":11434" in trimmed or resp.status_code == 404) and idx + 1 < len(attempts):
+                    continue
+                raise LLMError(last_err)
+            try:
+                data = resp.json()
+            except ValueError as exc:
+                last_err = f"invalid JSON from {url}: {exc}"
+                continue
+            models = _parse_models_payload(data, default_owner=owner_hint)
+            if models or idx + 1 >= len(attempts):
+                return {
+                    "ok": True,
+                    "provider": provider_id,
+                    "base_url": base_url,
+                    "count": len(models),
+                    "models": models,
+                    "source": "live",
+                }
+            last_err = f"no models returned from {url}"
+    raise LLMError(last_err)
 
 
 async def test_config(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -345,7 +504,7 @@ async def test_config(cfg: dict[str, Any]) -> dict[str, Any]:
     try:
         text, meta = await client.complete(
             [{"role": "user", "content": "Reply with exactly OK"}],
-            role="flash", max_tokens=20,
+            max_tokens=20,
         )
     finally:
         await client.aclose()
@@ -367,7 +526,7 @@ def build_chain(cfg: dict[str, Any]) -> list[Provider]:
         auth_mode=str(cfg["auth_mode"]),
         api_key=str(cfg["api_key"]),
         model=str(cfg["model"]),
-        model_flash=str(cfg["model_flash"]),
+        model_flash=str(cfg["model"]),
         timeout_s=float(cfg["timeout_s"]),
         reasoning_effort=cfg.get("reasoning_effort") or ("low" if cfg["provider"] == "deepseek" else None),
         thinking_disabled=cfg.get("thinking") == "off",
@@ -388,7 +547,7 @@ def build_chain(cfg: dict[str, Any]) -> list[Provider]:
                 auth_mode=spec["auth_mode"],
                 api_key=key,
                 model=spec["model"],
-                model_flash=spec["model_flash"],
+                model_flash=spec["model"],
                 timeout_s=float(cfg["timeout_s"]),
                 reasoning_effort=("low" if provider_id == "deepseek" else None),
                 thinking_disabled=(os.environ.get("CKA_LLM_THINKING", "off") == "off"
@@ -449,7 +608,8 @@ class LLMClient:
     ) -> tuple[str, dict[str, Any]]:
         errors: list[str] = []
         for provider in self.chain:
-            model = provider.model_flash if role == "flash" else provider.model
+            # Always use the single configured primary model across all roles/stages.
+            model = provider.model
             started = time.perf_counter()
             try:
                 text, usage = await self._call(
@@ -522,7 +682,20 @@ class LLMClient:
                 body["thinking"] = {"type": "disabled"}
 
         client = await self._client()
-        response = await client.post(url, headers=headers, json=body, timeout=provider.timeout_s)
+        response: httpx.Response | None = None
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                response = await client.post(url, headers=headers, json=body, timeout=provider.timeout_s)
+            except (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as exc:
+                if attempt < MAX_RETRIES:
+                    await asyncio.sleep(_retry_delay(attempt, None))
+                    continue
+                raise LLMError(f"{type(exc).__name__}: {str(exc)[:240]}") from exc
+            if response.status_code in RETRIABLE_STATUS_CODES and attempt < MAX_RETRIES:
+                await asyncio.sleep(_retry_delay(attempt, response.headers.get("retry-after")))
+                continue
+            break
+        assert response is not None
         if response.status_code >= 400:
             raise LLMError(f"HTTP {response.status_code}: {response.text[:300]}")
         data = response.json()

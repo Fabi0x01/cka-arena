@@ -9,7 +9,7 @@ CKA Arena uses the **KubeCraft v4** interface: a collapsible left navigation rai
 | **Overview** | `⌘1` / `⌥H` | Live 3-node cluster topology strip, CNCF exam blueprint table, today's 15-minute focus queue, certification gate, and quick launch actions |
 | **Curriculum** | `⌘2` | 6-module guided syllabus covering 40 topics with animated SVG diagrams, Split-Pane YAML Dissector, live guided sandboxes, drills, and quizzes |
 | **Exam Lab** | `⌘3` | Launchpad and split-pane exam cockpit with task prompt, Copy-Pills, Check -> Next loop, and embedded `k9s`-style PTY terminal |
-| **Progress** | `⌘4` | FSRS-4.5 spaced repetition, 71-archetype Skill Matrix, mock exam history, daily workout, and Go/No-Go readiness report |
+| **Progress** | `⌘4` | FSRS-style spaced repetition, 71-archetype Skill Matrix, mock exam history, daily workout, and Go/No-Go readiness report |
 | **Studio** | `⌘5` | Optional AI scenario generation pipeline, 5x3 bank coverage heatmap, bank inspector, reprobe/repair/polish tools, feedback, and retirement |
 | **Settings** | `⌘6` | AI provider configuration and connection test, lab health and addons, portable database backups, preferences, and clean reset (L2) |
 
@@ -54,7 +54,7 @@ Active sessions switch into **Exam Focus Mode**, replacing the rail with a topba
 - **Copy-Pills:** Every identifier wrapped in backticks is clickable — clicking copies the exact string and returns focus to the embedded terminal.
 - **Check (`⌘↵`):** Runs all deterministic checks against the live cluster. `PASS` / `FAIL` / `SKIP` / `ERROR` results open inline below the prompt without covering the terminal. Failure hints reveal progressively starting on the second failed attempt.
 - **Next (`⌘⇧↵`):** Unlocks at 100% `PASS` (or after confirming **Skip / Give up**). Advancing runs L0 cleanup for the current task and applies the next scenario's setup.
-- **Strict PSI mode:** Uses a slimmed-down exam shell profile without pre-exported `$do` / `$now` shortcuts.
+- **Strict exam shell:** Uses a slimmed-down exam shell profile without pre-exported `$do` / `$now` shortcuts.
 - **Post-Mortem / Speed Coach:** After finishing a task, inspects your local command history to highlight speed opportunities (such as `k`, `$do`, `$now`, and imperative commands).
 
 ### End-of-Session Cleanup (L0 / L1 / L2)
@@ -75,7 +75,7 @@ The matte charcoal `k9s`-style PTY terminal (`xterm.js`, vendored offline) runs 
 
 ## Progress & Readiness
 
-- **FSRS-4.5 spaced repetition:** Tracks stability, difficulty, lapses, reps, and mastery across **71 curriculum archetypes**.
+- **FSRS-style spaced repetition:** Tracks stability, difficulty, lapses, reps, and mastery across **71 curriculum archetypes** (uses the FSRS power-law forgetting curve with simplified CKA-tuned updates).
 - **Go/No-Go Certification Gate:** Combines coverage, accuracy, pacing, and mock exam performance into an actionable readiness verdict.
 - **Daily 15-Minute Workout:** Surfaces overdue reviews and high-leverage drills directly on Overview and Progress.
 
@@ -101,7 +101,9 @@ On Linux and WSL2, use `Ctrl` in place of `⌘` (and `Ctrl+Shift` when the termi
 
 ## Backups & CLI Utilities
 
-Your progress and question bank live in `data/cka_arena.db`. On a fresh clone, `./setup.sh` explicitly restores the clean, progress-free snapshot at `backups/cka_arena_backup.db` (**91 published scenarios**: 44 curated seeds + 47 verified labs, zero personal state, no API keys). On existing installs, `./setup.sh` runs `app.backup sync-bank` to import newly published scenarios without touching your progress.
+Your progress and question bank live in `data/cka_arena.db`. On a fresh clone, `./setup.sh` explicitly restores the clean, progress-free snapshot at `backups/cka_arena_backup.db` (**110 unique published scenarios**: 67 curated seeds + 43 bundled labs covering all 71 archetypes, zero personal state, no API keys). On existing installs, `./setup.sh` runs `app.backup sync-bank` to import newly published scenarios without touching your progress.
+
+Navigation supports URL hash deep-linking (`#overview`, `#curriculum`, `#curriculum/<topicId>`, `#exam`, `#progress[/skills|mocks]`, `#studio[/bank]`, `#settings`), so refreshing or bookmarking preserves your exact view and open lesson.
 
 ```bash
 # Portable backup snapshot commands

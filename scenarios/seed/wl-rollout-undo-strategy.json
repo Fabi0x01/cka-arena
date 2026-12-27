@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-rollout-undo-strategy",
+  "title": "Rollback Deployment and Harden RollingUpdate Strategy",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["Deployment", "rollout undo", "rollingUpdate", "maxSurge", "maxUnavailable"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "A recent image update to Deployment `portal` (`2` replicas) in namespace `cka-rollout` stalled the rollout.\n\nPerform the following tasks:\n1. Undo Deployment `portal` back to the last healthy revision (`nginx:1.27-alpine`) and update `spec.strategy.rollingUpdate` to `maxSurge: 1`, `maxUnavailable: 0`.\n2. Confirm Deployment `portal` reports `2` ready replicas with image `nginx:1.27-alpine`.",
+  "copy_tokens": ["cka-rollout", "portal", "rollout undo", "maxUnavailable", "maxSurge"],
+  "docs_links": [
+    {"label": "Deployments", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"}
+  ],
+  "hints": [
+    "Run `kubectl -n cka-rollout rollout history deploy/portal` then `kubectl -n cka-rollout rollout undo deploy/portal`.",
+    "Patch `spec.strategy.rollingUpdate` with `{\"maxSurge\": 1, \"maxUnavailable\": 0}`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-rollout rollout undo deployment/portal",
+    "k -n cka-rollout rollout status deployment/portal"
+  ],
+  "setup": {
+    "namespaces": ["cka-rollout"],
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-rollout create deployment portal --image=nginx:1.27-alpine --replicas=2",
+      "kubectl -n cka-rollout patch deployment portal --type=strategic -p '{\"spec\":{\"strategy\":{\"type\":\"RollingUpdate\",\"rollingUpdate\":{\"maxSurge\":1,\"maxUnavailable\":1}}}}'",
+      "kubectl -n cka-rollout set image deployment/portal nginx=nginx:1.27-broken"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-rollout",
+      "description": "Deployment `portal` has 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-rollout", "name": "portal", "min_ready_replicas": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-image",
+      "description": "Deployment image is rolled back to `nginx:1.27-alpine`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "portal", "namespace": "cka-rollout", "jsonpath": "{.spec.template.spec.containers[0].image}", "operator": "equals", "expected": "nginx:1.27-alpine"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-max-unavail",
+      "description": "`rollingUpdate.maxUnavailable` is `0`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "portal", "namespace": "cka-rollout", "jsonpath": "{.spec.strategy.rollingUpdate.maxUnavailable}", "operator": "equals_int", "expected": 0},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-max-surge",
+      "description": "`rollingUpdate.maxSurge` is `1`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "portal", "namespace": "cka-rollout", "jsonpath": "{.spec.strategy.rollingUpdate.maxSurge}", "operator": "equals_int", "expected": 1},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-rollout rollout undo deployment/portal",
+      "kubectl -n cka-rollout patch deployment portal --type=strategic -p '{\"spec\":{\"strategy\":{\"rollingUpdate\":{\"maxSurge\":1,\"maxUnavailable\":0}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-rollout"]
+  },
+  "reference_solution": "Run `kubectl -n cka-rollout rollout undo deployment/portal` and patch `spec.strategy.rollingUpdate` to `maxSurge: 1`, `maxUnavailable: 0`.",
+  "destructive": false,
+  "archetype_id": "wl-rollout-undo-strategy",
+  "context_command": "kubectl config use-context cka"
+}

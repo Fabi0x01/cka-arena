@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-pvc-pending-storageclass",
+  "title": "Fix Pending PVC Referencing Missing StorageClass",
+  "domain": "Troubleshooting",
+  "subtopics": ["PersistentVolumeClaim", "StorageClass", "Pending", "local-path"],
+  "difficulty": "exam_standard",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Deployment `store-app` in namespace `cka-pvc-sc` is stuck Pending and cannot mount its data volume `store-data`.\n\nPerform the following tasks:\n1. Inspect PVC `store-data` events and available StorageClasses in the cluster.\n2. Recreate PVC `store-data` in namespace `cka-pvc-sc` requesting `100Mi` with `ReadWriteOnce` and `storageClassName: local-path`.\n3. Confirm PVC `store-data` is `Bound` and Deployment `store-app` rolls out with `1` ready replica.",
+  "copy_tokens": ["cka-pvc-sc", "store-app", "store-data", "local-path"],
+  "docs_links": [
+    {"label": "Persistent Volumes", "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"}
+  ],
+  "hints": [
+    "Run `kubectl -n cka-pvc-sc describe pvc store-data` and `kubectl get sc` to spot the nonexistent StorageClass.",
+    "`spec.storageClassName` on a PVC is immutable: delete `pvc/store-data` and recreate it with `storageClassName: local-path`."
+  ],
+  "fast_solution_commands": [
+    "k get sc",
+    "k -n cka-pvc-sc delete pvc store-data",
+    "k -n cka-pvc-sc rollout status deploy/store-app"
+  ],
+  "setup": {
+    "namespaces": ["cka-pvc-sc"],
+    "manifests": [
+      "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: store-data\n  namespace: cka-pvc-sc\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: fast-nvme\n  resources:\n    requests:\n      storage: 100Mi\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: store-app\n  namespace: cka-pvc-sc\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: store-app\n  template:\n    metadata:\n      labels:\n        app: store-app\n    spec:\n      volumes:\n      - name: data\n        persistentVolumeClaim:\n          claimName: store-data\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        volumeMounts:\n        - name: data\n          mountPath: /usr/share/nginx/html\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-pvc-bound",
+      "description": "PVC `store-data` is Bound",
+      "type": "pvc_bound",
+      "params": {"namespace": "cka-pvc-sc", "name": "store-data"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-pvc-sc",
+      "description": "PVC `store-data` uses `storageClassName: local-path`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "pvc", "name": "store-data", "namespace": "cka-pvc-sc", "jsonpath": "{.spec.storageClassName}", "operator": "equals", "expected": "local-path"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-deploy-ready",
+      "description": "Deployment `store-app` has 1 ready replica",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-pvc-sc", "name": "store-app", "min_ready_replicas": 1},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: store-data\n  namespace: cka-pvc-sc\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: local-path\n  resources:\n    requests:\n      storage: 100Mi\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: store-app\n  namespace: cka-pvc-sc\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: store-app\n  template:\n    metadata:\n      labels:\n        app: store-app\n    spec:\n      volumes:\n      - name: data\n        persistentVolumeClaim:\n          claimName: store-data\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        volumeMounts:\n        - name: data\n          mountPath: /usr/share/nginx/html\n"
+    ],
+    "commands": [
+      "kubectl -n cka-pvc-sc delete deployment store-app --ignore-not-found --wait=true",
+      "kubectl -n cka-pvc-sc delete pvc store-data --ignore-not-found --wait=true"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-pvc-sc"]
+  },
+  "reference_solution": "Delete PVC `store-data` (since `storageClassName` is immutable) and recreate it with `storageClassName: local-path` so `store-app` binds and starts.",
+  "destructive": false,
+  "archetype_id": "ts-pvc-pending-storageclass",
+  "context_command": "kubectl config use-context cka"
+}

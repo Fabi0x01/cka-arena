@@ -4,7 +4,7 @@
   "title": "Diagnose Broken Worker Registration",
   "domain": "Troubleshooting",
   "subtopics": ["kubelet", "kubelet.conf", "NotReady", "systemd"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 8,
   "estimated_minutes": 7,
   "prompt": "Worker node `node01` is reporting `NotReady` even though the host is reachable and container runtime is running.\n\nPerform the following tasks:\n1. SSH to `node01` and inspect node daemon logs (`journalctl -u kubelet -n 50 --no-pager`).\n2. Fix the broken API server connection configuration in `/etc/kubernetes/kubelet.conf` and restart the kubelet service.\n3. Verify `node01` transitions back to `Ready=True`.",

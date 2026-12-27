@@ -139,6 +139,6 @@ def test_static_lesson_modal_assets_and_version_consistency() -> None:
     for js_path in sorted((REPO_ROOT / "static" / "js").glob("*.js")):
         txt = js_path.read_text()
         assert "?v=7.0" not in txt, js_path.name
-        for m in re.finditer(r'from\s+["\']\.\/([^"\'?]+)\?v=7\.1["\']', txt):
+        for m in re.finditer(r'from\s+["\']\.\/([^"\'?]+)(?:\?v=[^"\']+)?["\']', txt):
             target = REPO_ROOT / "static" / "js" / m.group(1)
             assert target.is_file(), f"missing JS import target {target} in {js_path.name}"

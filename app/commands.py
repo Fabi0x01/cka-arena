@@ -86,20 +86,44 @@ def _translate_kubectl_node_tokens(tokens: list[str]) -> list[str]:
 
 async def run_tool_command(raw: str, *, timeout: float = 120) -> ProcResult:
     try:
-        tokens = [resolve_asset_token(t) for t in shlex.split(raw)]
+        tokens = shlex.split(raw)
     except ValueError as exc:
         raise CommandRejected(f"invalid command quoting: {exc}") from exc
     if not tokens:
         raise CommandRejected("empty command")
+
+    # Safe stdout redirection (> / >>) strictly limited to /tmp or ~/.cka-arena/scratch (no shell).
+    redirect_path: Path | None = None
+    redirect_mode = "w"
+    if len(tokens) >= 3 and tokens[-2] in (">", ">>"):
+        target_raw = tokens[-1]
+        redirect_mode = "a" if tokens[-2] == ">>" else "w"
+        tokens = tokens[:-2]
+        allowed_roots = (Path("/tmp").resolve(), config.SCRATCH_ROOT.resolve())
+        try:
+            candidate = Path(target_raw).resolve()
+        except OSError as exc:
+            raise CommandRejected(f"invalid redirect target: {target_raw}") from exc
+        if not any(candidate.is_relative_to(root) for root in allowed_roots):
+            raise CommandRejected(f"redirect target outside allowed roots: {target_raw}")
+        redirect_path = candidate
+
+    tokens = [resolve_asset_token(t) for t in tokens]
     tool = tokens[0]
     if tool not in ALLOWED_TOOLS:
         raise CommandRejected(f"disallowed tool: {tool} (use {'/'.join(ALLOWED_TOOLS)})")
     if tool == "kubectl":
         tokens = _translate_kubectl_node_tokens(tokens)
-        return await cluster.kubectl(tokens[1:], timeout=timeout)
-    # helm/network: always use the dedicated kubeconfig — never ~/.kube/config
-    env = {**os.environ, "KUBECONFIG": str(config.KUBECONFIG_PATH)}
-    return await run_local(tokens, timeout=timeout, env=env)
+        res = await cluster.kubectl(tokens[1:], timeout=timeout)
+    else:
+        # helm/network: always use the dedicated kubeconfig — never ~/.kube/config
+        env = {**os.environ, "KUBECONFIG": str(config.KUBECONFIG_PATH)}
+        res = await run_local(tokens, timeout=timeout, env=env)
+    if redirect_path is not None and res.ok:
+        redirect_path.parent.mkdir(parents=True, exist_ok=True)
+        with redirect_path.open(redirect_mode, encoding="utf-8") as fh:
+            fh.write(res.out)
+    return res
 
 
 def tool_allowed(raw: str) -> bool:

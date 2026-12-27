@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/static/css/tokens.css?v=12.0">
   <link rel="stylesheet" href="/static/css/base.css?v=12.0">
   <link rel="stylesheet" href="/static/css/layout.css?v=12.0">
-  <link rel="stylesheet" href="/static/css/components.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/components.css?v=12.1">
   <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
   <link rel="stylesheet" href="/static/css/views.css?v=12.0">
 </head>
@@ -635,7 +635,7 @@
                   <span>Difficulty</span>
                   <select class="input" id="gen-difficulty">
                     <option value="exam_standard">Exam Standard</option>
-                    <option value="killer_hardcore">Killer.sh Hardcore</option>
+                    <option value="hardcore">Hardcore</option>
                     <option value="boss_fight">Boss Fight</option>
                   </select>
                 </div>
@@ -792,19 +792,22 @@
                   <input type="checkbox" id="llm-clear-key"> Clear stored key
                 </label>
               </div>
-              <div class="field-row">
-                <label class="field"><span>Model</span><select class="input" id="llm-model"></select></label>
-                <label class="field"><span>Fast model (flash)</span><select class="input" id="llm-model-flash"></select></label>
+              <div class="field">
+                <span>Model</span>
+                <div class="model-picker-row">
+                  <input class="input mono" id="llm-model" autocomplete="off" placeholder="e.g. deepseek-v4-pro or pick from catalog">
+                  <button type="button" class="btn" id="btn-llm-catalog">Model catalog</button>
+                </div>
               </div>
               <div class="field-row">
-                <label class="field">
-                  <span>Custom model override (optional)</span>
-                  <input class="input" id="llm-model-custom" placeholder="e.g. qwen2.5-coder:14b">
-                </label>
                 <label class="field">
                   <span>Timeout (seconds)</span>
                   <input class="input" id="llm-timeout" type="number" min="5" max="600">
                 </label>
+                <div class="field">
+                  <span>Active scope</span>
+                  <div class="field-hint">Used across all generation, review, repair, blind-verify, and hint stages.</div>
+                </div>
               </div>
               <div class="pill-row">
                 <button type="button" class="btn primary" id="btn-llm-save">Save provider</button>
@@ -847,7 +850,7 @@
 </div>
 
 <!-- Command Palette (⌘K) -->
-<dialog id="command-palette" class="palette-dialog" closedby="any">
+<dialog id="command-palette" class="palette-dialog" aria-label="Command palette" closedby="any">
   <div class="palette-search-wrap">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     <input class="palette-input" id="palette-input" placeholder="Jump to view, drill, SSH node, or cluster action…" autocomplete="off">
@@ -862,7 +865,7 @@
 </dialog>
 
 <!-- Practice Modal -->
-<dialog id="practice-modal" closedby="any">
+<dialog id="practice-modal" aria-label="Configure practice session" closedby="any">
   <div class="dialog-head">
     <h2>Configure practice session</h2>
     <p class="sub">Drawn by official CNCF CKA exam weights (Troubleshooting 30, Cluster Arch 25, Services &amp; Networking 20, Workloads 15, Storage 10).</p>
@@ -893,13 +896,13 @@
       <select class="input" id="practice-difficulty">
         <option value="">All difficulties</option>
         <option value="exam_standard">Exam Standard</option>
-        <option value="killer_hardcore">Killer.sh Hardcore</option>
+        <option value="hardcore">Hardcore</option>
         <option value="boss_fight">Boss Fight</option>
       </select>
     </div>
     <div class="field">
       <div class="choice-row">
-        <label class="choice"><input type="checkbox" id="practice-strict-psi"> Strict PSI shell (no k / $do / $now aliases)</label>
+        <label class="choice"><input type="checkbox" id="practice-strict-psi"> Strict exam shell (no k / $do / $now aliases)</label>
         <label class="choice"><input type="checkbox" id="practice-allow-destructive"> Include destructive labs (etcd restore / static pod / drain)</label>
       </div>
     </div>
@@ -914,7 +917,7 @@
 </dialog>
 
 <!-- Session Finish / Grade Modal -->
-<dialog id="end-modal" class="dialog-wide">
+<dialog id="end-modal" class="dialog-wide" aria-labelledby="end-title">
   <div class="dialog-head">
     <h2 id="end-title">Session complete</h2>
     <p class="sub" id="end-sub">Choose cluster cleanup mode.</p>
@@ -938,7 +941,7 @@
 </dialog>
 
 <!-- Post-Mock Detailed Exam Review Modal -->
-<dialog id="review-modal" class="dialog-wide" closedby="any">
+<dialog id="review-modal" class="dialog-wide" aria-label="Detailed exam review" closedby="any">
   <div class="dialog-head">
     <h2>Detailed exam review</h2>
     <p class="sub" id="review-sub">Per-task check results, context verification, Speed Coach, and reference solutions.</p>
@@ -952,7 +955,7 @@
 </dialog>
 
 <!-- Shortcuts Cheat-Sheet Modal -->
-<dialog id="shortcuts-modal" class="dialog-narrow" closedby="any">
+<dialog id="shortcuts-modal" class="dialog-narrow" aria-label="Keyboard shortcuts" closedby="any">
   <div class="dialog-head">
     <h2>Keyboard shortcuts</h2>
     <p class="sub">Bindings active across CKA Arena.</p>
@@ -986,7 +989,7 @@
 </dialog>
 
 <!-- Speed Recall Blitz / FSRS Modal -->
-<dialog id="study-drill-modal" closedby="any">
+<dialog id="study-drill-modal" aria-labelledby="study-drill-title" closedby="any">
   <div class="dialog-head">
     <div class="study-drill-head">
       <h2 id="study-drill-title">FSRS active drills</h2>
@@ -1003,7 +1006,7 @@
 </dialog>
 
 <!-- Report / Retire Feedback Modal -->
-<dialog id="report-modal" class="dialog-narrow" closedby="any">
+<dialog id="report-modal" class="dialog-narrow" aria-label="Report and retire question" closedby="any">
   <div class="dialog-head">
     <h2>Report and retire question</h2>
     <p class="sub">Retires this question from draws and records feedback for future generation.</p>
@@ -1032,7 +1035,7 @@
 </dialog>
 
 <!-- Confirmation Modal -->
-<dialog id="confirm-modal" class="dialog-narrow" closedby="any">
+<dialog id="confirm-modal" class="dialog-narrow" aria-labelledby="confirm-title" closedby="any">
   <div class="dialog-head">
     <h2 id="confirm-title">Confirm</h2>
     <p class="sub" id="confirm-text"></p>
@@ -1044,7 +1047,7 @@
 </dialog>
 
 <!-- Study Mode Contextual Lesson Modal -->
-<dialog id="workspace-lesson-modal" class="dialog-wide lesson-dialog" closedby="any">
+<dialog id="workspace-lesson-modal" class="dialog-wide lesson-dialog" aria-labelledby="lesson-modal-title" closedby="any">
   <div class="dialog-head lesson-modal-head">
     <div class="lesson-modal-top">
       <div class="lesson-modal-title-wrap">
@@ -1067,7 +1070,7 @@
 </dialog>
 
 <!-- Study Mode Live Network Topology Visualizer Modal -->
-<dialog id="workspace-topology-modal" class="dialog-wide topology-dialog" closedby="any">
+<dialog id="workspace-topology-modal" class="dialog-wide topology-dialog" aria-label="Live network topology" closedby="any">
   <div class="dialog-head topo-modal-head">
     <div class="lesson-modal-top">
       <div class="lesson-modal-title-wrap">
@@ -1096,11 +1099,34 @@
   </div>
 </dialog>
 
+<!-- Live Provider Model Catalog Modal -->
+<dialog id="llm-catalog-modal" class="palette-dialog" aria-label="Provider model catalog" closedby="any">
+  <div class="dialog-head">
+    <div class="lesson-modal-top">
+      <div>
+        <h2>Provider model catalog</h2>
+        <p class="sub" id="llm-catalog-sub">Fetching available models from your configured provider…</p>
+      </div>
+      <button type="button" class="btn sm ghost" id="llm-catalog-close" title="Close">Close</button>
+    </div>
+  </div>
+  <div class="palette-search-wrap">
+    <input class="palette-input" id="llm-catalog-search" placeholder="Filter models by ID or owner…" autocomplete="off">
+    <button type="button" class="btn sm" id="llm-catalog-refresh">Refresh</button>
+  </div>
+  <div id="llm-catalog-error" class="catalog-error" hidden></div>
+  <div class="palette-list" id="llm-catalog-list"></div>
+  <div class="palette-foot">
+    <span id="llm-catalog-count">0 models</span>
+    <span>Click any model to select it</span>
+  </div>
+</dialog>
+
 <div class="anchored-menu" id="power-menu" popover="auto"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
-<script type="module" src="/static/js/app.js?v=12.0"></script>
+<script type="module" src="/static/js/app.js?v=12.1"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # Authoring Scenarios
 
-CKA Arena ships **44 curated seed scenarios** in `scenarios/seed/` (plus shared Helm/Kustomize fixtures in `scenarios/seed/assets/`). Contributing a new scenario is one of the highest-impact ways to improve the project.
+CKA Arena ships **67 curated seed scenarios** in `scenarios/seed/` (covering all 71 curriculum archetypes, plus shared Helm/Kustomize fixtures in `scenarios/seed/assets/`). Contributing a new scenario is one of the highest-impact ways to improve the project.
 
 Current seed bank breakdown:
 
@@ -12,7 +12,7 @@ Current seed bank breakdown:
 | Workloads & Scheduling | 15% | 8 |
 | Storage | 10% | 5 |
 
-By difficulty: `25` `exam_standard`, `18` `killer_hardcore`, `1` `boss_fight` (`6` marked `destructive: true`).
+By difficulty: `25` `exam_standard`, `18` `hardcore`, `1` `boss_fight` (`6` marked `destructive: true`). Legacy `killer_hardcore` values are normalized automatically to `hardcore`.
 
 ## `ScenarioEnvelope v1.2` JSON Contract
 
@@ -27,7 +27,7 @@ Abbreviated example based on `scenarios/seed/sn-networkpolicy-dns.json`:
   "title": "Allow Selected Traffic Through Default Deny",
   "domain": "Services & Networking",
   "subtopics": ["NetworkPolicy", "egress", "DNS", "default-deny"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 6,
   "context_command": "kubectl config use-context cka",
@@ -99,7 +99,7 @@ Abbreviated example based on `scenarios/seed/sn-networkpolicy-dns.json`:
 
 ## Exam Prompt Format
 
-Follow the neutral, imperative anatomy of real CKA exams (`killer.sh` / PSI Bridge):
+Follow the neutral, imperative anatomy of real CKA exams:
 
 ```text
 Fix Node & Scale Deployment
@@ -145,7 +145,7 @@ All checks are deterministic and grade **resulting cluster/node state**, never t
 
 ## Difficulty Rubric
 
-| Axis | `exam_standard` | `killer_hardcore` | `boss_fight` |
+| Axis | `exam_standard` | `hardcore` | `boss_fight` |
 | :--- | :--- | :--- | :--- |
 | Prompt requirements | 1–2 | 3–4 | 4–6 |
 | Resource kinds (setup + solution) | 0–2 | >= 2 | >= 3 + node infra |
@@ -178,7 +178,7 @@ All scenarios must pass `app/pipeline/gates.py`:
    ```bash
    uv run python -m app.seed validate <your-id>
    ```
-4. To refresh the out-of-the-box 91-scenario snapshot shipped to new users (`backups/cka_arena_backup.db`, scrubbed of all personal state and usage counters), run:
+4. To refresh the out-of-the-box snapshot shipped to new users (`backups/cka_arena_backup.db`, scrubbed of all personal state, duplicates, and usage counters), run:
    ```bash
    uv run python -m app.backup create --published-only
    ```

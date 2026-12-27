@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-podsecurity-admission",
+  "title": "Enforce Restricted Pod Security Admission on Namespace",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["PodSecurity", "Admission", "securityContext", "restricted"],
+  "difficulty": "hardcore",
+  "weight": 6,
+  "estimated_minutes": 5,
+  "prompt": "Namespace `cka-psa` currently lacks Pod Security Admission enforcement, and Deployment `secure-worker` runs with default privileges.\n\nPerform the following tasks:\n1. Label namespace `cka-psa` with `pod-security.kubernetes.io/enforce=restricted`.\n2. Update Deployment `secure-worker` in namespace `cka-psa` with a restricted-compliant `securityContext`: `runAsNonRoot: true`, `runAsUser: 1000`, `allowPrivilegeEscalation: false`, `capabilities.drop: [\"ALL\"]`, and `seccompProfile.type: RuntimeDefault`.\n3. Confirm Deployment `secure-worker` rolls out with `1` ready replica under enforcement.",
+  "copy_tokens": ["cka-psa", "pod-security.kubernetes.io/enforce=restricted", "secure-worker", "RuntimeDefault"],
+  "docs_links": [
+    {"label": "Pod Security Admission", "url": "https://kubernetes.io/docs/concepts/security/pod-security-admission/"}
+  ],
+  "hints": [
+    "Run `kubectl label ns cka-psa pod-security.kubernetes.io/enforce=restricted --overwrite`.",
+    "Set pod-level `runAsNonRoot: true`, `runAsUser: 1000`, and `seccompProfile.type: RuntimeDefault`, plus container-level `allowPrivilegeEscalation: false` and `capabilities.drop: [\"ALL\"]`."
+  ],
+  "fast_solution_commands": [
+    "k label ns cka-psa pod-security.kubernetes.io/enforce=restricted --overwrite",
+    "k -n cka-psa rollout status deploy/secure-worker"
+  ],
+  "setup": {
+    "namespaces": ["cka-psa"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: secure-worker\n  namespace: cka-psa\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: secure-worker\n  template:\n    metadata:\n      labels:\n        app: secure-worker\n    spec:\n      containers:\n      - name: worker\n        image: busybox:1.36\n        command: [\"sh\", \"-c\", \"sleep 3600\"]\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-psa-label",
+      "description": "Namespace `cka-psa` enforces `restricted` Pod Security Admission",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "namespace", "name": "cka-psa", "jsonpath": "{.metadata.labels['pod-security\\.kubernetes\\.io/enforce']}", "operator": "equals", "expected": "restricted"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-deploy-ready",
+      "description": "Deployment `secure-worker` is rolled out and ready",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-psa", "name": "secure-worker", "min_ready_replicas": 1},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-nonroot",
+      "description": "Pod sets `runAsNonRoot: true`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "secure-worker", "namespace": "cka-psa", "jsonpath": "{.spec.template.spec.securityContext.runAsNonRoot}", "operator": "equals", "expected": "true"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-no-priv-esc",
+      "description": "Container sets `allowPrivilegeEscalation: false`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "secure-worker", "namespace": "cka-psa", "jsonpath": "{.spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation}", "operator": "equals", "expected": "false"},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl label namespace cka-psa pod-security.kubernetes.io/enforce=restricted --overwrite",
+      "kubectl -n cka-psa patch deployment secure-worker --type=strategic -p '{\"spec\":{\"template\":{\"spec\":{\"securityContext\":{\"runAsNonRoot\":true,\"runAsUser\":1000,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"containers\":[{\"name\":\"worker\",\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]}}}]}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-psa"]
+  },
+  "reference_solution": "Label namespace `cka-psa` with `pod-security.kubernetes.io/enforce=restricted` and patch `secure-worker` with restricted `securityContext` settings (`runAsNonRoot`, `runAsUser: 1000`, `seccompProfile: RuntimeDefault`, `allowPrivilegeEscalation: false`, `capabilities.drop: [\"ALL\"]`).",
+  "destructive": false,
+  "archetype_id": "ca-podsecurity-admission",
+  "context_command": "kubectl config use-context cka"
+}

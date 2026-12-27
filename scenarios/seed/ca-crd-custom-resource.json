@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-crd-custom-resource",
+  "title": "Create a Valid Custom Resource for a CRD",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["CRD", "CustomResourceDefinition", "extensibility"],
+  "difficulty": "hardcore",
+  "weight": 6,
+  "estimated_minutes": 4,
+  "prompt": "A CustomResourceDefinition `backups.cka-crd.cka-arena.io` (`kind: Backup`, namespaced, `v1`) is installed in the cluster for namespace `cka-crd`.\n\nPerform the following tasks:\n1. Inspect the OpenAPI schema of CRD `backups.cka-crd.cka-arena.io` to identify required `spec` fields.\n2. Create a `Backup` custom resource named `nightly-backup` in namespace `cka-crd` with `spec.schedule: \"0 2 * * *\"` and `spec.retention: 7`.\n3. Confirm `nightly-backup` exists and passes schema validation.",
+  "copy_tokens": ["backups.cka-crd.cka-arena.io", "cka-crd", "nightly-backup", "0 2 * * *"],
+  "docs_links": [
+    {"label": "Extend the Kubernetes API with CustomResourceDefinitions", "url": "https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/"}
+  ],
+  "hints": [
+    "Inspect the CRD schema with `kubectl get crd backups.cka-crd.cka-arena.io -o yaml`.",
+    "Apply a `Backup` manifest with `apiVersion: cka-crd.cka-arena.io/v1`, `kind: Backup`, `spec.schedule: \"0 2 * * *\"`, and integer `spec.retention: 7`."
+  ],
+  "fast_solution_commands": [
+    "k get crd backups.cka-crd.cka-arena.io -o yaml",
+    "k -n cka-crd get backups"
+  ],
+  "setup": {
+    "namespaces": ["cka-crd"],
+    "manifests": [
+      "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: backups.cka-crd.cka-arena.io\nspec:\n  group: cka-crd.cka-arena.io\n  scope: Namespaced\n  names:\n    plural: backups\n    singular: backup\n    kind: Backup\n    shortNames:\n    - bkp\n  versions:\n  - name: v1\n    served: true\n    storage: true\n    schema:\n      openAPIV3Schema:\n        type: object\n        required: [spec]\n        properties:\n          spec:\n            type: object\n            required: [schedule, retention]\n            properties:\n              schedule:\n                type: string\n              retention:\n                type: integer\n                minimum: 1\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-crd-exists",
+      "description": "CRD `backups.cka-crd.cka-arena.io` exists",
+      "type": "kubectl_resource_exists",
+      "params": {"kind": "crd", "name": "backups.cka-crd.cka-arena.io"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-cr-exists",
+      "description": "Custom resource `nightly-backup` exists in `cka-crd`",
+      "type": "kubectl_resource_exists",
+      "params": {"kind": "backups.cka-crd.cka-arena.io", "name": "nightly-backup", "namespace": "cka-crd"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-cr-retention",
+      "description": "`nightly-backup` sets `spec.retention` to `7`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "backups.cka-crd.cka-arena.io", "name": "nightly-backup", "namespace": "cka-crd", "jsonpath": "{.spec.retention}", "operator": "equals_int", "expected": 7},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-cr-schedule",
+      "description": "`nightly-backup` sets `spec.schedule` to `0 2 * * *`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "backups.cka-crd.cka-arena.io", "name": "nightly-backup", "namespace": "cka-crd", "jsonpath": "{.spec.schedule}", "operator": "equals", "expected": "0 2 * * *"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: cka-crd.cka-arena.io/v1\nkind: Backup\nmetadata:\n  name: nightly-backup\n  namespace: cka-crd\nspec:\n  schedule: \"0 2 * * *\"\n  retention: 7\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-crd"],
+    "commands": [
+      "kubectl delete crd backups.cka-crd.cka-arena.io --ignore-not-found"
+    ]
+  },
+  "reference_solution": "Create `Backup` (`cka-crd.cka-arena.io/v1`) named `nightly-backup` in namespace `cka-crd` with `spec.schedule: \"0 2 * * *\"` and `spec.retention: 7`.",
+  "destructive": false,
+  "archetype_id": "ca-crd-custom-resource",
+  "context_command": "kubectl config use-context cka"
+}

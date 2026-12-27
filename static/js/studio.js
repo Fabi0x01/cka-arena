@@ -9,8 +9,8 @@ const DOMAINS = [
   "Workloads & Scheduling",
   "Storage",
 ];
-const DIFF_LABEL = { exam_standard: "Exam Standard", killer_hardcore: "Killer.sh Hardcore", boss_fight: "Boss Fight" };
-const DIFFS = ["exam_standard", "killer_hardcore", "boss_fight"];
+const DIFF_LABEL = { exam_standard: "Exam Standard", hardcore: "Hardcore", boss_fight: "Boss Fight" };
+const DIFFS = ["exam_standard", "hardcore", "boss_fight"];
 const STAGES = [
   { id: "A", label: "Plan" },
   { id: "B", label: "Build" },
@@ -104,17 +104,19 @@ function snapshotToJob(snap) {
   };
 }
 
-export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace, getActiveSession, onEndActiveSession }) {
+export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace, getActiveSession, onEndActiveSession, onTabChange }) {
   let job = null;
   let tickTimer = null;
   let logEntries = [];
   let previewed = null;
 
   function setStudioTab(name) {
-    el("studio-tab-pipeline")?.classList.toggle("on", name === "pipeline");
-    el("studio-tab-bank")?.classList.toggle("on", name === "bank");
-    if (el("studio-pane-pipeline")) el("studio-pane-pipeline").hidden = name !== "pipeline";
-    if (el("studio-pane-bank")) el("studio-pane-bank").hidden = name !== "bank";
+    const valid = name === "bank" ? "bank" : "pipeline";
+    el("studio-tab-pipeline")?.classList.toggle("on", valid === "pipeline");
+    el("studio-tab-bank")?.classList.toggle("on", valid === "bank");
+    if (el("studio-pane-pipeline")) el("studio-pane-pipeline").hidden = valid !== "pipeline";
+    if (el("studio-pane-bank")) el("studio-pane-bank").hidden = valid !== "bank";
+    onTabChange?.(valid);
   }
 
   el("studio-tab-pipeline")?.addEventListener("click", () => setStudioTab("pipeline"));
@@ -932,5 +934,5 @@ export function initStudio({ bus, onSessionStarted, onBankChanged, openWorkspace
 
   domainChoices(el("gen-domains"));
   countChoices(el("gen-count"), [1, 3, 5], 3);
-  return { refreshCoverage, openPractice, recoverJob };
+  return { refreshCoverage, openPractice, recoverJob, openTab: setStudioTab };
 }

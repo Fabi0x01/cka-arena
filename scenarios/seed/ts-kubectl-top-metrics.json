@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ts-kubectl-top-metrics",
+  "title": "Capture Node and Pod Resource Usage with kubectl top",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["kubectl top", "metrics-server", "resources", "monitoring"],
+  "difficulty": "exam_standard",
+  "weight": 4,
+  "estimated_minutes": 4,
+  "prompt": "The operations team needs a live resource utilization snapshot from `metrics-server` before scheduling additional workloads.\n\nPerform the following tasks:\n1. Query cluster node CPU and memory metrics sorted by memory and write the headerless output to `/tmp/cka-top-nodes.txt`.\n2. Query `kube-system` pod CPU and memory metrics sorted by memory and write the headerless output to `/tmp/cka-top-pods.txt`.\n3. Confirm both files include live memory usage values reported in `Mi`.",
+  "copy_tokens": ["/tmp/cka-top-nodes.txt", "/tmp/cka-top-pods.txt", "kube-system", "--sort-by=memory"],
+  "docs_links": [
+    {"label": "Tools for Monitoring Resources", "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/"}
+  ],
+  "hints": [
+    "Use `kubectl top nodes --sort-by=memory --no-headers > /tmp/cka-top-nodes.txt`.",
+    "Use `kubectl top pods -n kube-system --sort-by=memory --no-headers > /tmp/cka-top-pods.txt`."
+  ],
+  "fast_solution_commands": [
+    "k top nodes --sort-by=memory --no-headers > /tmp/cka-top-nodes.txt",
+    "k top pods -n kube-system --sort-by=memory --no-headers > /tmp/cka-top-pods.txt"
+  ],
+  "setup": {
+    "namespaces": [],
+    "manifests": []
+  },
+  "checks": [
+    {
+      "id": "chk-top-nodes",
+      "description": "`/tmp/cka-top-nodes.txt` contains all 3 cluster nodes with `Mi` memory values",
+      "type": "host_file_contains",
+      "params": {"location": "host", "path": "/tmp/cka-top-nodes.txt", "regex_patterns": ["controlplane", "node01", "node02", "Mi"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-top-pods",
+      "description": "`/tmp/cka-top-pods.txt` contains `kube-system` pod metrics in `Mi`",
+      "type": "host_file_contains",
+      "params": {"location": "host", "path": "/tmp/cka-top-pods.txt", "regex_patterns": ["coredns", "etcd", "Mi"]},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl top nodes --sort-by=memory --no-headers > /tmp/cka-top-nodes.txt",
+      "kubectl top pods -n kube-system --sort-by=memory --no-headers > /tmp/cka-top-pods.txt"
+    ]
+  },
+  "cleanup": {
+    "namespaces": []
+  },
+  "reference_solution": "Run `kubectl top nodes --sort-by=memory --no-headers > /tmp/cka-top-nodes.txt` and `kubectl top pods -n kube-system --sort-by=memory --no-headers > /tmp/cka-top-pods.txt`.",
+  "destructive": false,
+  "archetype_id": "wl-resources-cpu",
+  "context_command": "kubectl config use-context cka"
+}

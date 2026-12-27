@@ -10,7 +10,7 @@ def test_curriculum_catalog_covers_all_five_domains():
     assert len(curriculum.CAUSAL_INCIDENTS) >= 5
     # No empty domains for any tier
     for domain in models.DOMAINS:
-        for tier in ("exam_standard", "killer_hardcore", "boss_fight"):
+        for tier in ("exam_standard", "hardcore", "boss_fight"):
             cands = curriculum.eligible_archetypes(
                 domain, tier, {"gateway", "helm", "metrics-server", "network_policy", "etcdctl", "local-path"}
             )

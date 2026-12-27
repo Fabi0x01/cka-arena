@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-ca-kubeadm-node-upgrade",
+  "title": "Prepare Worker Node Upgrade Readiness and Join Command",
+  "domain": "Cluster Architecture, Installation & Configuration",
+  "subtopics": ["kubeadm", "upgrade", "join", "drain", "cordon", "kubelet"],
+  "difficulty": "hardcore",
+  "weight": 8,
+  "estimated_minutes": 6,
+  "prompt": "Maintenance window planning for worker `node02` requires completing a safe drain/uncordon cycle and recording upgrade readiness facts plus a short-lived bootstrap join command.\n\nPerform the following tasks:\n1. Safely drain `node02` (`--ignore-daemonsets --delete-emptydir-data --force`) while keeping Deployment `upgrade-web` in namespace `cka-upgrade` available with `2` ready replicas.\n2. On `controlplane`, write `sudo kubeadm version -o short` and a 10-minute join command (`sudo kubeadm token create --ttl 10m --print-join-command`) to `/opt/cka/upgrade-readiness.txt`.\n3. On `node02`, write `kubelet --version` to `/opt/cka/node02-version.txt`.\n4. Uncordon `node02` so it returns to `Ready` and schedulable.",
+  "copy_tokens": ["node02", "controlplane", "cka-upgrade", "/opt/cka/upgrade-readiness.txt", "/opt/cka/node02-version.txt", "kubeadm token create"],
+  "docs_links": [
+    {"label": "Upgrading kubeadm clusters", "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"}
+  ],
+  "hints": [
+    "Run `kubectl drain node02 --ignore-daemonsets --delete-emptydir-data --force`, verify `upgrade-web`, then `kubectl uncordon node02`.",
+    "On `controlplane`, run `sudo kubeadm version -o short` and `sudo kubeadm token create --ttl 10m --print-join-command` saving both to `/opt/cka/upgrade-readiness.txt`."
+  ],
+  "fast_solution_commands": [
+    "k drain node02 --ignore-daemonsets --delete-emptydir-data --force",
+    "ssh controlplane 'sudo mkdir -p /opt/cka && { sudo kubeadm version -o short; sudo kubeadm token create --ttl 10m --print-join-command; } | sudo tee /opt/cka/upgrade-readiness.txt'",
+    "ssh node02 'sudo mkdir -p /opt/cka && kubelet --version | sudo tee /opt/cka/node02-version.txt'",
+    "k uncordon node02"
+  ],
+  "setup": {
+    "namespaces": ["cka-upgrade"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: upgrade-web\n  namespace: cka-upgrade\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: upgrade-web\n  template:\n    metadata:\n      labels:\n        app: upgrade-web\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-cp-readiness",
+      "description": "`/opt/cka/upgrade-readiness.txt` records kubeadm version and join command",
+      "type": "host_file_contains",
+      "params": {"location": "controlplane", "path": "/opt/cka/upgrade-readiness.txt", "regex_patterns": ["v1\\.3\\d", "kubeadm join"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-node02-version",
+      "description": "`/opt/cka/node02-version.txt` records kubelet version on `node02`",
+      "type": "host_file_contains",
+      "params": {"location": "node02", "path": "/opt/cka/node02-version.txt", "regex_patterns": ["Kubernetes v1\\.3\\d"]},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-node02-ready",
+      "description": "Node `node02` is Ready",
+      "type": "node_status_ready",
+      "params": {"node_name": "node02"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-node02-schedulable",
+      "description": "Node `node02` is uncordoned and schedulable",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "node", "name": "node02", "jsonpath": "{.spec.unschedulable}", "operator": "empty"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-workloads",
+      "description": "Deployment `upgrade-web` has 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-upgrade", "name": "upgrade-web", "min_ready_replicas": 2},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl drain node02 --ignore-daemonsets --delete-emptydir-data --force",
+      "kubectl uncordon node02"
+    ],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "mkdir -p /opt/cka && { kubeadm version -o short; kubeadm token create --ttl 10m --print-join-command; } > /opt/cka/upgrade-readiness.txt"
+      },
+      {
+        "node": "node02",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "mkdir -p /opt/cka && kubelet --version > /opt/cka/node02-version.txt"
+      }
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-upgrade"],
+    "commands": [
+      "kubectl uncordon node02"
+    ],
+    "node_commands": [
+      {
+        "node": "controlplane",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "rm -f /opt/cka/upgrade-readiness.txt"
+      },
+      {
+        "node": "node02",
+        "sudo": true,
+        "backup_paths": [],
+        "command": "rm -f /opt/cka/node02-version.txt"
+      }
+    ]
+  },
+  "reference_solution": "Drain `node02` safely, record `kubeadm version -o short` plus a 10m `kubeadm token create --ttl 10m --print-join-command` on `controlplane`, record `kubelet --version` on `node02`, and uncordon `node02`.",
+  "destructive": true,
+  "archetype_id": "ca-kubeadm-node-upgrade",
+  "context_command": "kubectl config use-context cka",
+  "ssh_target": "controlplane"
+}

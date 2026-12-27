@@ -4,7 +4,7 @@
   "title": "Restrict Cross-Namespace Ingress with Combined Selectors",
   "domain": "Services & Networking",
   "subtopics": ["NetworkPolicy", "namespaceSelector", "podSelector"],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 8,
   "estimated_minutes": 6,
   "prompt": "Backend Service `db-api` in namespace `cka-np-db` must only accept TCP traffic on port `80` from Pods labeled `role=frontend` residing in namespaces labeled `env=prod`.\n\nPerform the following tasks:\n1. Create NetworkPolicy `allow-prod-frontend` in namespace `cka-np-db` selecting Pods with `app=db-api`.\n2. Allow ingress on TCP port `80` ONLY when BOTH namespace label `env=prod` AND pod label `role=frontend` match (logical AND, not OR).\n3. Confirm allowed client `prod-fe` succeeds while `prod-batch` and `dev-fe` are blocked.",

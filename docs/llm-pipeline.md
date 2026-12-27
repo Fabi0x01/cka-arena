@@ -10,30 +10,35 @@ Rather than using a heavy autonomous agent framework, CKA Arena runs a determini
 flowchart TD
     U["Studio Request\ndomains[] · difficulty · count · focus_hint"] -->|"POST /api/generate"| A
     subgraph PIPE["app/pipeline/ — async job with SSE progress"]
-        A["Stage A · Normalizer (flash / fast-path)\n→ canonical GenerationRequest"] --> B["Stage B · Builder (primary)\nSlot Planner brief + exemplar → ScenarioEnvelope"]
-        B --> C["Stage C · Reviewer (flash)\nrubric: fairness, exam voice, Copy-Tokens, solution"]
-        B --> D["Stage D · Deterministic Gates (no LLM)\nPydantic · YAML · blocklist · dry-run · band clamp"]
-        C -->|needs patch| B
+        A["Stage A · Normalizer (fast-path)\n→ canonical GenerationRequest"] --> B["Stage B · Builder\nSlot Planner brief + exemplar → ScenarioEnvelope"]
+        B --> D["Stage D · Deterministic Gates + Dedup (no LLM)\nYAML/JSON · security · ordering · scratch dry-run · similarity"]
         D -->|error| B
-        C -->|ok| E["Stage E · Cluster Prove-Out\n1. Apply setup in probe namespace\n2. Sanity: checks MUST fail\n3. Solvability Probe: apply solution -> MUST pass\n4. Cleanup probe"]
-        D -->|ok| E
+        D -->|ok| C["Stage C · Reviewer (fail-closed)\nrubric: fairness, exam voice, Copy-Tokens, solution"]
+        C -->|needs patch / error| B
+        C -->|ok| E["Stage E · Cluster Prove-Out\n1. Apply setup in probe namespace\n2. Sanity: >=50% check weight MUST fail\n3. Solvability Probe: consecutive full PASS\n4. Cleanup + leak check"]
         E -->|content failure| B
+        E -->|ok| V["Stage V · Blind-Solve Verification\n(auto on hardcore & boss_fight)\ncandidate-only prompt → probe"]
+        V -->|blind failure| B
     end
-    E -->|100% pass| BANK[("bank_questions\nstate: published")]
+    V -->|pass| BANK[("bank_questions\nstate: published")]
+    E -->|exam_standard pass| BANK
     B -->|budget exhausted| DRAFT["bank_questions\nstate: draft (quarantined)"]
 ```
 
 ### Stage Responsibilities
 
-- **Stage A — Normalizer (`flash`):** Converts free-form `focus_hint` text into a structured `GenerationRequest` (English constraints, valid subtopics, normalized difficulty). Already-structured requests without a `focus_hint` skip the LLM call (fast-path).
-- **Stage B — Builder (`primary`):** Uses the **Slot Planner** (`app/planner.py`) to assign coverage gaps, avoid recent titles/archetypes, and select a neutral business namespace. Injects the **archetype brief** (`app/curriculum.py`), causal incident blueprint (for `boss_fight`), live cluster topology, and a published same-domain exemplar.
-- **Stage C — Reviewer (`flash`, parallel with D):** Audits clarity, fairness, resulting-state checks, exam voice, backticked `copy_tokens`, and whether `solution` satisfies every check. Numeric difficulty bands are clamped deterministically by Gate D rather than judged by the LLM.
-- **Stage D — Deterministic Gates (code only):** Validates Pydantic schema, `yaml.safe_load_all`, image whitelist, security blocklist, mandatory `backup_paths`, `destructive: true` declarations, namespace consistency (`metadata.namespace` in `setup.namespaces`), `archetype_alignment_errors()`, inline-only `-f -` manifests, idempotent `node_commands`, `kubectl apply --dry-run=server`, and numeric band clamping.
+All LLM stages share the **single unified model** configured in **Settings -> AI provider**.
+
+- **Stage A — Normalizer:** Converts free-form `focus_hint` text into a structured `GenerationRequest` (English constraints, valid subtopics, normalized difficulty). Already-structured requests without a `focus_hint` skip the LLM call (fast-path).
+- **Stage B — Builder:** Uses the **Slot Planner** (`app/planner.py`) to assign coverage gaps, avoid recent titles/archetypes, and select a neutral business namespace. Injects the **archetype brief** (`app/curriculum.py`), per-slot difficulty (`slot_plan.difficulty`), causal incident blueprint (for `boss_fight`), live cluster topology, and a published same-domain exemplar.
+- **Stage D — Deterministic Gates & Similarity Dedup (code only):** Validates Pydantic schema, parsed YAML **and** JSON manifests (`containers`, `initContainers`, `ephemeralContainers` image whitelist, no `:latest`, no `privileged`/`hostPID`/`hostIPC`, safe `hostPath`), forbidden verbs/flags (`exec`, `debug`, `run`, `--kubeconfig`, `--context`), protected `kube-system` mutations, node-verb cleanup (`drain`/`cordon` require `destructive: true` + `uncordon`, `taint` requires untaint), `setup.commands` ordering (runs before `setup.manifests`, no `rollout status`/`wait`), prohibition of `-f -` (commands run without stdin), `archetype_alignment_errors()`, server dry-run in an existing scratch namespace (catching real admission errors like `requests > limits` even when the scenario namespace doesn't exist yet), numeric band clamping, and structural/token similarity deduplication against already-published scenarios.
+- **Stage C — Reviewer (fail-closed, 1 retry):** Audits clarity, blind completeness, fairness, resulting-state checks, exam voice, backticked `copy_tokens`, and whether `solution` satisfies every check. Transient exceptions retry once and fail closed (never auto-approve). Any successful **solver-repair** re-runs Stage C before publishing.
 - **Stage E — Cluster Prove-Out (code only):**
   1. Applies `setup` (in an ephemeral probe namespace for namespace-scoped scenarios, or under the exclusive probe lock for node/cluster-scoped tasks).
-  2. **Sanity check:** Verifies that at least one check **FAILS** right after setup (rejects trivial scenarios).
-  3. **Solvability Probe:** Applies `solution` and requires **100% PASS** using an anti-oscillation check (2 consecutive all-PASS rounds, or every check PASS in at least 2 of the last 3 rounds).
-  4. Distinguishes **infrastructure errors** (`ERROR`, retried without burning the LLM repair budget) from **content errors** (fed back with full check evidence and live namespace digest). For near-misses, **solver-repair** freezes `setup`/`prompt` and repairs only `solution`/`checks`.
+  2. **Sanity check:** Verifies that **at least 50% of check weight FAILS** right after setup (rejects trivial scenarios).
+  3. **Solvability Probe:** Applies `solution` and requires **strict consecutive all-PASS** rounds (`2` consecutive rounds for runtime checks; oscillating 2-of-3 rounds are rejected).
+  4. Distinguishes **infrastructure errors** (`ERROR`, retried without burning the LLM repair budget) from **content errors** (returned per-call via `ProbeOutcome` with zero shared mutable state across concurrent slots). Setup/apply failures without a check report go straight back to the Builder; check failures invoke **solver-repair** followed by mandatory re-review.
+- **Stage V — Blind-Solve Verification (auto on `hardcore` & `boss_fight`):** Uses the same configured LLM as an independent blind candidate seeing **only** candidate-visible prompt fields, topology, and initial `observable_cluster_resources` (never `checks`, `solution`, `hints`, or `reference_solution`). Its solution is safety-checked and probed live against the real checks; failures feed exact ambiguities back to the Builder. Control explicitly with `blind_verify` on `/api/generate` or `--blind-verify` / `--no-blind-verify` on `python -m app.pipeline eval` (which defaults to non-publishing unless `--publish` is passed).
 
 ### Concurrency & Reasoning Models
 

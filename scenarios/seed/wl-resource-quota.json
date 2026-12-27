@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-wl-resource-quota",
+  "title": "Fix Deployment Blocked by Namespace ResourceQuota",
+  "domain": "Workloads & Scheduling",
+  "subtopics": ["ResourceQuota", "requests", "limits", "Deployment"],
+  "difficulty": "hardcore",
+  "weight": 5,
+  "estimated_minutes": 4,
+  "prompt": "Deployment `quota-web` in namespace `cka-quota` has `0` running pods despite requesting `2` replicas. A `ResourceQuota` named `ns-quota` is enforced in the namespace.\n\nPerform the following tasks:\n1. Inspect `ResourceQuota` `ns-quota` and ReplicaSet events for `quota-web` in namespace `cka-quota`.\n2. Update Deployment `quota-web` with resource requests (`cpu: 100m`, `memory: 64Mi`) and limits (`cpu: 200m`, `memory: 128Mi`) that fit within `ns-quota`.\n3. Keep `ResourceQuota` `ns-quota` intact and confirm `quota-web` rolls out with `2` ready replicas.",
+  "copy_tokens": ["cka-quota", "ns-quota", "quota-web", "100m", "64Mi"],
+  "docs_links": [
+    {"label": "Resource Quotas", "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/"}
+  ],
+  "hints": [
+    "Run `kubectl -n cka-quota describe rs -l app=quota-web` and `kubectl -n cka-quota describe quota ns-quota`.",
+    "Add explicit `resources.requests` (`cpu: 100m, memory: 64Mi`) and `resources.limits` (`cpu: 200m, memory: 128Mi`) to container `web`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-quota describe quota ns-quota",
+    "k -n cka-quota rollout status deploy/quota-web"
+  ],
+  "setup": {
+    "namespaces": ["cka-quota"],
+    "manifests": [
+      "apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: ns-quota\n  namespace: cka-quota\nspec:\n  hard:\n    pods: \"4\"\n    requests.cpu: \"500m\"\n    requests.memory: \"512Mi\"\n    limits.cpu: \"1\"\n    limits.memory: \"1Gi\"\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: quota-web\n  namespace: cka-quota\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: quota-web\n  template:\n    metadata:\n      labels:\n        app: quota-web\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-quota-intact",
+      "description": "ResourceQuota `ns-quota` remains intact",
+      "type": "kubectl_resource_exists",
+      "params": {"kind": "resourcequota", "name": "ns-quota", "namespace": "cka-quota"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-deploy-ready",
+      "description": "Deployment `quota-web` rolls out with 2 ready replicas",
+      "type": "deployment_rollout_ready",
+      "params": {"namespace": "cka-quota", "name": "quota-web", "min_ready_replicas": 2},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-requests-set",
+      "description": "Container defines memory request",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "quota-web", "namespace": "cka-quota", "jsonpath": "{.spec.template.spec.containers[0].resources.requests.memory}", "operator": "not_empty"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-limits-set",
+      "description": "Container defines memory limit",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "deployment", "name": "quota-web", "namespace": "cka-quota", "jsonpath": "{.spec.template.spec.containers[0].resources.limits.memory}", "operator": "not_empty"},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [],
+    "commands": [
+      "kubectl -n cka-quota patch deployment quota-web --type=strategic -p '{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"web\",\"resources\":{\"requests\":{\"cpu\":\"100m\",\"memory\":\"64Mi\"},\"limits\":{\"cpu\":\"200m\",\"memory\":\"128Mi\"}}}]}}}}'"
+    ]
+  },
+  "cleanup": {
+    "namespaces": ["cka-quota"]
+  },
+  "reference_solution": "Patch Deployment `quota-web` to set `resources.requests` (`100m`/`64Mi`) and `resources.limits` (`200m`/`128Mi`) without deleting `ResourceQuota` `ns-quota`.",
+  "destructive": false,
+  "archetype_id": "wl-resource-quota",
+  "context_command": "kubectl config use-context cka"
+}

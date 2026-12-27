@@ -123,37 +123,23 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
   }
 
   let llmConfig = null;
+  let catalogModels = [];
+  let catalogSource = "live";
 
   function llmPayload() {
-    const customModel = el("llm-model-custom").value.trim();
+    const model = el("llm-model").value.trim();
     const payload = {
       provider: el("llm-provider").value,
       base_url: el("llm-base-url").value.trim(),
       auth_mode: el("llm-auth-mode").value,
       thinking: el("llm-thinking").value,
-      model: customModel || el("llm-model").value.trim(),
-      model_flash: el("llm-model-flash").value.trim(),
+      model,
       timeout_s: Number(el("llm-timeout").value || 120),
     };
     const key = el("llm-api-key").value.trim();
     if (key) payload.api_key = key;
     if (el("llm-clear-key").checked) payload.clear_key = true;
     return payload;
-  }
-
-  function fillModelOptions(select, models, current) {
-    select.innerHTML = "";
-    const options = (models || []).map((model) => ({ ...model }));
-    if (current && !options.some((model) => model.id === current)) {
-      options.unshift({ id: current, label: `${current} (saved)` });
-    }
-    for (const model of options) {
-      const option = document.createElement("option");
-      option.value = model.id;
-      option.textContent = model.label || model.id;
-      select.appendChild(option);
-    }
-    if (current) select.value = current;
   }
 
   function currentPreset() {
@@ -166,9 +152,7 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
     if (!preset) return;
     el("llm-base-url").value = preset.base_url;
     el("llm-auth-mode").value = preset.auth_mode;
-    el("llm-model-custom").value = "";
-    fillModelOptions(el("llm-model"), preset.models, preset.model);
-    fillModelOptions(el("llm-model-flash"), preset.models, preset.model_flash);
+    el("llm-model").value = preset.model || "";
   }
 
   function renderLlmStatus(cfg) {
@@ -190,7 +174,116 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
       cfg.has_key ? `key: ${cfg.api_key_masked || "none"} · ${sourceLabel}` : `no API key — ${sourceLabel} (AI generation disabled)`,
       cfg.has_key ? "done" : "error",
     );
-    add(`active: ${cfg.provider} · model ${cfg.model} · flash ${cfg.model_flash} · thinking ${cfg.thinking}`);
+    add(`active: ${cfg.provider} · model ${cfg.model} · thinking ${cfg.thinking}`);
+  }
+
+  function renderCatalogList() {
+    const list = el("llm-catalog-list");
+    const countEl = el("llm-catalog-count");
+    if (!list) return;
+    const query = (el("llm-catalog-search")?.value || "").trim().toLowerCase();
+    const currentModel = (el("llm-model")?.value || "").trim();
+    const filtered = catalogModels.filter((m) => {
+      if (!query) return true;
+      const hay = `${m.id || ""} ${m.label || ""} ${m.owned_by || ""}`.toLowerCase();
+      return hay.includes(query);
+    });
+    list.innerHTML = "";
+    if (catalogSource === "preset" && filtered.length > 0) {
+      const grp = document.createElement("div");
+      grp.className = "palette-group";
+      grp.textContent = "Built-in presets (fallback)";
+      list.appendChild(grp);
+    }
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "row";
+      empty.textContent = query ? `No models match "${query}".` : "No models returned by provider.";
+      list.appendChild(empty);
+    } else {
+      for (const m of filtered) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "palette-item";
+        const left = document.createElement("span");
+        left.className = "palette-item-left";
+        const idSpan = document.createElement("span");
+        idSpan.className = "catalog-model-id";
+        idSpan.textContent = m.id;
+        left.appendChild(idSpan);
+        if (m.label && m.label !== m.id) {
+          const lblSpan = document.createElement("span");
+          lblSpan.className = "catalog-model-meta";
+          lblSpan.textContent = m.label;
+          left.appendChild(lblSpan);
+        }
+        const right = document.createElement("span");
+        right.className = m.id === currentModel ? "pill pass" : "catalog-model-meta";
+        right.textContent = m.id === currentModel ? "selected" : (m.owned_by || "");
+        btn.append(left, right);
+        btn.addEventListener("click", () => {
+          el("llm-model").value = m.id;
+          el("llm-catalog-modal")?.close();
+          toast(`Selected model: ${m.id} — click Save provider to persist`, "success");
+        });
+        list.appendChild(btn);
+      }
+    }
+    if (countEl) {
+      countEl.textContent = `${filtered.length} of ${catalogModels.length} model${catalogModels.length === 1 ? "" : "s"}`;
+    }
+  }
+
+  async function loadModelCatalog() {
+    const sub = el("llm-catalog-sub");
+    const errBox = el("llm-catalog-error");
+    const list = el("llm-catalog-list");
+    const refreshBtn = el("llm-catalog-refresh");
+    if (errBox) {
+      errBox.hidden = true;
+      errBox.textContent = "";
+    }
+    if (sub) sub.textContent = "Fetching available models from your configured provider…";
+    if (list) {
+      list.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = "row";
+      row.textContent = "Contacting provider model endpoint…";
+      list.appendChild(row);
+    }
+    if (refreshBtn) refreshBtn.disabled = true;
+    try {
+      const res = await api("/api/llm/models", { method: "POST", body: llmPayload() });
+      catalogModels = Array.isArray(res.models) ? res.models : [];
+      catalogSource = "live";
+      if (sub) sub.textContent = `Live catalog · ${res.count ?? catalogModels.length} models from ${res.provider} (${res.base_url})`;
+      renderCatalogList();
+    } catch (error) {
+      const preset = currentPreset();
+      catalogModels = (preset?.models || []).map((m) => ({
+        id: m.id,
+        label: m.label || m.id,
+        owned_by: preset.id,
+      }));
+      catalogSource = "preset";
+      if (errBox) {
+        errBox.textContent = `Could not fetch live catalog: ${error.message}`;
+        errBox.hidden = false;
+      }
+      if (sub) sub.textContent = `Showing built-in preset models for ${preset?.id || "provider"}.`;
+      renderCatalogList();
+    } finally {
+      if (refreshBtn) refreshBtn.disabled = false;
+    }
+  }
+
+  function openModelCatalog() {
+    const dlg = el("llm-catalog-modal");
+    if (!dlg) return;
+    const search = el("llm-catalog-search");
+    if (search) search.value = "";
+    if (!dlg.open) dlg.showModal();
+    loadModelCatalog();
   }
 
   async function refreshLlm() {
@@ -210,9 +303,7 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
       el("llm-auth-mode").value = cfg.auth_mode;
       el("llm-thinking").value = cfg.thinking || "off";
       const preset = cfg.providers.find((item) => item.id === cfg.provider);
-      fillModelOptions(el("llm-model"), preset?.models, cfg.model);
-      fillModelOptions(el("llm-model-flash"), preset?.models, cfg.model_flash);
-      el("llm-model-custom").value = "";
+      el("llm-model").value = cfg.model || preset?.model || "";
       el("llm-timeout").value = cfg.timeout_s;
       el("llm-api-key").value = "";
       el("llm-api-key").placeholder = cfg.auth_mode === "none"
@@ -233,6 +324,10 @@ export function initSettings({ onPowerChanged, onPowerAction }) {
   }
 
   el("llm-provider").onchange = applyPreset;
+  el("btn-llm-catalog")?.addEventListener("click", openModelCatalog);
+  el("llm-catalog-refresh")?.addEventListener("click", loadModelCatalog);
+  el("llm-catalog-close")?.addEventListener("click", () => el("llm-catalog-modal")?.close());
+  el("llm-catalog-search")?.addEventListener("input", renderCatalogList);
   el("btn-llm-save").onclick = async () => {
     const button = el("btn-llm-save");
     button.disabled = true;

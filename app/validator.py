@@ -54,6 +54,23 @@ _INFRA_PATTERNS = (
     "operation timed out",
 )
 
+_EXEC_INFRA_PATTERNS = (
+    "unable to connect to the server",
+    "the connection to the server",
+    "was refused - did you specify the right host or port",
+    "unable to upgrade connection",
+    "error dialing backend",
+    "error from server",
+    "timeout after",
+    "unable to retrieve container logs",
+    "no route to host",
+)
+
+
+def _is_exec_infra_error(output: str) -> bool:
+    text = (output or "").lower()
+    return any(pattern in text for pattern in _EXEC_INFRA_PATTERNS)
+
 _WARM_PROBE_LOCK = asyncio.Lock()
 _WARM_PROBE_READY_AT: float = 0.0
 
@@ -471,7 +488,7 @@ async def chk_pod_exec_exit_zero(params: dict, *, allow_warm_probe: bool = True)
     if how == "none":
         return SKIP, {**evidence, "reason": "no pods match selector (and ephemeral_probe is disabled)"}
     if rc != 0:
-        return FAIL, evidence
+        return (ERROR if _is_exec_infra_error(output) else FAIL), evidence
     want = params.get("stdout_contains")
     if want and str(want) not in output:
         return FAIL, {**evidence, "stdout_contains": want}
@@ -484,6 +501,8 @@ async def chk_pod_exec_must_fail(params: dict, *, allow_warm_probe: bool = True)
                 "stdout": _tail(output)}
     if how == "none":
         return SKIP, {**evidence, "reason": "no pods match selector"}
+    if rc != 0 and _is_exec_infra_error(output):
+        return ERROR, evidence
     return (PASS if rc != 0 else FAIL), evidence
 
 

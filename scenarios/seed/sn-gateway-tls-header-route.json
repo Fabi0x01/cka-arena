@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-sn-gateway-tls-header-route",
+  "title": "Route Gateway Traffic by Path Prefix and HTTP Header",
+  "domain": "Services & Networking",
+  "subtopics": ["Gateway API", "HTTPRoute", "headers", "path"],
+  "difficulty": "hardcore",
+  "weight": 8,
+  "estimated_minutes": 6,
+  "prompt": "Namespace `cka-gw-hdr` provides Services `stable-svc` and `beta-svc` (port `80`) behind Gateway `edge-hdr` (`gatewayClassName: eg`, hostname `hdr.cka.local`).\n\nPerform the following tasks:\n1. Create `HTTPRoute` `hdr-route` in namespace `cka-gw-hdr` attached to Gateway `edge-hdr` for hostname `hdr.cka.local`.\n2. Route requests matching path prefix `/api` AND header `X-Channel: beta` (exact match) to `beta-svc:80`.\n3. Route default requests matching path prefix `/` to `stable-svc:80`.\n4. Confirm `hdr-route` is Accepted by the Gateway controller.",
+  "copy_tokens": ["cka-gw-hdr", "edge-hdr", "hdr-route", "hdr.cka.local", "X-Channel", "beta-svc", "stable-svc"],
+  "docs_links": [
+    {"label": "HTTP Header Matching", "url": "https://gateway.networking.k8s.io/guides/http-header-matching/"}
+  ],
+  "hints": [
+    "Add two rules in `spec.rules`: first matches `path: {type: PathPrefix, value: /api}` and `headers: [{name: X-Channel, value: beta}]` -> `beta-svc:80`; second matches `/` -> `stable-svc:80`.",
+    "Verify acceptance with `kubectl -n cka-gw-hdr describe httproute hdr-route`."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-gw-hdr get gateway edge-hdr",
+    "k -n cka-gw-hdr get httproute hdr-route"
+  ],
+  "setup": {
+    "namespaces": ["cka-gw-hdr"],
+    "manifests": [
+      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: stable-app\n  namespace: cka-gw-hdr\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: stable-app\n  template:\n    metadata:\n      labels:\n        app: stable-app\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: beta-app\n  namespace: cka-gw-hdr\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app: beta-app\n  template:\n    metadata:\n      labels:\n        app: beta-app\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27-alpine\n        ports:\n        - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: stable-svc\n  namespace: cka-gw-hdr\nspec:\n  selector:\n    app: stable-app\n  ports:\n  - port: 80\n    targetPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: beta-svc\n  namespace: cka-gw-hdr\nspec:\n  selector:\n    app: beta-app\n  ports:\n  - port: 80\n    targetPort: 80\n---\napiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata:\n  name: edge-hdr\n  namespace: cka-gw-hdr\nspec:\n  gatewayClassName: eg\n  listeners:\n  - name: http\n    protocol: HTTP\n    port: 80\n    hostname: hdr.cka.local\n    allowedRoutes:\n      namespaces:\n        from: Same\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-route-accepted",
+      "description": "HTTPRoute `hdr-route` is Accepted",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "httproute", "name": "hdr-route", "namespace": "cka-gw-hdr", "jsonpath": "{.status.parents[0].conditions[?(@.type==\"Accepted\")].status}", "operator": "equals", "expected": "True"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-header-match",
+      "description": "HTTPRoute matches header `X-Channel: beta`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "httproute", "name": "hdr-route", "namespace": "cka-gw-hdr", "jsonpath": "{.spec.rules[0].matches[0].headers[0].name}", "operator": "equals", "expected": "X-Channel"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-backends",
+      "description": "HTTPRoute routes to both `beta-svc` and `stable-svc`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "httproute", "name": "hdr-route", "namespace": "cka-gw-hdr", "jsonpath": "{.spec.rules[*].backendRefs[*].name}", "operator": "regex", "expected": "beta-svc.*stable-svc|stable-svc.*beta-svc"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-beta-ep",
+      "description": "Service `beta-svc` has ready endpoints",
+      "type": "service_endpoints_ready",
+      "params": {"namespace": "cka-gw-hdr", "service_name": "beta-svc", "min_ready_addresses": 1},
+      "weight_ratio": 0.5
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: hdr-route\n  namespace: cka-gw-hdr\nspec:\n  parentRefs:\n  - name: edge-hdr\n  hostnames:\n  - hdr.cka.local\n  rules:\n  - matches:\n    - path:\n        type: PathPrefix\n        value: /api\n      headers:\n      - name: X-Channel\n        value: beta\n    backendRefs:\n    - name: beta-svc\n      port: 80\n  - matches:\n    - path:\n        type: PathPrefix\n        value: /\n    backendRefs:\n    - name: stable-svc\n      port: 80\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-gw-hdr"]
+  },
+  "reference_solution": "Create `HTTPRoute` `hdr-route` matching `/api` with header `X-Channel: beta` to `beta-svc:80` and `/` to `stable-svc:80`.",
+  "destructive": false,
+  "archetype_id": "sn-gateway-tls-header-route",
+  "context_command": "kubectl config use-context cka"
+}

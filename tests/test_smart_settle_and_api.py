@@ -430,10 +430,10 @@ def test_probe_locked_captures_digest_before_cleanup():
 
     gp = _make_pipeline(engine=FakeEngine())
     env = _valid_envelope()
-    ok, _detail, kind = asyncio.run(gp._probe_locked(env))
-    assert ok is False and kind == "content"
+    out = asyncio.run(gp.prober.probe_locked_detailed(env))
+    assert out.ok is False and out.kind == "content"
     assert order.index("namespace_digest") < order.index("cleanup")
-    assert gp._last_probe_digest == {"billing": {"pods": [], "events": ["BackOff"]}}
+    assert out.digest == {"billing": {"pods": [], "events": ["BackOff"]}}
 
 
 # ---------------------------------------------------------------- Bank, Sessions, Lease

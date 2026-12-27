@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.2",
+  "id": "seed-sn-networkpolicy-egress-cidr",
+  "title": "Restrict Pod Egress with DNS, Pod Selector, and CIDR",
+  "domain": "Services & Networking",
+  "subtopics": ["NetworkPolicy", "egress", "ipBlock", "DNS"],
+  "difficulty": "hardcore",
+  "weight": 8,
+  "estimated_minutes": 6,
+  "prompt": "Pod `client` in namespace `cka-egress` currently has unrestricted outbound network access. Services `allowed-svc` and `blocked-svc` listen on TCP port `80` in the same namespace.\n\nPerform the following tasks:\n1. Create an `Egress` NetworkPolicy named `restrict-client-egress` in namespace `cka-egress` selecting pods with label `app=client`.\n2. Allow egress UDP and TCP port `53` to namespace labeled `kubernetes.io/metadata.name=kube-system`.\n3. Allow egress TCP port `80` to pods labeled `app=allowed-svc` and TCP port `443` to CIDR `198.51.100.0/24` (`ipBlock`).\n4. Confirm `client` can reach `http://allowed-svc` but cannot reach `http://blocked-svc`.",
+  "copy_tokens": ["cka-egress", "restrict-client-egress", "app=client", "allowed-svc", "198.51.100.0/24"],
+  "docs_links": [
+    {"label": "Network Policies", "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"}
+  ],
+  "hints": [
+    "Set `policyTypes: [Egress]` with three `egress` entries: DNS port 53 to `kube-system`, TCP 80 to `podSelector: {matchLabels: {app: allowed-svc}}`, and TCP 443 to `ipBlock: {cidr: 198.51.100.0/24}`.",
+    "Include both `UDP` and `TCP` ports for `53` so DNS queries succeed."
+  ],
+  "fast_solution_commands": [
+    "k -n cka-egress exec client -- curl -sf --max-time 4 http://allowed-svc",
+    "k -n cka-egress exec client -- curl -sf --max-time 3 http://blocked-svc"
+  ],
+  "setup": {
+    "namespaces": ["cka-egress"],
+    "manifests": [
+      "apiVersion: v1\nkind: Pod\nmetadata:\n  name: client\n  namespace: cka-egress\n  labels:\n    app: client\nspec:\n  containers:\n  - name: curl\n    image: curlimages/curl:8.10.1\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: allowed-pod\n  namespace: cka-egress\n  labels:\n    app: allowed-svc\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27-alpine\n    ports:\n    - containerPort: 80\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: blocked-pod\n  namespace: cka-egress\n  labels:\n    app: blocked-svc\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27-alpine\n    ports:\n    - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: allowed-svc\n  namespace: cka-egress\nspec:\n  selector:\n    app: allowed-svc\n  ports:\n  - port: 80\n    targetPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: blocked-svc\n  namespace: cka-egress\nspec:\n  selector:\n    app: blocked-svc\n  ports:\n  - port: 80\n    targetPort: 80\n"
+    ]
+  },
+  "checks": [
+    {
+      "id": "chk-netpol-type",
+      "description": "NetworkPolicy sets `policyTypes: [Egress]`",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "networkpolicy", "name": "restrict-client-egress", "namespace": "cka-egress", "jsonpath": "{.spec.policyTypes[*]}", "operator": "contains", "expected": "Egress"},
+      "weight_ratio": 0.5
+    },
+    {
+      "id": "chk-netpol-cidr",
+      "description": "NetworkPolicy `restrict-client-egress` includes `198.51.100.0/24` egress rule",
+      "type": "kubectl_jsonpath",
+      "params": {"kind": "networkpolicy", "name": "restrict-client-egress", "namespace": "cka-egress", "jsonpath": "{.spec.egress[*].to[*].ipBlock.cidr}", "operator": "contains", "expected": "198.51.100.0/24"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-allow-ok",
+      "description": "`client` reaches `http://allowed-svc`",
+      "type": "pod_exec_exit_zero",
+      "params": {"namespace": "cka-egress", "pod": "client", "command": "curl -sf --max-time 4 http://allowed-svc"},
+      "weight_ratio": 1.0
+    },
+    {
+      "id": "chk-block-ok",
+      "description": "`client` is blocked from `http://blocked-svc`",
+      "type": "pod_exec_must_fail",
+      "params": {"namespace": "cka-egress", "pod": "client", "command": "curl -sf --max-time 3 http://blocked-svc"},
+      "weight_ratio": 1.0
+    }
+  ],
+  "solution": {
+    "manifests": [
+      "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: restrict-client-egress\n  namespace: cka-egress\nspec:\n  podSelector:\n    matchLabels:\n      app: client\n  policyTypes:\n  - Egress\n  egress:\n  - to:\n    - namespaceSelector:\n        matchLabels:\n          kubernetes.io/metadata.name: kube-system\n    ports:\n    - protocol: UDP\n      port: 53\n    - protocol: TCP\n      port: 53\n  - to:\n    - podSelector:\n        matchLabels:\n          app: allowed-svc\n    ports:\n    - protocol: TCP\n      port: 80\n  - to:\n    - ipBlock:\n        cidr: 198.51.100.0/24\n    ports:\n    - protocol: TCP\n      port: 443\n"
+    ],
+    "commands": []
+  },
+  "cleanup": {
+    "namespaces": ["cka-egress"]
+  },
+  "reference_solution": "Create `NetworkPolicy` `restrict-client-egress` with `policyTypes: [Egress]` allowing DNS (53 UDP/TCP) to `kube-system`, TCP 80 to `app=allowed-svc`, and TCP 443 to `198.51.100.0/24`.",
+  "destructive": false,
+  "archetype_id": "sn-networkpolicy-egress-cidr",
+  "context_command": "kubectl config use-context cka"
+}

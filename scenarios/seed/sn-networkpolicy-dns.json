@@ -9,7 +9,7 @@
     "DNS",
     "default-deny"
   ],
-  "difficulty": "killer_hardcore",
+  "difficulty": "hardcore",
   "weight": 7,
   "estimated_minutes": 6,
   "prompt": "Namespace `cka-netpol` has a `default-deny` NetworkPolicy that blocks all ingress and egress. The Pod `client` must reach `api-svc` (backing Pods labeled `app=api` on port `80`) and must still resolve cluster DNS, while the Pod `intruder` must remain unable to reach the API.\n\nPerform the following tasks:\n1. Create a NetworkPolicy named `allow-client-api` that allows `client` to reach the `api` Pods on port `80`.\n2. Allow DNS egress from `client` to the `kube-system` namespace on UDP and TCP port `53`.\n3. Keep `intruder` blocked from reaching the API.",

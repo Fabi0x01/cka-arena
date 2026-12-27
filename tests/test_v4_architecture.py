@@ -525,7 +525,7 @@ def test_phase3_mock_normalization_prev_history_review_and_prefs(tmp_path, monke
     db.init_db()
 
     domains = list(models.DOMAINS)
-    diffs = ["exam_standard", "exam_standard", "killer_hardcore", "boss_fight"]
+    diffs = ["exam_standard", "exam_standard", "hardcore", "boss_fight"]
     for i in range(12):
         dom = domains[i % len(domains)]
         diff = diffs[i % len(diffs)]

@@ -13,7 +13,12 @@ from app.models import DIFFICULTIES, DOMAINS
 from app.pipeline.orchestrator import GenerateRequest, GenerationPipeline
 
 
-async def _run_eval(count: int, difficulties: list[str], publish: bool) -> dict:
+async def _run_eval(
+    count: int,
+    difficulties: list[str],
+    publish: bool,
+    blind_verify: bool | None = None,
+) -> dict:
     db.init_db()
     client = llm_client.LLMClient()
     broker = events.EventBroker()
@@ -27,7 +32,12 @@ async def _run_eval(count: int, difficulties: list[str], publish: bool) -> dict:
         diff = difficulties[idx % len(difficulties)]
         domain = DOMAINS[idx % len(DOMAINS)]
         slot_start = time.monotonic()
-        req = GenerateRequest(domains=[domain], difficulty=diff, count=1)
+        req = GenerateRequest(
+            domains=[domain],
+            difficulty=diff,
+            count=1,
+            blind_verify=blind_verify,
+        )
         job_id = await pipeline.start(req)
         while pipeline.active_job_id == job_id:
             await asyncio.sleep(0.5)
@@ -77,16 +87,31 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument(
         "--difficulties",
         type=str,
-        default="exam_standard,killer_hardcore,boss_fight",
+        default="exam_standard,hardcore,boss_fight",
         help="Comma-separated difficulties",
     )
-    ev.add_argument("--no-publish", action="store_true", help="Delete benchmark questions after run")
+    ev.add_argument(
+        "--publish",
+        action="store_true",
+        help="Persist passing benchmark scenarios to the question bank (off by default)",
+    )
+    ev.add_argument(
+        "--no-publish",
+        action="store_true",
+        help="Default behavior; kept for backward compatibility",
+    )
+    bv = ev.add_mutually_exclusive_group()
+    bv.add_argument("--blind-verify", dest="blind_verify", action="store_true", default=None)
+    bv.add_argument("--no-blind-verify", dest="blind_verify", action="store_false", default=None)
     args = parser.parse_args(argv)
     if args.cmd == "eval":
         diffs = [d.strip() for d in args.difficulties.split(",") if d.strip() in DIFFICULTIES]
         if not diffs:
-            diffs = ["exam_standard", "killer_hardcore", "boss_fight"]
-        summary = asyncio.run(_run_eval(max(1, args.count), diffs, publish=not args.no_publish))
+            diffs = ["exam_standard", "hardcore", "boss_fight"]
+        publish = bool(args.publish and not args.no_publish)
+        summary = asyncio.run(
+            _run_eval(max(1, args.count), diffs, publish=publish, blind_verify=args.blind_verify)
+        )
         print(json.dumps(summary, indent=2))
         return 0 if summary["published"] > 0 else 1
     return 0
