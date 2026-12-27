@@ -1,0 +1,52 @@
+name: Scenario idea or contribution
+description: Propose a new CKA practice scenario for scenarios/seed/.
+title: "[Scenario]: "
+labels: ["scenario"]
+body:
+  - type: dropdown
+    id: domain
+    attributes:
+      label: CNCF CKA Domain
+      options:
+        - Troubleshooting (30%)
+        - Cluster Architecture, Installation & Configuration (25%)
+        - Services & Networking (20%)
+        - Workloads & Scheduling (15%)
+        - Storage (10%)
+    validations:
+      required: true
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: Difficulty tier
+      options:
+        - exam_standard
+        - killer_hardcore
+        - boss_fight
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Scenario summary
+      description: Describe the broken/target cluster state, candidate tasks, and any fair exam traps. Do not include copyrighted or official exam content.
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Proposed deterministic checks
+      description: Which check types (from docs/authoring-scenarios.md) verify the resulting state?
+      placeholder: |
+        - `kubectl_resource_exists`: ...
+        - `pod_exec_exit_zero`: ...
+        - `pod_exec_must_fail`: ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: destructive
+    attributes:
+      label: Cluster impact
+      options:
+        - label: This scenario modifies cluster-wide state (etcd, kubeadm certs/upgrade, apiserver) and needs `destructive: true`.
+        - label: I'm interested in submitting a PR for this scenario.
