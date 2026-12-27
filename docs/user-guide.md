@@ -101,13 +101,15 @@ On Linux and WSL2, use `Ctrl` in place of `⌘` (and `Ctrl+Shift` when the termi
 
 ## Backups & CLI Utilities
 
-Your progress and question bank live in `data/cka_arena.db`. On a fresh clone, CKA Arena automatically restores the clean, progress-free snapshot at `backups/cka_arena_backup.db` (44 published scenarios, zero personal state, no API keys).
+Your progress and question bank live in `data/cka_arena.db`. On a fresh clone, `./setup.sh` explicitly restores the clean, progress-free snapshot at `backups/cka_arena_backup.db` (**91 published scenarios**: 44 curated seeds + 47 verified labs, zero personal state, no API keys). On existing installs, `./setup.sh` runs `app.backup sync-bank` to import newly published scenarios without touching your progress.
 
 ```bash
 # Portable backup snapshot commands
 uv run python -m app.backup status
-uv run python -m app.backup create
-uv run python -m app.backup restore --force   # backs up existing DB as *.pre-restore-*.bak
+uv run python -m app.backup create                    # full personal snapshot (excludes ephemeral/API keys)
+uv run python -m app.backup create --published-only   # clean bank-only snapshot (zero personal state)
+uv run python -m app.backup sync-bank                 # import missing published questions, keep progress
+uv run python -m app.backup restore --force           # backs up existing DB as *.pre-restore-*.bak
 
 # Scenario bank & seed maintenance
 uv run python -m app.seed validate --gates-only

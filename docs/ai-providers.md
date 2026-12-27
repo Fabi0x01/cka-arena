@@ -1,6 +1,6 @@
 # AI Providers (Optional)
 
-All 44 bundled scenarios and all 40 Curriculum topics work **without configuring an LLM**. An AI provider is only needed if you want to generate new scenarios, repair drafts, or polish prompts in **Studio (`⌘5`)**.
+All 91 pre-built published scenarios and all 40 Curriculum topics work **without configuring an LLM**. An AI provider is only needed if you want to generate new scenarios, repair drafts, or polish prompts in **Studio (`⌘5`)**.
 
 ## Option 1: Configure in the UI (Recommended)
 

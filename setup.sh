@@ -651,11 +651,23 @@ run_addons() {
 # ---------------------------------------------------------------- seeds
 run_seeds() {
   step "Seeding the question bank & initializing database"
-  if [ -f "$SCRIPT_DIR/data/cka_arena.db" ]; then
-    spinner_start "syncing schema & publishing seeds (existing DB preserved)…"
-  else
-    spinner_start "restoring portable backup (fresh install) + publishing seeds…"
+  if [ -f "$SCRIPT_DIR/backups/cka_arena_backup.db" ]; then
+    if [ ! -f "$SCRIPT_DIR/data/cka_arena.db" ]; then
+      spinner_start "restoring pre-built question bank from backups/cka_arena_backup.db…"
+      if ! uv run python -m app.backup restore >>"$CKA_SETUP_LOG" 2>&1; then
+        spinner_stop; err "question bank restore failed — see $CKA_SETUP_LOG"; exit 1
+      fi
+      spinner_stop "pre-built question bank restored"
+    else
+      spinner_start "syncing published questions from backup snapshot (preserving your progress)…"
+      if ! uv run python -m app.backup sync-bank >>"$CKA_SETUP_LOG" 2>&1; then
+        spinner_stop; warn "question bank sync had warnings — see $CKA_SETUP_LOG (continuing)"
+      else
+        spinner_stop "published question bank synced"
+      fi
+    fi
   fi
+  spinner_start "syncing schema & publishing bundled seeds…"
   if uv run python -m app.seed >>"$CKA_SETUP_LOG" 2>&1; then
     local count
     count="$(uv run python -c "from app import bank, db; db.init_db(); print(bank.count_published())" 2>/dev/null || echo '?')"

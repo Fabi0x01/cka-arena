@@ -178,4 +178,7 @@ All scenarios must pass `app/pipeline/gates.py`:
    ```bash
    uv run python -m app.seed validate <your-id>
    ```
-4. If the scenario should be included in the default out-of-the-box snapshot, mention it in your PR (maintainers regenerate `backups/cka_arena_backup.db` cleanly before releases).
+4. To refresh the out-of-the-box 91-scenario snapshot shipped to new users (`backups/cka_arena_backup.db`, scrubbed of all personal state and usage counters), run:
+   ```bash
+   uv run python -m app.backup create --published-only
+   ```
