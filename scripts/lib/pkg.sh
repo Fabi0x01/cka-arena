@@ -142,7 +142,7 @@ install_uv() {
 }
 
 install_kubectl() {
-  local ver="v1.31.4" arch os
+  local ver="v1.37.0" arch os
   arch="$(_norm_arch)" || return 1
   os="$(_norm_os)"
   case "$OS_NAME" in
@@ -215,7 +215,7 @@ install_helm() {
 }
 
 install_kind() {
-  local ver="v0.25.0" os arch dest
+  local ver="v0.33.0" os arch dest
   arch="$(_norm_arch)" || return 1
   os="$(_norm_os)"
   mkdir -p "$CKA_BIN_DIR"
@@ -298,7 +298,7 @@ install_description() {
     uv)        echo "official installer (astral.sh) -> ~/.local/bin/uv" ;;
     kubectl)
       if [ "$OS_NAME" = "macos" ] && has_cmd brew; then echo "via brew install kubectl"
-      else echo "official Kubernetes v1.31.4 binary -> ${CKA_BIN_DIR}/kubectl"; fi ;;
+      else echo "official Kubernetes v1.37.0 binary -> ${CKA_BIN_DIR}/kubectl"; fi ;;
     helm)
       if [ "$OS_NAME" = "macos" ] && has_cmd brew; then echo "via brew install helm"
       else echo "official Helm v3.17.3 binary -> ${CKA_BIN_DIR}/helm"; fi ;;
@@ -311,7 +311,7 @@ install_description() {
     docker)
       if [ "$OS_NAME" = "macos" ]; then echo "via brew install --cask docker"
       else echo "via ${PKG_MANAGER:-apt-get} (docker.io Engine)"; fi ;;
-    kind)      echo "official kind v0.25.0 binary -> ${CKA_BIN_DIR}/kind" ;;
+    kind)      echo "official kind v0.33.0 binary -> ${CKA_BIN_DIR}/kind" ;;
     *)         echo "via ${PKG_MANAGER:-package manager}" ;;
   esac
 }
@@ -323,7 +323,7 @@ package_hint() {
     curl)      echo "brew install curl  ·  sudo apt-get install curl" ;;
     git)       echo "brew install git  ·  sudo apt-get install git" ;;
     uv)        echo "curl -LsSf https://astral.sh/uv/install.sh | sh" ;;
-    kubectl)   echo "brew install kubectl  ·  https://dl.k8s.io/release/v1.31.4" ;;
+    kubectl)   echo "brew install kubectl  ·  https://dl.k8s.io/release/v1.37.0" ;;
     helm)      echo "brew install helm  ·  https://helm.sh/docs/intro/install/" ;;
     jq)        echo "brew install jq  ·  sudo apt-get install jq" ;;
     vim)       echo "brew install vim  ·  sudo apt-get install vim" ;;

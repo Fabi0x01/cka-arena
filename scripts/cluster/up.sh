@@ -8,11 +8,9 @@ CKA_DIR="${CKA_DIR:-$HOME/.cka-arena}"
 export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
 LOG="${CKA_SETUP_LOG:-$CKA_DIR/setup.log}"
 POD_CIDR="10.244.0.0/16"
-K8S_REPO="${K8S_REPO:-v1.34}"
+K8S_REPO="${K8S_REPO:-v1.37}"
 ETCD_VER="${ETCD_VER:-v3.5.17}"
-WEAVE_VER="${WEAVE_VER:-2.8.1}"
-WEAVE_YAML="${WEAVE_YAML:-https://github.com/weaveworks/weave/releases/download/v${WEAVE_VER}/weave-daemonset-k8s.yaml}"
-CALICO_VER="${CALICO_VER:-3.28.2}"
+CALICO_VER="${CALICO_VER:-3.33.1}"
 CALICO_YAML="${CALICO_YAML:-https://raw.githubusercontent.com/projectcalico/calico/v${CALICO_VER}/manifests/calico.yaml}"
 
 mkdir -p "$CKA_DIR"
@@ -196,28 +194,20 @@ for worker in node01 node02; do
 done
 
 # ---------------------------------------------------------------- CNI
-# The weave release manifest floats on image tag "latest"; its arm64 build ships amd64 binaries
-# (exec format error), so images are pinned to the release version. A crashed CNI still leaves
-# nodes Ready — health is the DaemonSet rollout, not a successful apply.
 kc() { kubectl --kubeconfig "$CKA_DIR/kubeconfig" "$@"; }
 cni_healthy() { kc rollout status "daemonset/$1" -n kube-system --timeout="$2" >>"$LOG" 2>&1; }
 
-if cni_healthy weave-net 30s; then
-  say "weave ${WEAVE_VER} already ready"
+if cni_healthy calico-node 30s; then
+  say "Calico ${CALICO_VER} already ready"
 else
-  say "installing weave ${WEAVE_VER}…"
-  if curl -fsSL "$WEAVE_YAML" \
-    | sed -E "s#(image: *[\"']?weaveworks/weave-(kube|npc)):[^\"']+#\1:${WEAVE_VER}#g" \
-    | kc apply -f - >>"$LOG" 2>&1 && cni_healthy weave-net 240s; then
-    say "weave ${WEAVE_VER} ready"
-  else
-    say "WARNING: weave is not healthy — falling back to Calico ${CALICO_VER} (also enforces NetworkPolicy)"
-    kc delete daemonset weave-net -n kube-system --ignore-not-found >>"$LOG" 2>&1
-    curl -fsSL "$CALICO_YAML" \
-      | sed -E "s|^([[:space:]]*)# *(- name: CALICO_IPV4POOL_CIDR)$|\1\2|; s|^([[:space:]]*)# *(value: *)\"192\.168\.0\.0/16\"|\1  \2\"${POD_CIDR}\"|" \
-      | kc apply -f - >>"$LOG" 2>&1 || die "CNI installation failed (weave and calico) — see $LOG"
-    cni_healthy calico-node 300s || die "Calico ${CALICO_VER} did not become ready — see $LOG"
-  fi
+  say "installing Calico ${CALICO_VER} (CIDR ${POD_CIDR})…"
+  curl -fsSL "$CALICO_YAML" \
+    | sed -E "s|^([[:space:]]*)# *(- name: CALICO_IPV4POOL_CIDR)$|\1\2|; s|^([[:space:]]*)# *(value: *)\"192\.168\.0\.0/16\"|\1  \2\"${POD_CIDR}\"|" \
+    | kc apply -f - >>"$LOG" 2>&1 || die "Calico ${CALICO_VER} installation failed — see $LOG"
+  cni_healthy calico-node 300s || die "Calico ${CALICO_VER} did not become ready — see $LOG"
+  kc rollout status deployment/calico-kube-controllers -n kube-system --timeout=180s >>"$LOG" 2>&1 \
+    || die "calico-kube-controllers did not become ready — see $LOG"
+  say "Calico ${CALICO_VER} ready"
 fi
 
 say "waiting for 3 nodes Ready (up to 5 min)…"

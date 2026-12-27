@@ -736,10 +736,10 @@ class GenerationPipeline:
         if res.ok:
             try:
                 data = json.loads(res.out)
-                return data.get("serverVersion", {}).get("gitVersion", "v1.37.2")
+                return data.get("serverVersion", {}).get("gitVersion", "v1.37.0")
             except ValueError:
                 pass
-        return "v1.37.2"
+        return "v1.37.0"
 
     @staticmethod
     def _extract_available_addons(addons: list[dict]) -> set[str]:

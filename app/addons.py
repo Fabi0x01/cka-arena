@@ -86,7 +86,8 @@ async def install_gateway() -> bool:
     for chart in ENVOY_CHARTS:
         res = await run_local([
             "helm", "upgrade", "--install", "eg", chart,
-            "--version", ENVOY_VERSION, "-n", "envoy-gateway-system", "--create-namespace",
+            "--version", ENVOY_VERSION, "-n", "envoy-gateway-system",
+            "--create-namespace", "--skip-crds",
         ], timeout=300, env=helm_env)
         if res.ok:
             log(f"envoy-gateway: installed via helm ({chart})")
