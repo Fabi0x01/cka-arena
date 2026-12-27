@@ -1,777 +1,846 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>CKA Arena</title>
   <script>
     (function () {
-      var t = localStorage.getItem("cka_theme_v2") || "dark";
-      var next = t === "light" ? "light" : "dark";
+      var t = localStorage.getItem("cka_theme_v4") || "light";
+      var next = t === "dark" ? "dark" : "light";
       document.documentElement.dataset.theme = next;
       var m = document.querySelector('meta[name="color-scheme"]');
       if (m) m.setAttribute("content", next);
+      if (localStorage.getItem("cka_rail_collapsed") === "1") {
+        document.documentElement.dataset.rail = "collapsed";
+      }
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23326CE5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.2'/%3E%3Cpath d='M12 2.5v7.3M19.4 6.1l-5.7 4.5M21.3 14.1l-7.1-1.6M16.1 20.6l-3.1-6.6M7.9 20.6l3.1-6.6M2.7 14.1l7.1-1.6M4.6 6.1l5.7 4.5'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/static/css/tokens.css?v=11.0">
-  <link rel="stylesheet" href="/static/css/base.css?v=11.0">
-  <link rel="stylesheet" href="/static/css/layout.css?v=11.0">
-  <link rel="stylesheet" href="/static/css/components.css?v=11.0">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/static/css/tokens.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/base.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/layout.css?v=12.0">
+  <link rel="stylesheet" href="/static/css/components.css?v=12.0">
   <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
-  <link rel="stylesheet" href="/static/css/views.css?v=11.0">
+  <link rel="stylesheet" href="/static/css/views.css?v=12.0">
 </head>
 <body>
 <div class="app-shell">
-  <!-- 52px Flat Engineered Top Bar -->
-  <header class="app-nav" aria-label="Primary navigation">
-    <div class="nav-left">
-      <button type="button" class="nav-brand" id="btn-brand-home" title="CKA Arena Overview (⌥H)">
-        <span class="nav-brand-mark" aria-hidden="true">
-          <!-- 7-spoke Kubernetes Helm Wheel emblem -->
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <div class="rail-backdrop" id="rail-backdrop" hidden></div>
+
+  <!-- Collapsible Left Engineering Navigation Rail -->
+  <aside class="app-rail" id="app-rail" aria-label="Primary navigation">
+    <div class="rail-head">
+      <button type="button" class="rail-brand" id="btn-brand-home" title="CKA Arena Overview (⌥H)">
+        <span class="rail-brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="6.8"/>
             <circle cx="12" cy="12" r="2"/>
             <path d="M12 2.4v7.6M19.5 6l-5.9 4.7M21.4 14.1l-7.4-1.7M16.1 20.6l-3.2-6.8M7.9 20.6l3.2-6.8M2.6 14.1l7.4-1.7M4.5 6l5.9 4.7"/>
           </svg>
         </span>
-        <span class="nav-brand-name">CKA Arena</span>
+        <span class="rail-brand-copy">
+          <span class="rail-brand-name">CKA Arena</span>
+          <span class="rail-brand-ver" id="rail-brand-ver">k8s v1.37</span>
+        </span>
       </button>
-      <span class="nav-brand-tag" id="exam-mode-badge">Session</span>
+      <button type="button" class="rail-collapse-btn" id="btn-rail-toggle" title="Toggle navigation rail" aria-label="Toggle navigation rail">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+      </button>
+    </div>
 
-      <nav class="nav-pillars" aria-label="Workspace navigation">
-        <button type="button" class="nav-tab on" id="btn-view-home" title="Overview (⌘1)">Overview</button>
-        <button type="button" class="nav-tab" id="btn-view-study" title="Curriculum (⌘2)">Curriculum</button>
-        <button type="button" class="nav-tab" id="btn-view-arena" title="Exam Lab (⌘3)">Exam Lab</button>
-        <button type="button" class="nav-tab" id="btn-view-readiness" title="Progress (⌘4)">Progress</button>
-        <span class="nav-divider" aria-hidden="true"></span>
-        <button type="button" class="nav-tab" id="btn-view-studio" title="Studio (⌘5)">
-          <span>Studio</span>
+    <nav class="rail-nav" aria-label="Workspace sections">
+      <div class="rail-group">
+        <button type="button" class="rail-item on" id="btn-view-home" title="Overview (⌘1)">
+          <svg class="rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="rail-label">Overview</span>
+        </button>
+
+        <button type="button" class="rail-item" id="btn-view-study" title="Curriculum (⌘2)">
+          <svg class="rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span class="rail-label">Curriculum</span>
+          <span class="rail-pill" id="rail-study-progress" hidden>0/40</span>
+        </button>
+
+        <button type="button" class="rail-item" id="btn-view-arena" title="Exam Lab (⌘3)">
+          <svg class="rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span class="rail-label">Exam Lab</span>
+        </button>
+
+        <button type="button" class="rail-item" id="btn-view-readiness" title="Progress (⌘4)">
+          <svg class="rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span class="rail-label">Progress</span>
+        </button>
+      </div>
+
+      <div class="rail-sep" aria-hidden="true"></div>
+
+      <div class="rail-group">
+        <button type="button" class="rail-item" id="btn-view-studio" title="Studio (⌘5)">
+          <svg class="rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span class="rail-label">Studio</span>
           <span class="nav-badge" id="studio-nav-badge" hidden>0</span>
         </button>
-        <button type="button" class="nav-tab" id="btn-view-settings" title="Settings (⌘6)">Settings</button>
-      </nav>
-    </div>
 
-    <!-- Exam Focus Mode Center Bar -->
-    <div class="exam-header-bar" id="exam-header-bar">
-      <div class="queue" id="queue" hidden></div>
-      <span class="exam-timer" id="exam-timer" hidden>120:00</span>
-      <span class="exam-pacing" id="exam-pacing" hidden></span>
-      <button type="button" class="btn sm danger" id="btn-end-session" hidden title="End active session and clean cluster">End session</button>
-    </div>
+        <button type="button" class="rail-item" id="btn-view-settings" title="Settings (⌘6)">
+          <svg class="rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span class="rail-label">Settings</span>
+        </button>
+      </div>
+    </nav>
 
-    <!-- Right Utility Cluster -->
-    <div class="nav-right">
+    <div class="rail-foot">
       <button type="button" class="power-rail-btn" id="power-rail-btn" data-state="unknown" popovertarget="power-menu" title="Cluster power and status">
         <span class="dot"></span>
         <span class="power-rail-label" id="power-rail-label">Checking</span>
       </button>
 
-      <button type="button" class="nav-util-btn" id="btn-palette" title="Command palette (⌘K)">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <kbd>⌘K</kbd>
+      <button type="button" class="rail-util-btn" id="btn-palette" title="Command palette (⌘K)">
+        <svg class="rail-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span class="rail-label">Command</span>
+        <kbd class="rail-kbd">⌘K</kbd>
       </button>
 
-      <button type="button" class="nav-icon-btn" id="btn-theme-toggle" title="Switch theme" aria-label="Switch theme">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-      </button>
-
-      <button type="button" class="nav-icon-btn" id="btn-shortcuts" title="Keyboard shortcuts (⌘/)" aria-label="Keyboard shortcuts">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      </button>
-
-      <button type="button" class="btn sm primary" id="btn-practice">New Session</button>
-    </div>
-  </header>
-
-  <div class="stage">
-    <!-- ==================== 1. OVERVIEW (Kubernetes Control Plane Command Center) ==================== -->
-    <div class="view-panel active" id="view-home">
-      <div class="page-container" id="home-root">
-        <div class="progress-list"><div class="row">Loading cluster and exam readiness telemetry…</div></div>
+      <div class="rail-foot-pair">
+        <button type="button" class="rail-pair-btn" id="btn-theme-toggle" title="Switch theme" aria-label="Switch theme">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <span class="rail-label">Theme</span>
+        </button>
+        <button type="button" class="rail-pair-btn" id="btn-shortcuts" title="Keyboard shortcuts (⌘/)" aria-label="Keyboard shortcuts">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span class="rail-label">Keys</span>
+        </button>
       </div>
     </div>
+  </aside>
 
-    <!-- ==================== 2. EXAM LAB (2-Column Workbench <-> Split Cockpit) ==================== -->
-    <main class="workspace arena-launchpad-mode" id="content" hidden>
-      <section class="bay-col" id="col-question">
-        <div class="bay-scroll" id="q-scroll">
-          <div id="workspace-empty" class="launchpad-wrap">
-            <header class="exec-head">
-              <div>
-                <h1>Exam Lab</h1>
-                <p>Run a timed mock simulation, drill weak archetypes, or open a shell connected to the local kubeadm cluster.</p>
-              </div>
-              <span class="badge">3-node kubeadm lab</span>
-            </header>
+  <!-- Main Column: 44px Operational Breadcrumb Topbar + View Stage -->
+  <div class="app-main">
+    <header class="app-topbar" aria-label="Context header">
+      <div class="topbar-left">
+        <button type="button" class="nav-icon-btn mobile-rail-btn" id="btn-mobile-rail" aria-label="Open menu">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
 
-            <div class="launchpad-grid">
-              <div class="stack">
-                <section class="kp-panel">
-                  <div class="kp-panel-head">
-                    <span class="kp-panel-title">120-minute blind mock exam</span>
-                    <span class="badge accent">CNCF format</span>
-                  </div>
-                  <div class="kp-panel-body">
-                    <p style="font-size:var(--text-sm);color:var(--ink-muted);line-height:1.55">Full-length simulation across live nodes with strict kubectl context checks, zero hints, free task navigation, and automated grading on submit.</p>
-                    <div class="launchpad-specs">
-                      <div class="launchpad-spec-cell">
-                        <span class="launchpad-spec-k">Environment</span>
-                        <span class="launchpad-spec-v">3-node cluster</span>
-                      </div>
-                      <div class="launchpad-spec-cell">
-                        <span class="launchpad-spec-k">Tasks</span>
-                        <span class="launchpad-spec-v">15 weighted</span>
-                      </div>
-                      <div class="launchpad-spec-cell">
-                        <span class="launchpad-spec-k">Scoring</span>
-                        <span class="launchpad-spec-v">66% pass / 75% gate</span>
-                      </div>
-                      <div class="launchpad-spec-cell">
-                        <span class="launchpad-spec-k">Hints</span>
-                        <span class="launchpad-spec-v">Disabled</span>
-                      </div>
-                    </div>
-                    <div class="pill-row">
-                      <button type="button" class="btn lg primary" id="quick-blind">Start 120m mock exam</button>
-                      <button type="button" class="btn lg" id="empty-practice">Configure session</button>
-                    </div>
-                  </div>
-                </section>
+        <button type="button" class="exam-focus-brand" id="btn-focus-brand" title="CKA Arena">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="6.8"/>
+            <circle cx="12" cy="12" r="2"/>
+            <path d="M12 2.4v7.6M19.5 6l-5.9 4.7M21.4 14.1l-7.4-1.7M16.1 20.6l-3.2-6.8M7.9 20.6l3.2-6.8M2.6 14.1l7.4-1.7M4.5 6l5.9 4.7"/>
+          </svg>
+          <span>CKA Arena</span>
+        </button>
 
-                <section class="kp-panel">
-                  <div class="kp-panel-head">
-                    <span class="kp-panel-title">Training modes</span>
-                    <span class="kp-panel-meta">3 modes</span>
-                  </div>
-                  <div class="kp-list">
-                    <div class="kp-list-row">
-                      <div class="queue-row-info">
-                        <span class="queue-row-title">Guided study session</span>
-                        <span class="queue-row-sub">Untimed practice with progressive hints, lesson modal, and live network topology.</span>
-                      </div>
-                      <button type="button" class="btn sm" id="quick-study">Start guided</button>
-                    </div>
-                    <div class="kp-list-row">
-                      <div class="queue-row-info">
-                        <span class="queue-row-title">Weakness repair lab</span>
-                        <span class="queue-row-sub">Adaptive draw prioritizing lowest-scoring archetypes and due spaced-repetition items.</span>
-                      </div>
-                      <button type="button" class="btn sm" id="quick-weak">Launch repair</button>
-                    </div>
-                    <div class="kp-list-row">
-                      <div class="queue-row-info">
-                        <span class="queue-row-title">Speed blitz</span>
-                        <span class="queue-row-sub">Short imperative kubectl tasks calibrated to bring pacing under 1.0x target time.</span>
-                      </div>
-                      <button type="button" class="btn sm" id="quick-speed">Start blitz</button>
-                    </div>
-                  </div>
-                </section>
-              </div>
+        <span class="nav-brand-tag" id="exam-mode-badge">session</span>
+        <nav class="topbar-breadcrumb" id="nav-breadcrumb" aria-label="Breadcrumb"></nav>
+      </div>
 
-              <div class="stack">
-                <section class="kp-panel">
-                  <div class="kp-panel-head">
-                    <span class="kp-panel-title">CNCF exam weight</span>
-                    <span class="kp-panel-meta">Pass 66% / Gate 75%</span>
-                  </div>
-                  <table class="bp-table">
-                    <tbody>
-                      <tr><td class="bp-domain">Troubleshooting</td><td class="bp-weight">30%</td><td style="inline-size:38%"><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.30"></div></div></td></tr>
-                      <tr><td class="bp-domain">Cluster Architecture</td><td class="bp-weight">25%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.25"></div></div></td></tr>
-                      <tr><td class="bp-domain">Services &amp; Networking</td><td class="bp-weight">20%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.20"></div></div></td></tr>
-                      <tr><td class="bp-domain">Workloads &amp; Scheduling</td><td class="bp-weight">15%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.15"></div></div></td></tr>
-                      <tr><td class="bp-domain">Storage</td><td class="bp-weight">10%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.10"></div></div></td></tr>
-                    </tbody>
-                  </table>
-                </section>
+      <!-- Exam Focus Mode Center Queue Bar -->
+      <div class="exam-header-bar" id="exam-header-bar">
+        <div class="queue" id="queue" hidden></div>
+        <span class="exam-timer" id="exam-timer" hidden>120:00</span>
+        <span class="exam-pacing" id="exam-pacing" hidden></span>
+        <button type="button" class="btn sm danger" id="btn-end-session" hidden title="End active session and clean cluster">End session</button>
+      </div>
 
-                <section class="kp-panel">
-                  <div class="kp-panel-head">
-                    <span class="kp-panel-title">Free scratch terminal</span>
-                    <span class="kp-panel-meta">controlplane, node01, node02</span>
-                  </div>
-                  <div class="kp-panel-body">
-                    <p style="font-size:var(--text-xs);color:var(--ink-muted);line-height:1.5">Open an ungraded workstation shell for ad-hoc kubectl experiments, YAML dry-runs, or SSH access to cluster nodes.</p>
-                    <button type="button" class="btn" id="btn-open-scratch-terminal" style="align-self:flex-start">Open scratch terminal</button>
-                  </div>
-                </section>
-              </div>
-            </div>
-          </div>
+      <div class="topbar-right">
+        <button type="button" class="btn sm primary" id="btn-practice">New Session</button>
+      </div>
+    </header>
 
-          <div id="workspace-loading" class="skeleton-group" hidden>
-            <div class="skeleton-head">
-              <span class="spinner"></span>
-              <span id="workspace-loading-text">Preparing cluster scenario…</span>
-            </div>
-          </div>
-
-          <div id="workspace-body" hidden>
-            <div class="meta-row">
-              <span class="meta-domain" id="q-domain"></span>
-              <span id="q-weight"></span>
-              <span class="pill warn" id="q-destructive" hidden>destructive</span>
-              <span class="timer" id="q-timer">--:--</span>
-            </div>
-            <div class="q-progress-track">
-              <div class="q-progress-fill" id="q-progress-fill"></div>
-            </div>
-            <div class="triage-banner" id="q-triage-alert" hidden>
-              <span>Time-box exceeded. Consider Flag and Next to protect exam pacing.</span>
-            </div>
-            <div class="context-guard-banner" id="q-context-guard" hidden></div>
-
-            <div class="context-strip">
-              <span class="label">Context and node access</span>
-              <div class="pill-row" id="q-context"></div>
-            </div>
-
-            <h2 class="task-title" id="q-title"></h2>
-
-            <div class="q-subbar">
-              <div class="subtabs" id="q-subtabs">
-                <button type="button" class="subtab on" id="q-tab-task">Task &amp; Check</button>
-                <button type="button" class="subtab" id="q-tab-notes">Checklist &amp; Notes <span class="subtab-badge" id="q-check-badge">0/0</span></button>
-                <button type="button" class="subtab" id="q-tab-hints">Hints &amp; Docs <span class="subtab-badge" id="q-hint-badge">0/3</span></button>
-              </div>
-            </div>
-
-            <div id="q-pane-task">
-              <div class="prompt-body" id="q-prompt"></div>
-              <div id="hint-drawer" hidden></div>
-              <div class="drawer" id="check-drawer" hidden></div>
-              <div class="drawer" id="postmortem-drawer" hidden></div>
-            </div>
-
-            <div id="q-pane-notes" hidden>
-              <div id="q-checklist" class="checklist" hidden></div>
-              <div class="field">
-                <span>Exam scratchpad</span>
-                <textarea class="input notepad-input" id="q-notes" rows="6" placeholder="YAML snippets, node IPs, verification reminders…"></textarea>
-              </div>
-            </div>
-
-            <div id="q-pane-hints" hidden>
-              <div class="section-title" id="q-docs-section">Scenario documentation</div>
-              <div class="docs-links" id="q-docs"></div>
-              <div class="allowed-docs">
-                <span>Exam-allowed domains:</span>
-                <a href="https://kubernetes.io/docs/" target="_blank" rel="noreferrer">kubernetes.io/docs</a>
-                <a href="https://helm.sh/docs/" target="_blank" rel="noreferrer">helm.sh/docs</a>
-                <a href="https://gateway.networking.k8s.io/" target="_blank" rel="noreferrer">gateway.networking.k8s.io</a>
-              </div>
-            </div>
-          </div>
+    <div class="stage">
+      <!-- ==================== 1. OVERVIEW ==================== -->
+      <div class="view-panel active" id="view-home">
+        <div class="page-container" id="home-root">
+          <div class="progress-list"><div class="row">Loading cluster and exam readiness telemetry…</div></div>
         </div>
+      </div>
 
-        <footer class="action-bar" id="arena-action-bar">
-          <button type="button" class="btn sm ghost" id="btn-reset" title="Reset scenario">Reset</button>
-          <button type="button" class="btn sm ghost" id="btn-skip" title="Skip question">Skip</button>
-          <button type="button" class="btn sm ghost" id="btn-flag" hidden title="Flag for review">Flag</button>
-          <button type="button" class="btn sm ghost" id="btn-lesson" hidden title="Open topic lesson">Lesson</button>
-          <button type="button" class="btn sm ghost" id="btn-topology" hidden title="Open live network topology">Topology</button>
-          <button type="button" class="btn sm ghost" id="btn-hint" title="Reveal progressive hint">Hint</button>
-          <button type="button" class="btn sm ghost" id="btn-retire" title="Report and retire question">Report</button>
-          <div class="grow"></div>
-          <button type="button" class="check-btn" id="btn-check">Check <kbd>⌘↵</kbd></button>
-          <button type="button" class="btn sm primary" id="btn-submit-exam" hidden>Submit exam</button>
-          <button type="button" class="btn sm ghost" id="btn-prev" hidden>Prev</button>
-          <button type="button" class="btn sm" id="btn-next" disabled>Next</button>
-          <button type="button" class="btn sm primary" id="btn-show-terminal" hidden title="Show built-in terminal (⌘\)">Show terminal</button>
-        </footer>
-      </section>
-
-      <div class="split-handle" id="split-handle" title="Drag to resize panes"></div>
-
-      <section class="bay-col term-bay" id="col-terminal">
-        <div class="term-tabs" id="term-tabs"></div>
-        <div class="term-viewport">
-          <div class="term-search" id="term-search" hidden>
-            <input class="input" id="term-search-input" placeholder="Find in terminal…">
-            <span class="term-search-count" id="term-search-count">0/0</span>
-            <button type="button" class="btn sm ghost" id="term-search-prev">Prev</button>
-            <button type="button" class="btn sm ghost" id="term-search-next">Next</button>
-            <button type="button" class="btn sm ghost" id="term-search-close">Close</button>
-          </div>
-          <div class="term-screen" id="term-screen"></div>
-        </div>
-        <footer class="action-bar">
-          <button type="button" class="btn sm" id="btn-new-tab" popovertarget="new-tab-menu">+ Shell</button>
-          <div class="anchored-menu" id="new-tab-menu" popover="auto">
-            <button type="button" data-open-tab="host"><span>Local shell</span><small>scratch</small></button>
-            <button type="button" data-open-tab="node" data-node="controlplane"><span>controlplane</span><small>ssh</small></button>
-            <button type="button" data-open-tab="node" data-node="node01"><span>node01</span><small>ssh</small></button>
-            <button type="button" data-open-tab="node" data-node="node02"><span>node02</span><small>ssh</small></button>
-          </div>
-          <span class="term-workdir" id="term-workdir"></span>
-          <div class="grow"></div>
-          <button type="button" class="btn sm ghost" id="btn-exit-scratch" hidden>Back to Launchpad</button>
-          <button type="button" class="btn sm ghost" id="btn-term-search" title="Search scrollback (⌘F)">Find</button>
-          <button type="button" class="btn sm ghost" id="btn-zen" title="Zen terminal (⌘B)">Zen</button>
-          <button type="button" class="btn sm ghost" id="btn-native" title="Hide built-in terminal (⌘\)">Native</button>
-          <button type="button" class="btn sm ghost" id="btn-term-clear" title="Clear terminal (⌘L)">Clear</button>
-        </footer>
-      </section>
-    </main>
-
-    <!-- ==================== 3. PROGRESS (Unified Stat Strip + 3 Tabs) ==================== -->
-    <div class="view-panel" id="view-readiness">
-      <div class="page-container">
-        <header class="exec-head">
-          <div>
-            <h1>Exam readiness</h1>
-            <p>Weighted readiness across 71 CKA archetypes, spaced-repetition retention, certification gate streak, and mock exam history.</p>
-          </div>
-          <div class="pill-row">
-            <button type="button" class="btn sm ghost" id="btn-readiness-refresh">Refresh</button>
-            <button type="button" class="btn primary" id="btn-progress-start-workout">Start 15-min workout</button>
-          </div>
-        </header>
-
-        <div class="stat-strip" id="readiness-kpi-grid">
-          <div class="stat-strip-cell"><span class="stat-strip-lbl">Readiness score</span><div class="stat-strip-val">—</div></div>
-          <div class="stat-strip-cell"><span class="stat-strip-lbl">Archetypes cleared</span><div class="stat-strip-val">—</div></div>
-          <div class="stat-strip-cell"><span class="stat-strip-lbl">FSRS retention</span><div class="stat-strip-val">—</div></div>
-          <div class="stat-strip-cell"><span class="stat-strip-lbl">Qualifying streak</span><div class="stat-strip-val">—</div></div>
-        </div>
-
-        <nav class="page-tabs" aria-label="Progress sections">
-          <button type="button" class="page-tab on" id="readiness-tab-overview">Overview &amp; cert gate</button>
-          <button type="button" class="page-tab" id="readiness-tab-skills">Skill matrix (71)</button>
-          <button type="button" class="page-tab" id="readiness-tab-mocks">Mock history</button>
-        </nav>
-
-        <section id="readiness-pane-overview" class="progress-overview-grid">
-          <div class="stack">
-            <div class="readiness-hero" id="readiness-summary">
-              <div class="row">Loading readiness metrics…</div>
-            </div>
-            <div id="certification-gate-card" class="cert-gate-card">
-              <div class="row">Loading certification gate status…</div>
-            </div>
-            <div class="crit-grid" id="readiness-criteria"></div>
-            <div class="kp-panel" id="progress-domain-bars-card">
-              <div class="kp-panel-head">
-                <span class="kp-panel-title">Per-domain accuracy</span>
-                <span class="kp-panel-meta">55% floor</span>
-              </div>
-              <div class="kp-panel-body">
-                <div id="progress-domain-bars" class="stack" style="gap:10px"></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="stack">
-            <div id="daily-workout-card" class="workout-card">
-              <div class="row">Loading 15-min FSRS workout…</div>
-            </div>
-            <div class="kp-panel">
-              <div class="kp-panel-head">
-                <span class="kp-panel-title">Weakest archetypes</span>
-                <button type="button" class="kp-link" id="btn-jump-skills">Full matrix</button>
-              </div>
-              <div class="kp-panel-body">
-                <div id="progress-weak-list" class="weak-list"><div class="row">Loading…</div></div>
-              </div>
-            </div>
-            <div class="kp-panel">
-              <div class="kp-panel-head"><span class="kp-panel-title">Target exam date</span></div>
-              <div class="kp-panel-body">
-                <div class="field-row" style="align-items:flex-end">
-                  <label class="field" style="margin-block-end:0">
-                    <span>Date</span>
-                    <input class="input" id="exam-target-date" type="date">
-                  </label>
-                  <button type="button" class="btn" id="btn-save-exam-date">Save date</button>
+      <!-- ==================== 2. EXAM LAB (Launchpad <-> Split Cockpit) ==================== -->
+      <main class="workspace arena-launchpad-mode" id="content" hidden>
+        <section class="bay-col" id="col-question">
+          <div class="bay-scroll" id="q-scroll">
+            <div id="workspace-empty" class="launchpad-wrap">
+              <header class="exec-head">
+                <div>
+                  <h1>Exam Lab</h1>
+                  <p>Run a timed mock simulation, drill weak archetypes, or open a shell connected to the local kubeadm cluster.</p>
                 </div>
-              </div>
-            </div>
-          </div>
-        </section>
+                <span class="badge">3-node kubeadm lab</span>
+              </header>
 
-        <section id="readiness-pane-skills" hidden>
-          <div class="skill-toolbar">
-            <div class="skill-toolbar-row" id="skill-domain-filters"></div>
-            <div class="skill-toolbar-row">
-              <div class="choice-row" id="skill-status-filters">
-                <label class="choice"><input type="radio" name="skill-status" value="all" checked> All</label>
-                <label class="choice"><input type="radio" name="skill-status" value="weak"> Weak</label>
-                <label class="choice"><input type="radio" name="skill-status" value="review_due"> Due</label>
-                <label class="choice"><input type="radio" name="skill-status" value="unseen"> Unseen</label>
-                <label class="choice"><input type="radio" name="skill-status" value="mastered"> Mastered</label>
-              </div>
-              <input class="input skill-search" id="skill-search" placeholder="Filter archetype or subtopic…">
-            </div>
-          </div>
-          <div id="skill-tree-body" class="skill-tree">Loading skill tree…</div>
-        </section>
+              <div class="launchpad-grid">
+                <div class="stack">
+                  <section class="kp-panel">
+                    <div class="kp-panel-head">
+                      <span class="kp-panel-title">120-minute blind mock exam</span>
+                      <span class="badge accent">CNCF format</span>
+                    </div>
+                    <div class="kp-panel-body">
+                      <p style="font-size:var(--text-sm);color:var(--ink-muted);line-height:1.55">Full-length simulation across live nodes with strict kubectl context checks, zero hints, free task navigation, and automated grading on submit.</p>
+                      <div class="launchpad-specs">
+                        <div class="launchpad-spec-cell">
+                          <span class="launchpad-spec-k">Environment</span>
+                          <span class="launchpad-spec-v">3-node cluster</span>
+                        </div>
+                        <div class="launchpad-spec-cell">
+                          <span class="launchpad-spec-k">Tasks</span>
+                          <span class="launchpad-spec-v">15 weighted</span>
+                        </div>
+                        <div class="launchpad-spec-cell">
+                          <span class="launchpad-spec-k">Scoring</span>
+                          <span class="launchpad-spec-v">66% pass / 75% gate</span>
+                        </div>
+                        <div class="launchpad-spec-cell">
+                          <span class="launchpad-spec-k">Hints</span>
+                          <span class="launchpad-spec-v">Disabled</span>
+                        </div>
+                      </div>
+                      <div class="pill-row">
+                        <button type="button" class="btn lg primary" id="quick-blind">Start 120m mock exam</button>
+                        <button type="button" class="btn lg" id="empty-practice">Configure session</button>
+                      </div>
+                    </div>
+                  </section>
 
-        <section id="readiness-pane-mocks" class="stack" hidden>
-          <div class="pill-row">
-            <button type="button" class="btn sm primary" id="btn-drill-weak">Weakness drill (5)</button>
-            <button type="button" class="btn sm" id="btn-drill-speed">Speed blitz (5)</button>
-            <button type="button" class="btn sm" id="btn-drill-replay">Mistake replay (5)</button>
-            <button type="button" class="btn sm" id="btn-drill-blind">Blind mock exam (15)</button>
-          </div>
-          <div class="trend-chart" id="mock-trend-chart" hidden></div>
-          <div class="progress-list" id="recent-mocks-body"><div class="row">Loading…</div></div>
-        </section>
-      </div>
-    </div>
-
-    <!-- ==================== 4. CURRICULUM (Syllabus Explorer <-> Lesson Studio) ==================== -->
-    <div class="view-panel" id="view-study">
-      <div class="study-roadmap-view" id="study-roadmap-view">
-        <div class="page-container narrow syl-container">
-          <section class="syl-recommended" id="roadmap-spotlight">
-            <div class="syl-rec-copy">
-              <div class="syl-rec-ctx" id="spotlight-ctx">Up next</div>
-              <div class="syl-rec-title" id="spotlight-title">Loading curriculum…</div>
-            </div>
-            <div class="syl-rec-right">
-              <button type="button" class="btn sm" id="study-drill-btn">FSRS drills</button>
-              <button type="button" class="btn sm primary" id="spotlight-cta" hidden>Continue lesson</button>
-            </div>
-          </section>
-
-          <section class="syl-toolbar-wrap">
-            <div class="syl-toolbar">
-              <input class="input syl-search" id="study-search" type="search" placeholder="Filter topics…" aria-label="Filter topics">
-              <select class="input syl-select" id="roadmap-domain-select" aria-label="Filter by domain">
-                <option value="all">All domains</option>
-              </select>
-              <div class="study-track-switch" role="group" aria-label="Study track">
-                <button type="button" class="study-track-btn on" id="study-track-full">All 40</button>
-                <button type="button" class="study-track-btn" id="study-track-pareto">80/20</button>
-              </div>
-              <div class="study-track-switch" role="group" aria-label="Curriculum grouping">
-                <button type="button" class="study-track-btn on" id="study-group-guided">Modules</button>
-                <button type="button" class="study-track-btn" id="study-group-domain">Domains</button>
-              </div>
-              <select class="input syl-select syl-status-select" id="study-status-select" aria-label="Filter by status">
-                <option value="all">All</option>
-                <option value="remaining">To do</option>
-                <option value="cleared">Cleared</option>
-              </select>
-              <div class="syl-toolbar-meta">
-                <button type="button" class="btn sm ghost" id="study-diag-btn">Diagnostic</button>
-                <button type="button" class="btn sm ghost" id="study-expand-all">Expand all</button>
-                <span class="mono syl-path-count" id="study-path-count"></span>
-              </div>
-            </div>
-            <div class="study-bar-track" id="study-path-bar" role="progressbar" aria-label="Topics cleared" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div class="study-bar-fill" id="study-path-fill"></div>
-            </div>
-          </section>
-
-          <section id="study-roadmap-modules" class="syl-modules">
-            <div class="progress-list"><div class="row">Loading syllabus…</div></div>
-          </section>
-        </div>
-      </div>
-
-      <div class="study-lesson-view" id="study-lesson-view" hidden>
-        <div class="lesson-subbar">
-          <div class="lesson-subbar-left">
-            <button type="button" class="btn sm ghost" id="study-back-roadmap">Course map</button>
-            <button type="button" class="btn sm" id="study-chapters-btn">Chapters</button>
-          </div>
-          <div class="lesson-subbar-center">
-            <div class="lesson-stepper" id="study-stage-tabs" role="tablist" aria-label="Lesson stages"></div>
-          </div>
-          <div class="lesson-subbar-right">
-            <button type="button" class="btn sm ghost" id="study-density-btn">Full</button>
-            <button type="button" class="btn sm ghost" id="study-testout-btn">Test out</button>
-            <button type="button" class="btn sm" id="study-terminal-btn">Dock terminal</button>
-            <button type="button" class="btn sm ghost" id="study-sprint-btn">Sprint</button>
-            <button type="button" class="btn sm ghost study-arrow-btn" id="study-prev" aria-label="Previous topic" disabled>←</button>
-            <button type="button" class="btn sm ghost study-arrow-btn" id="study-next" aria-label="Next topic" disabled>→</button>
-          </div>
-        </div>
-
-        <div class="lesson-main-grid">
-          <section class="study-reader-bay">
-            <div class="study-reader-scroll" id="study-reader-scroll">
-              <article class="study-reader" id="study-reader">
-                <header class="study-reader-head">
-                  <p class="study-meta" id="study-topic-meta"></p>
-                  <h1 id="study-topic-title">Select a topic</h1>
-                  <p class="study-sub" id="study-topic-sub">Concept, active drills, cluster practice, cheat sheet, and quiz.</p>
-                </header>
-                <div id="study-stage-body" class="study-stage-body" role="tabpanel">
-                  <p class="study-empty">Loading topic…</p>
+                  <section class="kp-panel">
+                    <div class="kp-panel-head">
+                      <span class="kp-panel-title">Training modes</span>
+                      <span class="kp-panel-meta">3 modes</span>
+                    </div>
+                    <div class="kp-list">
+                      <div class="kp-list-row">
+                        <div class="queue-row-info">
+                          <span class="queue-row-title">Guided study session</span>
+                          <span class="queue-row-sub">Untimed practice with progressive hints, lesson modal, and live network topology.</span>
+                        </div>
+                        <button type="button" class="btn sm" id="quick-study">Start guided</button>
+                      </div>
+                      <div class="kp-list-row">
+                        <div class="queue-row-info">
+                          <span class="queue-row-title">Weakness repair lab</span>
+                          <span class="queue-row-sub">Adaptive draw prioritizing lowest-scoring archetypes and due spaced-repetition items.</span>
+                        </div>
+                        <button type="button" class="btn sm" id="quick-weak">Launch repair</button>
+                      </div>
+                      <div class="kp-list-row">
+                        <div class="queue-row-info">
+                          <span class="queue-row-title">Speed blitz</span>
+                          <span class="queue-row-sub">Short imperative kubectl tasks calibrated to bring pacing under 1.0x target time.</span>
+                        </div>
+                        <button type="button" class="btn sm" id="quick-speed">Start blitz</button>
+                      </div>
+                    </div>
+                  </section>
                 </div>
-              </article>
-            </div>
-            <footer class="study-reader-foot">
-              <div class="pill-row" id="study-foot-left"></div>
-              <div class="grow"></div>
-              <span class="mono" style="font-size:var(--text-xs);color:var(--ink-faint)" id="study-foot-status"></span>
-              <div id="study-foot-cta"></div>
-            </footer>
-          </section>
 
-          <section class="bay-col study-terminal-dock" id="study-terminal-dock" hidden></section>
-        </div>
-      </div>
+                <div class="stack">
+                  <section class="kp-panel">
+                    <div class="kp-panel-head">
+                      <span class="kp-panel-title">CNCF exam weight</span>
+                      <span class="kp-panel-meta">Pass 66% / Gate 75%</span>
+                    </div>
+                    <table class="bp-table">
+                      <tbody>
+                        <tr><td class="bp-domain">Troubleshooting</td><td class="bp-weight">30%</td><td style="inline-size:38%"><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.30"></div></div></td></tr>
+                        <tr><td class="bp-domain">Cluster Architecture</td><td class="bp-weight">25%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.25"></div></div></td></tr>
+                        <tr><td class="bp-domain">Services &amp; Networking</td><td class="bp-weight">20%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.20"></div></div></td></tr>
+                        <tr><td class="bp-domain">Workloads &amp; Scheduling</td><td class="bp-weight">15%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.15"></div></div></td></tr>
+                        <tr><td class="bp-domain">Storage</td><td class="bp-weight">10%</td><td><div class="kp-bar-track"><div class="kp-bar-fill" style="--p:0.10"></div></div></td></tr>
+                      </tbody>
+                    </table>
+                  </section>
 
-      <div class="chapters-backdrop" id="study-chapters-backdrop" hidden></div>
-      <aside class="chapters-drawer" id="study-chapters-drawer" aria-label="Course chapters" hidden>
-        <div class="chapters-drawer-head">
-          <strong style="font-size:var(--text-sm);font-weight:600">Course chapters</strong>
-          <button type="button" class="btn sm ghost" id="study-chapters-close">Close</button>
-        </div>
-        <div class="chapters-drawer-scroll" id="study-topic-list">Loading syllabus…</div>
-        <div class="chapters-drawer-foot">
-          <button type="button" class="btn sm" id="study-drawer-roadmap-btn" style="flex:1">Open course map</button>
-        </div>
-      </aside>
-    </div>
-
-    <!-- ==================== 5. SCENARIO STUDIO ==================== -->
-    <div class="view-panel" id="view-studio">
-      <div class="page-container">
-        <header class="exec-head">
-          <div>
-            <h1>Scenario Studio</h1>
-            <p id="bank-line">Loading bank…</p>
-          </div>
-          <div class="pill-row">
-            <button type="button" class="btn sm" id="btn-fill-gaps">Fill weak cells (5×3)</button>
-            <button type="button" class="btn sm" id="btn-fill-archetypes">Fill missing archetypes</button>
-            <button type="button" class="btn sm ghost" id="btn-audit-bank">Audit legacy bank</button>
-          </div>
-        </header>
-
-        <nav class="page-tabs" aria-label="Studio sections">
-          <button type="button" class="page-tab on" id="studio-tab-pipeline">Generator &amp; coverage</button>
-          <button type="button" class="page-tab" id="studio-tab-bank">Bank inspector <span class="subtab-badge" id="studio-badge-draft" hidden>0</span></button>
-        </nav>
-
-        <section id="studio-pane-pipeline" class="studio-gen-grid">
-          <div class="kp-panel">
-            <div class="kp-panel-head"><span class="kp-panel-title">Generate verified scenarios</span></div>
-            <div class="kp-panel-body">
-              <div class="field">
-                <span>Domains</span>
-                <div class="choice-row" id="gen-domains"></div>
-              </div>
-              <div class="field">
-                <span>Difficulty</span>
-                <select class="input" id="gen-difficulty">
-                  <option value="exam_standard">Exam Standard</option>
-                  <option value="killer_hardcore">Killer.sh Hardcore</option>
-                  <option value="boss_fight">Boss Fight</option>
-                </select>
-              </div>
-              <div class="field">
-                <span>Question count</span>
-                <div class="choice-row" id="gen-count"></div>
-              </div>
-              <div class="field">
-                <span>Extra focus (optional)</span>
-                <input class="input" id="gen-focus" placeholder="e.g. static pods, Gateway API, no Helm">
-              </div>
-              <button type="button" class="btn primary" id="btn-generate">Generate with AI</button>
-            </div>
-          </div>
-
-          <div class="stack">
-            <div class="kp-panel">
-              <div class="kp-panel-head"><span class="kp-panel-title">Pipeline execution</span></div>
-              <div class="kp-panel-body">
-                <div id="gen-idle" class="progress-list"><div class="row">Idle — no active generation job.</div></div>
-                <div id="gen-card" class="gen-card" hidden>
-                  <div class="gen-head">
-                    <span class="gen-status" id="gen-status">running</span>
-                    <span class="gen-meta" id="gen-meta">—</span>
-                    <span class="gen-counts" id="gen-counts"></span>
-                    <button type="button" class="btn sm danger" id="btn-gen-cancel" hidden>Cancel</button>
-                  </div>
-                  <div class="stage-stepper" id="gen-stepper"></div>
-                  <div class="gen-bar"><div class="gen-bar-fill" id="gen-bar-fill"></div></div>
-                  <div class="gen-scenarios" id="gen-scenarios"></div>
-                  <details class="gen-log" style="margin-block-start:6px">
-                    <summary style="cursor:pointer;font-size:var(--text-xs);color:var(--ink-muted)">Event log</summary>
-                    <div class="progress-list" id="gen-log" style="max-block-size:150px;overflow:auto;margin-block-start:6px"></div>
-                  </details>
+                  <section class="kp-panel">
+                    <div class="kp-panel-head">
+                      <span class="kp-panel-title">Free scratch terminal</span>
+                      <span class="kp-panel-meta">controlplane, node01, node02</span>
+                    </div>
+                    <div class="kp-panel-body">
+                      <p style="font-size:var(--text-xs);color:var(--ink-muted);line-height:1.5">Open an ungraded workstation shell for ad-hoc kubectl experiments, YAML dry-runs, or SSH access to cluster nodes.</p>
+                      <button type="button" class="btn" id="btn-open-scratch-terminal" style="align-self:flex-start">Open scratch terminal</button>
+                    </div>
+                  </section>
                 </div>
               </div>
             </div>
 
-            <div class="kp-panel">
-              <div class="kp-panel-head"><span class="kp-panel-title">Coverage matrix (published)</span></div>
-              <div class="kp-panel-body">
-                <div class="coverage-scroll"><div class="coverage" id="coverage-grid"></div></div>
-                <p id="coverage-note" style="font-size:var(--text-xs);color:var(--ink-muted)"></p>
+            <div id="workspace-loading" class="skeleton-group" hidden>
+              <div class="skeleton-head">
+                <span class="spinner"></span>
+                <span id="workspace-loading-text">Preparing cluster scenario…</span>
               </div>
             </div>
 
-            <div class="kp-panel">
-              <div class="kp-panel-head"><span class="kp-panel-title">Performance by domain</span></div>
-              <div class="kp-panel-body">
-                <div class="progress-list" id="perf-body"><div class="row">No sessions yet.</div></div>
-                <p id="perf-note" style="font-size:var(--text-xs);color:var(--ink-muted)"></p>
+            <div id="workspace-body" hidden>
+              <div class="meta-row">
+                <span class="meta-domain" id="q-domain"></span>
+                <span id="q-weight"></span>
+                <span class="pill warn" id="q-destructive" hidden>destructive</span>
+                <span class="timer" id="q-timer">--:--</span>
+              </div>
+              <div class="q-progress-track">
+                <div class="q-progress-fill" id="q-progress-fill"></div>
+              </div>
+              <div class="triage-banner" id="q-triage-alert" hidden>
+                <span>Time-box exceeded. Consider Flag and Next to protect exam pacing.</span>
+              </div>
+              <div class="context-guard-banner" id="q-context-guard" hidden></div>
+
+              <div class="context-strip">
+                <span class="label">Context and node access</span>
+                <div class="pill-row" id="q-context"></div>
+              </div>
+
+              <h2 class="task-title" id="q-title"></h2>
+
+              <div class="q-subbar">
+                <div class="subtabs" id="q-subtabs">
+                  <button type="button" class="subtab on" id="q-tab-task">Task &amp; Check</button>
+                  <button type="button" class="subtab" id="q-tab-notes">Checklist &amp; Notes <span class="subtab-badge" id="q-check-badge">0/0</span></button>
+                  <button type="button" class="subtab" id="q-tab-hints">Hints &amp; Docs <span class="subtab-badge" id="q-hint-badge">0/3</span></button>
+                </div>
+              </div>
+
+              <div id="q-pane-task">
+                <div class="prompt-body" id="q-prompt"></div>
+                <div id="hint-drawer" hidden></div>
+                <div class="drawer" id="check-drawer" hidden></div>
+                <div class="drawer" id="postmortem-drawer" hidden></div>
+              </div>
+
+              <div id="q-pane-notes" hidden>
+                <div id="q-checklist" class="checklist" hidden></div>
+                <div class="field">
+                  <span>Exam scratchpad</span>
+                  <textarea class="input notepad-input" id="q-notes" rows="6" placeholder="YAML snippets, node IPs, verification reminders…"></textarea>
+                </div>
+              </div>
+
+              <div id="q-pane-hints" hidden>
+                <div class="section-title" id="q-docs-section">Scenario documentation</div>
+                <div class="docs-links" id="q-docs"></div>
+                <div class="allowed-docs">
+                  <span>Exam-allowed domains:</span>
+                  <a href="https://kubernetes.io/docs/" target="_blank" rel="noreferrer">kubernetes.io/docs</a>
+                  <a href="https://helm.sh/docs/" target="_blank" rel="noreferrer">helm.sh/docs</a>
+                  <a href="https://gateway.networking.k8s.io/" target="_blank" rel="noreferrer">gateway.networking.k8s.io</a>
+                </div>
               </div>
             </div>
           </div>
+
+          <footer class="action-bar" id="arena-action-bar">
+            <button type="button" class="btn sm ghost" id="btn-reset" title="Reset scenario">Reset</button>
+            <button type="button" class="btn sm ghost" id="btn-skip" title="Skip question">Skip</button>
+            <button type="button" class="btn sm ghost" id="btn-flag" hidden title="Flag for review">Flag</button>
+            <button type="button" class="btn sm ghost" id="btn-lesson" hidden title="Open topic lesson">Lesson</button>
+            <button type="button" class="btn sm ghost" id="btn-topology" hidden title="Open live network topology">Topology</button>
+            <button type="button" class="btn sm ghost" id="btn-hint" title="Reveal progressive hint">Hint</button>
+            <button type="button" class="btn sm ghost" id="btn-retire" title="Report and retire question">Report</button>
+            <div class="grow"></div>
+            <button type="button" class="check-btn" id="btn-check">Check <kbd>⌘↵</kbd></button>
+            <button type="button" class="btn sm primary" id="btn-submit-exam" hidden>Submit exam</button>
+            <button type="button" class="btn sm ghost" id="btn-prev" hidden>Prev</button>
+            <button type="button" class="btn sm" id="btn-next" disabled>Next</button>
+            <button type="button" class="btn sm primary" id="btn-show-terminal" hidden title="Show built-in terminal (⌘\)">Show terminal</button>
+          </footer>
         </section>
 
-        <section id="studio-pane-bank" class="stack" hidden>
-          <div class="bank-toolbar">
-            <div class="choice-row" id="bank-state-filter">
-              <label class="choice"><input type="radio" name="bank-state" value="published" checked> Published (<span id="cnt-published">0</span>)</label>
-              <label class="choice"><input type="radio" name="bank-state" value="draft"> Quarantine (<span id="cnt-draft">0</span>)</label>
-              <label class="choice"><input type="radio" name="bank-state" value="retired"> Retired (<span id="cnt-retired">0</span>)</label>
+        <div class="split-handle" id="split-handle" title="Drag to resize panes"></div>
+
+        <section class="bay-col term-bay" id="col-terminal">
+          <div class="term-tabs" id="term-tabs"></div>
+          <div class="term-viewport">
+            <div class="term-search" id="term-search" hidden>
+              <input class="input" id="term-search-input" placeholder="Find in terminal…">
+              <span class="term-search-count" id="term-search-count">0/0</span>
+              <button type="button" class="btn sm ghost" id="term-search-prev">Prev</button>
+              <button type="button" class="btn sm ghost" id="term-search-next">Next</button>
+              <button type="button" class="btn sm ghost" id="term-search-close">Close</button>
             </div>
-            <input class="input bank-search" id="bank-search" placeholder="Filter by title or topic…">
-            <button type="button" class="btn sm" id="btn-bank-refresh">Refresh</button>
+            <div class="term-screen" id="term-screen"></div>
           </div>
-          <div id="bank-list" class="bank-list"><div class="row">Loading…</div></div>
+          <footer class="action-bar">
+            <button type="button" class="btn sm" id="btn-new-tab" popovertarget="new-tab-menu">+ Shell</button>
+            <div class="anchored-menu" id="new-tab-menu" popover="auto">
+              <button type="button" data-open-tab="host"><span>Local shell</span><small>scratch</small></button>
+              <button type="button" data-open-tab="node" data-node="controlplane"><span>controlplane</span><small>ssh</small></button>
+              <button type="button" data-open-tab="node" data-node="node01"><span>node01</span><small>ssh</small></button>
+              <button type="button" data-open-tab="node" data-node="node02"><span>node02</span><small>ssh</small></button>
+            </div>
+            <span class="term-workdir" id="term-workdir"></span>
+            <div class="grow"></div>
+            <button type="button" class="btn sm ghost" id="btn-exit-scratch" hidden>Back to Launchpad</button>
+            <button type="button" class="btn sm ghost" id="btn-term-search" title="Search scrollback (⌘F)">Find</button>
+            <button type="button" class="btn sm ghost" id="btn-zen" title="Zen terminal (⌘B)">Zen</button>
+            <button type="button" class="btn sm ghost" id="btn-native" title="Hide built-in terminal (⌘\)">Native</button>
+            <button type="button" class="btn sm ghost" id="btn-term-clear" title="Clear terminal (⌘L)">Clear</button>
+          </footer>
         </section>
-      </div>
-    </div>
+      </main>
 
-    <!-- ==================== 6. SETTINGS ==================== -->
-    <div class="view-panel" id="view-settings">
-      <div class="page-container narrow">
-        <header class="exec-head">
-          <div>
-            <h1>Settings</h1>
-            <p>Cluster nodes, addons, AI generation provider, database backups, and baseline reset.</p>
-          </div>
-          <button type="button" class="btn sm ghost" id="btn-health-refresh">Refresh telemetry</button>
-        </header>
-
-        <nav class="page-tabs" aria-label="Settings sections">
-          <button type="button" class="page-tab on" id="settings-tab-cluster">Cluster &amp; nodes</button>
-          <button type="button" class="page-tab" id="settings-tab-ai">AI provider</button>
-          <button type="button" class="page-tab" id="settings-tab-maintenance">Backup &amp; reset</button>
-        </nav>
-
-        <section id="settings-pane-cluster" class="stack">
-          <div class="kp-panel">
-            <div class="kp-panel-head">
-              <span class="kp-panel-title">Cluster power</span>
-              <span class="kp-panel-meta" id="settings-power-state">—</span>
-            </div>
-            <div class="kp-panel-body">
-              <div class="pill-row">
-                <button type="button" class="btn primary" id="settings-btn-power-start">Power on cluster</button>
-                <button type="button" class="btn" id="settings-btn-power-restart">Restart cluster</button>
-                <button type="button" class="btn danger" id="settings-btn-power-stop">Stop cluster</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="kp-panel">
-            <div class="kp-panel-head"><span class="kp-panel-title">Nodes telemetry</span></div>
-            <div class="kp-panel-body">
-              <div id="health-summary" class="progress-list"><div class="row">Checking…</div></div>
-              <div class="node-grid" id="health-nodes"></div>
-            </div>
-          </div>
-
-          <div class="kp-panel">
-            <div class="kp-panel-head"><span class="kp-panel-title">Cluster addons</span></div>
-            <div class="kp-panel-body">
-              <div class="addon-grid" id="health-addons"></div>
-              <div id="bootstrap-body" class="progress-list"><div class="row">—</div></div>
-              <button type="button" class="btn sm primary" id="btn-install-addons" style="align-self:flex-start">Install missing addons</button>
-            </div>
-          </div>
-        </section>
-
-        <section id="settings-pane-ai" class="kp-panel" hidden>
-          <div class="kp-panel-head"><span class="kp-panel-title">AI generation provider</span></div>
-          <div class="kp-panel-body">
-            <div class="field">
-              <span>Provider</span>
-              <select class="input" id="llm-provider"></select>
-            </div>
-            <div class="field">
-              <span>Base URL</span>
-              <input class="input" id="llm-base-url" placeholder="https://api.example.com/v1">
-            </div>
-            <div class="field-row">
-              <label class="field">
-                <span>Auth mode</span>
-                <select class="input" id="llm-auth-mode">
-                  <option value="api_key">API key</option>
-                  <option value="auth_token">Auth token</option>
-                  <option value="none">None (local Ollama)</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Thinking mode</span>
-                <select class="input" id="llm-thinking">
-                  <option value="off">Off (fast default)</option>
-                  <option value="on">On (reasoning)</option>
-                </select>
-              </label>
-            </div>
-            <div class="field">
-              <span>API key</span>
-              <input class="input" id="llm-api-key" type="password" autocomplete="off" placeholder="leave blank to keep stored key">
-              <label class="choice" style="margin-block-start:8px">
-                <input type="checkbox" id="llm-clear-key"> Clear stored key
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field"><span>Model</span><select class="input" id="llm-model"></select></label>
-              <label class="field"><span>Fast model (flash)</span><select class="input" id="llm-model-flash"></select></label>
-            </div>
-            <div class="field-row">
-              <label class="field">
-                <span>Custom model override (optional)</span>
-                <input class="input" id="llm-model-custom" placeholder="e.g. qwen2.5-coder:14b">
-              </label>
-              <label class="field">
-                <span>Timeout (seconds)</span>
-                <input class="input" id="llm-timeout" type="number" min="5" max="600">
-              </label>
+      <!-- ==================== 3. PROGRESS ==================== -->
+      <div class="view-panel" id="view-readiness">
+        <div class="page-container">
+          <header class="exec-head">
+            <div>
+              <h1>Exam readiness</h1>
+              <p>Weighted readiness across 71 CKA archetypes, spaced-repetition retention, certification gate streak, and mock exam history.</p>
             </div>
             <div class="pill-row">
-              <button type="button" class="btn primary" id="btn-llm-save">Save provider</button>
-              <button type="button" class="btn sm" id="btn-llm-test">Test connection</button>
+              <button type="button" class="btn sm ghost" id="btn-readiness-refresh">Refresh</button>
+              <button type="button" class="btn primary" id="btn-progress-start-workout">Start 15-min workout</button>
             </div>
-            <div id="llm-body" class="progress-list"><div class="row">Loading…</div></div>
-          </div>
-        </section>
+          </header>
 
-        <section id="settings-pane-maintenance" class="stack" hidden>
-          <div class="kp-panel">
-            <div class="kp-panel-head"><span class="kp-panel-title">Terminal isolation</span></div>
-            <div class="kp-panel-body">
-              <div class="progress-list">
-                <div class="row">workdir: ~/.cka-arena/scratch/&lt;tab&gt; (symlinked ./assets)</div>
-                <div class="row">kubectl: dedicated kubeconfig (cka / cka-ops / cka-edge)</div>
-                <div class="row">shell: KUBE_EDITOR=vim, alias vi=vim, k=kubectl, $do, $now</div>
+          <div class="stat-strip" id="readiness-kpi-grid">
+            <div class="stat-strip-cell"><span class="stat-strip-lbl">Readiness score</span><div class="stat-strip-val">—</div></div>
+            <div class="stat-strip-cell"><span class="stat-strip-lbl">Archetypes cleared</span><div class="stat-strip-val">—</div></div>
+            <div class="stat-strip-cell"><span class="stat-strip-lbl">FSRS retention</span><div class="stat-strip-val">—</div></div>
+            <div class="stat-strip-cell"><span class="stat-strip-lbl">Qualifying streak</span><div class="stat-strip-val">—</div></div>
+          </div>
+
+          <nav class="page-tabs" aria-label="Progress sections">
+            <button type="button" class="page-tab on" id="readiness-tab-overview">Overview &amp; cert gate</button>
+            <button type="button" class="page-tab" id="readiness-tab-skills">Skill matrix (71)</button>
+            <button type="button" class="page-tab" id="readiness-tab-mocks">Mock history</button>
+          </nav>
+
+          <section id="readiness-pane-overview" class="progress-overview-grid">
+            <div class="stack">
+              <div class="readiness-hero" id="readiness-summary">
+                <div class="row">Loading readiness metrics…</div>
+              </div>
+              <div id="certification-gate-card" class="cert-gate-card">
+                <div class="row">Loading certification gate status…</div>
+              </div>
+              <div class="crit-grid" id="readiness-criteria"></div>
+              <div class="kp-panel" id="progress-domain-bars-card">
+                <div class="kp-panel-head">
+                  <span class="kp-panel-title">Per-domain accuracy</span>
+                  <span class="kp-panel-meta">55% floor</span>
+                </div>
+                <div class="kp-panel-body">
+                  <div id="progress-domain-bars" class="stack" style="gap:10px"></div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="kp-panel">
-            <div class="kp-panel-head"><span class="kp-panel-title">Portable database backup</span></div>
-            <div class="kp-panel-body">
-              <div id="backup-status" class="progress-list"><div class="row">Loading backup status…</div></div>
-              <button type="button" class="btn sm" id="btn-backup-create" style="align-self:flex-start">Create backup snapshot</button>
+            <div class="stack">
+              <div id="daily-workout-card" class="workout-card">
+                <div class="row">Loading 15-min FSRS workout…</div>
+              </div>
+              <div class="kp-panel">
+                <div class="kp-panel-head">
+                  <span class="kp-panel-title">Weakest archetypes</span>
+                  <button type="button" class="kp-link" id="btn-jump-skills">Full matrix</button>
+                </div>
+                <div class="kp-panel-body">
+                  <div id="progress-weak-list" class="weak-list"><div class="row">Loading…</div></div>
+                </div>
+              </div>
+              <div class="kp-panel">
+                <div class="kp-panel-head"><span class="kp-panel-title">Target exam date</span></div>
+                <div class="kp-panel-body">
+                  <div class="field-row" style="align-items:flex-end">
+                    <label class="field" style="margin-block-end:0">
+                      <span>Date</span>
+                      <input class="input" id="exam-target-date" type="date">
+                    </label>
+                    <button type="button" class="btn" id="btn-save-exam-date">Save date</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="readiness-pane-skills" hidden>
+            <div class="skill-toolbar">
+              <div class="skill-toolbar-row" id="skill-domain-filters"></div>
+              <div class="skill-toolbar-row">
+                <div class="choice-row" id="skill-status-filters">
+                  <label class="choice"><input type="radio" name="skill-status" value="all" checked> All</label>
+                  <label class="choice"><input type="radio" name="skill-status" value="weak"> Weak</label>
+                  <label class="choice"><input type="radio" name="skill-status" value="review_due"> Due</label>
+                  <label class="choice"><input type="radio" name="skill-status" value="unseen"> Unseen</label>
+                  <label class="choice"><input type="radio" name="skill-status" value="mastered"> Mastered</label>
+                </div>
+                <input class="input skill-search" id="skill-search" placeholder="Filter archetype or subtopic…">
+              </div>
+            </div>
+            <div id="skill-tree-body" class="skill-tree">Loading skill tree…</div>
+          </section>
+
+          <section id="readiness-pane-mocks" class="stack" hidden>
+            <div class="pill-row">
+              <button type="button" class="btn sm primary" id="btn-drill-weak">Weakness drill (5)</button>
+              <button type="button" class="btn sm" id="btn-drill-speed">Speed blitz (5)</button>
+              <button type="button" class="btn sm" id="btn-drill-replay">Mistake replay (5)</button>
+              <button type="button" class="btn sm" id="btn-drill-blind">Blind mock exam (15)</button>
+            </div>
+            <div class="trend-chart" id="mock-trend-chart" hidden></div>
+            <div class="progress-list" id="recent-mocks-body"><div class="row">Loading…</div></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ==================== 4. CURRICULUM (Syllabus Map <-> Interactive KubeBook Lesson Studio) ==================== -->
+      <div class="view-panel" id="view-study">
+        <div class="study-roadmap-view" id="study-roadmap-view">
+          <div class="page-container narrow syl-container">
+            <section class="syl-recommended" id="roadmap-spotlight">
+              <div class="syl-rec-copy">
+                <div class="syl-rec-ctx" id="spotlight-ctx">Recommended next</div>
+                <div class="syl-rec-title" id="spotlight-title">Loading curriculum…</div>
+              </div>
+              <div class="syl-rec-right">
+                <button type="button" class="btn sm" id="study-drill-btn">FSRS drills</button>
+                <button type="button" class="btn sm" id="study-diag-btn">Diagnostic</button>
+                <button type="button" class="btn sm primary" id="spotlight-cta" hidden>Continue lesson</button>
+              </div>
+            </section>
+
+            <section class="syl-domain-strip" id="syl-domain-strip" aria-label="CNCF exam domain weights"></section>
+
+            <section class="syl-toolbar-wrap">
+              <div class="syl-toolbar">
+                <input class="input syl-search" id="study-search" type="search" placeholder="Filter topics…" aria-label="Filter topics">
+                <select class="input syl-select" id="roadmap-domain-select" aria-label="Filter by domain">
+                  <option value="all">All domains</option>
+                </select>
+                <div class="study-track-switch" role="group" aria-label="Study track">
+                  <button type="button" class="study-track-btn on" id="study-track-full">All 40</button>
+                  <button type="button" class="study-track-btn" id="study-track-pareto">80/20</button>
+                </div>
+                <div class="study-track-switch" role="group" aria-label="Curriculum grouping">
+                  <button type="button" class="study-track-btn on" id="study-group-guided">Modules</button>
+                  <button type="button" class="study-track-btn" id="study-group-domain">Domains</button>
+                </div>
+                <select class="input syl-select syl-status-select" id="study-status-select" aria-label="Filter by status">
+                  <option value="all">All</option>
+                  <option value="remaining">To do</option>
+                  <option value="cleared">Cleared</option>
+                </select>
+                <div class="syl-toolbar-meta">
+                  <button type="button" class="btn sm ghost" id="study-expand-all">Expand all</button>
+                  <span class="mono syl-path-count" id="study-path-count"></span>
+                </div>
+              </div>
+              <div class="study-bar-track" id="study-path-bar" role="progressbar" aria-label="Topics cleared" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="study-bar-fill" id="study-path-fill"></div>
+              </div>
+            </section>
+
+            <section id="study-roadmap-modules" class="syl-modules">
+              <div class="progress-list"><div class="row">Loading syllabus…</div></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="study-lesson-view" id="study-lesson-view" hidden>
+          <div class="lesson-subbar">
+            <div class="lesson-subbar-left">
+              <button type="button" class="btn sm ghost" id="study-back-roadmap">Course map</button>
+              <button type="button" class="btn sm" id="study-chapters-btn">Chapters</button>
+            </div>
+            <div class="lesson-subbar-center">
+              <div class="lesson-stepper" id="study-stage-tabs" role="tablist" aria-label="Lesson stages"></div>
+            </div>
+            <div class="lesson-subbar-right">
+              <button type="button" class="btn sm ghost" id="study-density-btn">Full</button>
+              <button type="button" class="btn sm ghost" id="study-testout-btn">Test out</button>
+              <button type="button" class="btn sm" id="study-terminal-btn">Dock terminal</button>
+              <button type="button" class="btn sm ghost" id="study-sprint-btn">Sprint</button>
+              <button type="button" class="btn sm ghost study-arrow-btn" id="study-prev" aria-label="Previous topic" disabled>‹</button>
+              <button type="button" class="btn sm ghost study-arrow-btn" id="study-next" aria-label="Next topic" disabled>›</button>
             </div>
           </div>
 
-          <div class="danger-zone">
-            <div class="section-title" style="border-color:var(--fail-border);color:var(--fail)">Clean reset (L2)</div>
-            <p style="font-size:var(--text-xs);color:var(--ink-muted);margin-block-end:12px">Removes all scenario resources, restores node baseline files and restarts containerd/kubelet while keeping installed addons (~1–2 minutes).</p>
-            <button type="button" class="btn sm danger" id="btn-baseline">Run clean reset</button>
+          <div class="lesson-main-grid">
+            <section class="study-reader-bay">
+              <div class="study-reader-scroll" id="study-reader-scroll">
+                <div class="lesson-body-grid" id="lesson-body-grid">
+                  <article class="study-reader" id="study-reader">
+                    <header class="study-reader-head">
+                      <div class="study-meta" id="study-topic-meta"></div>
+                      <h1 id="study-topic-title">Select a topic</h1>
+                      <p class="study-sub" id="study-topic-sub">Concept, active drills, cluster practice, field sheet, and quiz.</p>
+                    </header>
+                    <div id="study-stage-body" class="study-stage-body" role="tabpanel">
+                      <p class="study-empty">Loading topic…</p>
+                    </div>
+                  </article>
+                  <aside class="lesson-outline" id="study-lesson-outline" aria-label="Lesson outline" hidden></aside>
+                </div>
+              </div>
+              <footer class="study-reader-foot">
+                <div class="pill-row" id="study-foot-left"></div>
+                <div class="grow"></div>
+                <span class="mono" style="font-size:var(--text-xs);color:var(--ink-faint)" id="study-foot-status"></span>
+                <div id="study-foot-cta"></div>
+              </footer>
+            </section>
+
+            <section class="bay-col study-terminal-dock" id="study-terminal-dock" hidden></section>
           </div>
-        </section>
+        </div>
+
+        <div class="chapters-backdrop" id="study-chapters-backdrop" hidden></div>
+        <aside class="chapters-drawer" id="study-chapters-drawer" aria-label="Course chapters" hidden>
+          <div class="chapters-drawer-head">
+            <strong style="font-size:var(--text-sm);font-weight:600">Course chapters</strong>
+            <button type="button" class="btn sm ghost" id="study-chapters-close">Close</button>
+          </div>
+          <div class="chapters-drawer-scroll" id="study-topic-list">Loading syllabus…</div>
+          <div class="chapters-drawer-foot">
+            <button type="button" class="btn sm" id="study-drawer-roadmap-btn" style="flex:1">Open course map</button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- ==================== 5. SCENARIO STUDIO ==================== -->
+      <div class="view-panel" id="view-studio">
+        <div class="page-container">
+          <header class="exec-head">
+            <div>
+              <h1>Scenario Studio</h1>
+              <p id="bank-line">Loading bank…</p>
+            </div>
+            <div class="pill-row">
+              <button type="button" class="btn sm" id="btn-fill-gaps">Fill weak cells (5×3)</button>
+              <button type="button" class="btn sm" id="btn-fill-archetypes">Fill missing archetypes</button>
+              <button type="button" class="btn sm ghost" id="btn-audit-bank">Audit legacy bank</button>
+            </div>
+          </header>
+
+          <nav class="page-tabs" aria-label="Studio sections">
+            <button type="button" class="page-tab on" id="studio-tab-pipeline">Generator &amp; coverage</button>
+            <button type="button" class="page-tab" id="studio-tab-bank">Bank inspector <span class="subtab-badge" id="studio-badge-draft" hidden>0</span></button>
+          </nav>
+
+          <section id="studio-pane-pipeline" class="studio-gen-grid">
+            <div class="kp-panel">
+              <div class="kp-panel-head"><span class="kp-panel-title">Generate verified scenarios</span></div>
+              <div class="kp-panel-body">
+                <div class="field">
+                  <span>Domains</span>
+                  <div class="choice-row" id="gen-domains"></div>
+                </div>
+                <div class="field">
+                  <span>Difficulty</span>
+                  <select class="input" id="gen-difficulty">
+                    <option value="exam_standard">Exam Standard</option>
+                    <option value="killer_hardcore">Killer.sh Hardcore</option>
+                    <option value="boss_fight">Boss Fight</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <span>Question count</span>
+                  <div class="choice-row" id="gen-count"></div>
+                </div>
+                <div class="field">
+                  <span>Extra focus (optional)</span>
+                  <input class="input" id="gen-focus" placeholder="e.g. static pods, Gateway API, no Helm">
+                </div>
+                <button type="button" class="btn primary" id="btn-generate">Generate with AI</button>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="kp-panel">
+                <div class="kp-panel-head"><span class="kp-panel-title">Pipeline execution</span></div>
+                <div class="kp-panel-body">
+                  <div id="gen-idle" class="progress-list"><div class="row">Idle — no active generation job.</div></div>
+                  <div id="gen-card" class="gen-card" hidden>
+                    <div class="gen-head">
+                      <span class="gen-status" id="gen-status">running</span>
+                      <span class="gen-meta" id="gen-meta">—</span>
+                      <span class="gen-counts" id="gen-counts"></span>
+                      <button type="button" class="btn sm danger" id="btn-gen-cancel" hidden>Cancel</button>
+                    </div>
+                    <div class="stage-stepper" id="gen-stepper"></div>
+                    <div class="gen-bar"><div class="gen-bar-fill" id="gen-bar-fill"></div></div>
+                    <div class="gen-scenarios" id="gen-scenarios"></div>
+                    <details class="gen-log" style="margin-block-start:6px">
+                      <summary style="cursor:pointer;font-size:var(--text-xs);color:var(--ink-muted)">Event log</summary>
+                      <div class="progress-list" id="gen-log" style="max-block-size:150px;overflow:auto;margin-block-start:6px"></div>
+                    </details>
+                  </div>
+                </div>
+              </div>
+
+              <div class="kp-panel">
+                <div class="kp-panel-head"><span class="kp-panel-title">Coverage matrix (published)</span></div>
+                <div class="kp-panel-body">
+                  <div class="coverage-scroll"><div class="coverage" id="coverage-grid"></div></div>
+                  <p id="coverage-note" style="font-size:var(--text-xs);color:var(--ink-muted)"></p>
+                </div>
+              </div>
+
+              <div class="kp-panel">
+                <div class="kp-panel-head"><span class="kp-panel-title">Performance by domain</span></div>
+                <div class="kp-panel-body">
+                  <div class="progress-list" id="perf-body"><div class="row">No sessions yet.</div></div>
+                  <p id="perf-note" style="font-size:var(--text-xs);color:var(--ink-muted)"></p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="studio-pane-bank" class="stack" hidden>
+            <div class="bank-toolbar">
+              <div class="choice-row" id="bank-state-filter">
+                <label class="choice"><input type="radio" name="bank-state" value="published" checked> Published (<span id="cnt-published">0</span>)</label>
+                <label class="choice"><input type="radio" name="bank-state" value="draft"> Quarantine (<span id="cnt-draft">0</span>)</label>
+                <label class="choice"><input type="radio" name="bank-state" value="retired"> Retired (<span id="cnt-retired">0</span>)</label>
+              </div>
+              <input class="input bank-search" id="bank-search" placeholder="Filter by title or topic…">
+              <button type="button" class="btn sm" id="btn-bank-refresh">Refresh</button>
+            </div>
+            <div id="bank-list" class="bank-list"><div class="row">Loading…</div></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ==================== 6. SETTINGS ==================== -->
+      <div class="view-panel" id="view-settings">
+        <div class="page-container narrow">
+          <header class="exec-head">
+            <div>
+              <h1>Settings</h1>
+              <p>Cluster nodes, addons, AI generation provider, database backups, and baseline reset.</p>
+            </div>
+            <button type="button" class="btn sm ghost" id="btn-health-refresh">Refresh telemetry</button>
+          </header>
+
+          <nav class="page-tabs" aria-label="Settings sections">
+            <button type="button" class="page-tab on" id="settings-tab-cluster">Cluster &amp; nodes</button>
+            <button type="button" class="page-tab" id="settings-tab-ai">AI provider</button>
+            <button type="button" class="page-tab" id="settings-tab-maintenance">Backup &amp; reset</button>
+          </nav>
+
+          <section id="settings-pane-cluster" class="stack">
+            <div class="kp-panel">
+              <div class="kp-panel-head">
+                <span class="kp-panel-title">Cluster power</span>
+                <span class="kp-panel-meta" id="settings-power-state">—</span>
+              </div>
+              <div class="kp-panel-body">
+                <div class="pill-row">
+                  <button type="button" class="btn primary" id="settings-btn-power-start">Power on cluster</button>
+                  <button type="button" class="btn" id="settings-btn-power-restart">Restart cluster</button>
+                  <button type="button" class="btn danger" id="settings-btn-power-stop">Stop cluster</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="kp-panel">
+              <div class="kp-panel-head"><span class="kp-panel-title">Nodes telemetry</span></div>
+              <div class="kp-panel-body">
+                <div id="health-summary" class="progress-list"><div class="row">Checking…</div></div>
+                <div class="node-grid" id="health-nodes"></div>
+              </div>
+            </div>
+
+            <div class="kp-panel">
+              <div class="kp-panel-head"><span class="kp-panel-title">Cluster addons</span></div>
+              <div class="kp-panel-body">
+                <div class="addon-grid" id="health-addons"></div>
+                <div id="bootstrap-body" class="progress-list"><div class="row">—</div></div>
+                <button type="button" class="btn sm primary" id="btn-install-addons" style="align-self:flex-start">Install missing addons</button>
+              </div>
+            </div>
+          </section>
+
+          <section id="settings-pane-ai" class="kp-panel" hidden>
+            <div class="kp-panel-head"><span class="kp-panel-title">AI generation provider</span></div>
+            <div class="kp-panel-body">
+              <div class="field">
+                <span>Provider</span>
+                <select class="input" id="llm-provider"></select>
+              </div>
+              <div class="field">
+                <span>Base URL</span>
+                <input class="input" id="llm-base-url" placeholder="https://api.example.com/v1">
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Auth mode</span>
+                  <select class="input" id="llm-auth-mode">
+                    <option value="api_key">API key</option>
+                    <option value="auth_token">Auth token</option>
+                    <option value="none">None (local Ollama)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Thinking mode</span>
+                  <select class="input" id="llm-thinking">
+                    <option value="off">Off (fast default)</option>
+                    <option value="on">On (reasoning)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field">
+                <span>API key</span>
+                <input class="input" id="llm-api-key" type="password" autocomplete="off" placeholder="leave blank to keep stored key">
+                <label class="choice" style="margin-block-start:8px">
+                  <input type="checkbox" id="llm-clear-key"> Clear stored key
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field"><span>Model</span><select class="input" id="llm-model"></select></label>
+                <label class="field"><span>Fast model (flash)</span><select class="input" id="llm-model-flash"></select></label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Custom model override (optional)</span>
+                  <input class="input" id="llm-model-custom" placeholder="e.g. qwen2.5-coder:14b">
+                </label>
+                <label class="field">
+                  <span>Timeout (seconds)</span>
+                  <input class="input" id="llm-timeout" type="number" min="5" max="600">
+                </label>
+              </div>
+              <div class="pill-row">
+                <button type="button" class="btn primary" id="btn-llm-save">Save provider</button>
+                <button type="button" class="btn sm" id="btn-llm-test">Test connection</button>
+              </div>
+              <div id="llm-body" class="progress-list"><div class="row">Loading…</div></div>
+            </div>
+          </section>
+
+          <section id="settings-pane-maintenance" class="stack" hidden>
+            <div class="kp-panel">
+              <div class="kp-panel-head"><span class="kp-panel-title">Terminal isolation</span></div>
+              <div class="kp-panel-body">
+                <div class="progress-list">
+                  <div class="row">workdir: ~/.cka-arena/scratch/&lt;tab&gt; (symlinked ./assets)</div>
+                  <div class="row">kubectl: dedicated kubeconfig (cka / cka-ops / cka-edge)</div>
+                  <div class="row">shell: KUBE_EDITOR=vim, alias vi=vim, k=kubectl, $do, $now</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="kp-panel">
+              <div class="kp-panel-head"><span class="kp-panel-title">Portable database backup</span></div>
+              <div class="kp-panel-body">
+                <div id="backup-status" class="progress-list"><div class="row">Loading backup status…</div></div>
+                <button type="button" class="btn sm" id="btn-backup-create" style="align-self:flex-start">Create backup snapshot</button>
+              </div>
+            </div>
+
+            <div class="danger-zone">
+              <div class="section-title" style="border-color:var(--fail-border);color:var(--fail)">Clean reset (L2)</div>
+              <p style="font-size:var(--text-xs);color:var(--ink-muted);margin-block-end:12px">Removes all scenario resources, restores node baseline files and restarts containerd/kubelet while keeping installed addons (~1–2 minutes).</p>
+              <button type="button" class="btn sm danger" id="btn-baseline">Run clean reset</button>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   </div>
@@ -1032,6 +1101,6 @@
 
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
-<script type="module" src="/static/js/app.js?v=11.0"></script>
+<script type="module" src="/static/js/app.js?v=12.0"></script>
 </body>
 </html>

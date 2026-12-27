@@ -1,6 +1,7 @@
-// rich-text.js — Shared safe DOM rich-text, command row, code block, section, fold, and table builders
-import { copyText } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+// rich-text.js — Shared safe DOM rich-text, syntax-highlighted command row, code block, section, fold, and table builders
+import { copyText } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { renderCodeBlock, renderHighlightedCmd, detectCodeLang } from "./syntax.js?v=12.0";
 
 export function appendCodeTokens(parent, text, { copyable = false } = {}) {
   const segs = String(text || "").split(/(`[^`]+`)/g);
@@ -122,18 +123,19 @@ export function makeFold(summaryText, badgeText, contentNode, { defaultOpen = fa
   return det;
 }
 
-export function makePre(codeText) {
+export function makePre(codeText, { lang = "auto" } = {}) {
   const wrap = document.createElement("div");
-  wrap.className = "study-pre-wrap";
+  const detected = detectCodeLang(codeText, lang);
+  wrap.className = `study-pre-wrap lang-${detected}`;
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "btn sm ghost study-pre-copy";
   btn.append(iconEl("copy", 12), document.createTextNode("Copy"));
   btn.onclick = () => copyText(codeText, btn);
-  const pre = document.createElement("pre");
-  pre.className = "study-pre";
-  pre.textContent = codeText;
-  wrap.append(btn, pre);
+  const block = renderCodeBlock(codeText, detected);
+  block.classList.add("study-pre");
+  block.title = "Click Copy to reuse";
+  wrap.append(btn, block);
   return wrap;
 }
 
@@ -142,8 +144,13 @@ export function makeCmdRow(cmdText, { allowRun = false, onRun = null } = {}) {
   row.className = "study-cmd";
   row.title = "Click to copy";
 
-  const code = document.createElement("code");
-  code.textContent = cmdText;
+  const prompt = document.createElement("span");
+  prompt.className = "study-cmd-prompt";
+  prompt.setAttribute("aria-hidden", "true");
+  prompt.textContent = "$";
+
+  const code = renderHighlightedCmd(cmdText);
+  code.classList.add("study-cmd-code");
   code.onclick = () => copyText(cmdText, row);
 
   const acts = document.createElement("div");
@@ -168,7 +175,7 @@ export function makeCmdRow(cmdText, { allowRun = false, onRun = null } = {}) {
     acts.appendChild(runBtn);
   }
 
-  row.append(code, acts);
+  row.append(prompt, code, acts);
   return row;
 }
 

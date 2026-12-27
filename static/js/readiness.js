@@ -1,8 +1,8 @@
 // readiness.js — Exam Readiness Dashboard, 15-Min Daily FSRS Workout, Drills & Filterable 71-Archetype Skill Tree
-import { api } from "./api.js?v=11.0";
-import { el, toast, confirmDialog } from "./ui.js?v=11.0";
-import { openExamReview } from "./review.js?v=11.0";
-import { openFsrsDrillModal } from "./drills.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast, confirmDialog } from "./ui.js?v=12.0";
+import { openExamReview } from "./review.js?v=12.0";
+import { openFsrsDrillModal } from "./drills.js?v=12.0";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",

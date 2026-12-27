@@ -1,6 +1,6 @@
 // review.js — Post-Mock Exam Detailed Review modal with filters, domain bars & copyable CLI
-import { api } from "./api.js?v=11.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
 
 let bound = false;
 

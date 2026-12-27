@@ -1,8 +1,9 @@
 // lesson-modal.js — In-place contextual Study Mode Lesson overlay (reuses rich-text.js & real .study-* classes)
-import { api } from "./api.js?v=11.0";
-import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
-import { renderVisualDiagram } from "./diagrams.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { renderVisualDiagram } from "./diagrams.js?v=12.0";
+import { renderAnnotatedYamlSplit } from "./syntax.js?v=12.0";
 import {
   appendRichText,
   appendBulletText,
@@ -11,7 +12,7 @@ import {
   makeFold,
   makePre,
   makeCmdRow,
-} from "./rich-text.js?v=11.0";
+} from "./rich-text.js?v=12.0";
 
 export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
   const dialog = el("workspace-lesson-modal");
@@ -134,31 +135,11 @@ export function initLessonModal({ onOpenCodex, sendCommand, focusTerminal }) {
         weSec.appendChild(sc);
       }
       for (const snip of we.snippets) {
-        const card = document.createElement("div");
-        card.className = "worked-snippet";
-        if (snip.label) {
-          const lbl = document.createElement("div");
-          lbl.className = "worked-snippet-label";
-          appendRichText(lbl, snip.label);
-          card.appendChild(lbl);
-        }
-        card.appendChild(makePre(snip.code));
-        if (snip.annotations?.length) {
-          const ol = document.createElement("ol");
-          ol.className = "worked-annotations";
-          for (const ann of snip.annotations) {
-            const li = document.createElement("li");
-            const hint = document.createElement("code");
-            hint.className = "study-inline-code";
-            hint.textContent = ann.line_hint;
-            const exp = document.createElement("span");
-            appendRichText(exp, ann.explanation, { copyable: true });
-            li.append(hint, document.createTextNode(" — "), exp);
-            ol.appendChild(li);
-          }
-          card.appendChild(ol);
-        }
-        weSec.appendChild(card);
+        weSec.appendChild(renderAnnotatedYamlSplit(snip, {
+          copyTextFn: copyText,
+          appendRichFn: appendRichText,
+          copyIconEl: iconEl("copy", 12),
+        }));
       }
       bodyEl.appendChild(weSec);
     }

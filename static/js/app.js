@@ -1,18 +1,18 @@
-// app.js — Carbon Control Plane v2 Top-Nav shell, Exam Focus Mode morph, Command Palette (⌘K), dialogs
-import { api, createEventBus } from "./api.js?v=11.0";
-import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
-import { initPower } from "./power.js?v=11.0";
-import { initTerminal } from "./terminal.js?v=11.0";
-import { initWorkspace } from "./workspace.js?v=11.0";
-import { initStudio } from "./studio.js?v=11.0";
-import { initReadiness } from "./readiness.js?v=11.0";
-import { initStudy } from "./study.js?v=11.0";
-import { initSettings } from "./settings.js?v=11.0";
-import { initPalette } from "./palette.js?v=11.0";
-import { initHome } from "./home.js?v=11.0";
-import { openExamReview } from "./review.js?v=11.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=11.0";
+// app.js — KubeCraft v4 Left-Rail + Breadcrumb Shell, Exam Focus Mode, Command Palette (⌘K), dialogs
+import { api, createEventBus } from "./api.js?v=12.0";
+import { el, toast, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { initPower } from "./power.js?v=12.0";
+import { initTerminal } from "./terminal.js?v=12.0";
+import { initWorkspace } from "./workspace.js?v=12.0";
+import { initStudio } from "./studio.js?v=12.0";
+import { initReadiness } from "./readiness.js?v=12.0";
+import { initStudy } from "./study.js?v=12.0";
+import { initSettings } from "./settings.js?v=12.0";
+import { initPalette } from "./palette.js?v=12.0";
+import { initHome } from "./home.js?v=12.0";
+import { openExamReview } from "./review.js?v=12.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=12.0";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: "home" };
@@ -28,29 +28,99 @@ function openCodexTopic(topicId) {
 const terminal = initTerminal();
 
 function applyTheme(theme) {
-  const next = theme === "light" ? "light" : "dark";
+  const next = theme === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = next;
-  localStorage.setItem("cka_theme_v2", next);
+  localStorage.setItem("cka_theme_v4", next);
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.setAttribute("content", next);
   const btn = el("btn-theme-toggle");
   if (btn) {
     btn.innerHTML = "";
-    btn.appendChild(iconEl(next === "dark" ? "sun" : "moon", 16));
-    const label = next === "dark" ? "Switch to Light theme" : "Switch to Dark theme";
-    btn.title = label;
-    btn.setAttribute("aria-label", label);
+    btn.appendChild(iconEl(next === "dark" ? "sun" : "moon", 15));
+    const lbl = document.createElement("span");
+    lbl.className = "rail-label";
+    lbl.textContent = next === "dark" ? "Light" : "Dark";
+    btn.appendChild(lbl);
+    const title = next === "dark" ? "Switch to Light Blueprint theme" : "Switch to Dark Carbon theme";
+    btn.title = title;
+    btn.setAttribute("aria-label", title);
   }
   terminal.setTheme?.(next);
 }
 
 function toggleTheme() {
-  const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   applyTheme(cur === "dark" ? "light" : "dark");
 }
 
+function syncRailCollapsed(collapsed) {
+  const next = Boolean(collapsed);
+  document.documentElement.dataset.rail = next ? "collapsed" : "expanded";
+  document.body.classList.toggle("rail-collapsed", next);
+  localStorage.setItem("cka_rail_collapsed", next ? "1" : "0");
+  requestAnimationFrame(() => terminal.fitActive?.());
+}
+
+function closeMobileRail() {
+  document.body.classList.remove("rail-mobile-open");
+  const bd = el("rail-backdrop");
+  if (bd) bd.hidden = true;
+}
+
+function toggleMobileRail() {
+  const open = !document.body.classList.contains("rail-mobile-open");
+  document.body.classList.toggle("rail-mobile-open", open);
+  const bd = el("rail-backdrop");
+  if (bd) bd.hidden = !open;
+}
+
+el("btn-rail-toggle")?.addEventListener("click", () => {
+  const cur = document.body.classList.contains("rail-collapsed") || document.documentElement.dataset.rail === "collapsed";
+  syncRailCollapsed(!cur);
+});
+el("btn-mobile-rail")?.addEventListener("click", toggleMobileRail);
+el("rail-backdrop")?.addEventListener("click", closeMobileRail);
+syncRailCollapsed(localStorage.getItem("cka_rail_collapsed") === "1");
+
+function updateBreadcrumb(segments = []) {
+  const nav = el("nav-breadcrumb");
+  if (!nav) return;
+  nav.innerHTML = "";
+  const all = [{ label: "cka-arena", onClick: () => showPanel("home") }, ...segments];
+  all.forEach((seg, idx) => {
+    if (idx > 0) {
+      const sep = document.createElement("span");
+      sep.className = "bc-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "/";
+      nav.appendChild(sep);
+    }
+    const isLast = idx === all.length - 1;
+    if (seg.onClick && !isLast) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bc-seg";
+      btn.textContent = seg.label;
+      btn.onclick = seg.onClick;
+      nav.appendChild(btn);
+    } else {
+      const sp = document.createElement("span");
+      sp.className = `bc-seg${isLast ? " current" : ""}`;
+      sp.textContent = seg.label;
+      nav.appendChild(sp);
+    }
+  });
+}
+
+function syncRailStudyProgress(ov) {
+  const pill = el("rail-study-progress");
+  if (!pill || !ov) return;
+  pill.textContent = `${ov.completed_topics}/${ov.total_topics}`;
+  pill.hidden = false;
+}
+
 el("btn-theme-toggle")?.addEventListener("click", toggleTheme);
-applyTheme(localStorage.getItem("cka_theme_v2") || "dark");
+applyTheme(localStorage.getItem("cka_theme_v4") || "light");
 
 function syncStudioNavBadge(draftCount) {
   const badge = el("studio-nav-badge");
@@ -100,10 +170,37 @@ const workspace = initWorkspace({
     terminal.sendCommand(cmd);
   },
 });
+let railK8sVersionInflight = false;
+let railK8sVersionResolved = null;
+
+async function syncRailK8sVersion(force = false) {
+  const badge = el("rail-brand-ver");
+  if (!badge || railK8sVersionInflight) return;
+  if (!force && railK8sVersionResolved) {
+    badge.textContent = `k8s ${railK8sVersionResolved}`;
+    return;
+  }
+  railK8sVersionInflight = true;
+  try {
+    const health = await api("/api/cluster/health");
+    if (health?.k8s_version) {
+      railK8sVersionResolved = health.k8s_version;
+      badge.textContent = `k8s ${health.k8s_version}`;
+    }
+  } catch { /* keep fallback badge */ } finally {
+    railK8sVersionInflight = false;
+  }
+}
+
 const power = initPower(bus, (status) => {
   state.cluster = status;
   home?.updateCluster(status);
   settings?.updatePowerState?.(status);
+  if (status?.state === "ready" || status?.state === "degraded") {
+    syncRailK8sVersion();
+  } else if (status?.state === "off") {
+    railK8sVersionResolved = null;
+  }
 });
 const studio = initStudio({
   bus,
@@ -181,6 +278,10 @@ const study = initStudy({
     if (document.body.classList.contains("native-mode")) toggleNative(false);
     terminal.sendCommand(cmd);
   },
+  onBreadcrumbChange: (segs) => {
+    if (state.panel === "study") updateBreadcrumb(segs);
+  },
+  onOverviewUpdated: (ov) => syncRailStudyProgress(ov),
 });
 const settings = initSettings({
   onPowerChanged: () => power.refresh(),
@@ -243,6 +344,7 @@ bus.on("cluster.reset.done", (event) => {
 
 function applyPanelDOM(name) {
   state.panel = name || null;
+  closeMobileRail();
   if (name !== "study") setStudyTerminalDocked(false);
   el("content").hidden = Boolean(name);
   el("view-home")?.classList.toggle("active", name === "home");
@@ -256,6 +358,15 @@ function applyPanelDOM(name) {
   el("btn-view-studio").classList.toggle("on", name === "studio");
   el("btn-view-settings").classList.toggle("on", name === "settings");
   el("btn-view-study")?.classList.toggle("on", name === "study");
+
+  const bcMap = {
+    home: [{ label: "overview" }],
+    study: [{ label: "curriculum" }],
+    readiness: [{ label: "progress" }],
+    studio: [{ label: "studio" }],
+    settings: [{ label: "settings" }],
+  };
+  updateBreadcrumb(bcMap[name] || [{ label: "exam-lab" }]);
 
   el("queue").hidden = Boolean(name);
   syncExamFocusMode();
@@ -285,6 +396,7 @@ function showPanel(name) {
 }
 
 el("btn-brand-home")?.addEventListener("click", () => showPanel("home"));
+el("btn-focus-brand")?.addEventListener("click", () => showPanel("home"));
 el("btn-view-home")?.addEventListener("click", () => showPanel("home"));
 el("btn-view-arena").onclick = () => showPanel(null);
 el("btn-view-readiness")?.addEventListener("click", () => showPanel("readiness"));
@@ -735,6 +847,8 @@ document.addEventListener("keydown", (event) => {
     state.bank = coverage.published;
     syncStudioNavBadge(coverage?.states?.draft ?? 0);
   } catch { /* ignore */ }
+  api("/api/study/overview").then((ov) => syncRailStudyProgress(ov)).catch(() => {});
+  syncRailK8sVersion();
   renderBankLine();
   renderQueue();
   syncSessionControls();

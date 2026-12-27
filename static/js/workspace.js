@@ -1,10 +1,10 @@
 // workspace.js — mission launcher, Markdown prompt, subtabs, Quick-Run context pills, checks, hints & postmortem
-import { api } from "./api.js?v=11.0";
-import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
-import { renderPrompt } from "./markdown.js?v=11.0";
-import { initLessonModal } from "./lesson-modal.js?v=11.0";
-import { initTopologyModal } from "./topology-modal.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast, confirmDialog, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { renderPrompt } from "./markdown.js?v=12.0";
+import { initLessonModal } from "./lesson-modal.js?v=12.0";
+import { initTopologyModal } from "./topology-modal.js?v=12.0";
 
 const failCounts = new Map();
 

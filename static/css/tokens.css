@@ -2,93 +2,130 @@
 
 @layer tokens {
   :root,
-  [data-theme="dark"] {
-    color-scheme: dark;
+  [data-theme="light"] {
+    color-scheme: light;
 
-    /* KubePlane v3 — CNCF dark engineering surfaces */
-    --canvas: #0A0D12;
-    --bay: #11161F;
-    --surface: #171E2B;
-    --surface-raised: #1F293B;
-    --surface-elevated: #263246;
+    /* KubeCraft v4 — Daylight CNCF Blueprint Paper (Default) */
+    --canvas: #F4F6F9;
+    --bay: #FFFFFF;
+    --rail-bg: #EBEEF4;
+    --subnav-bg: #F8FAFC;
+    --surface: #F8FAFC;
+    --surface-raised: #E8EDF4;
+    --surface-elevated: #DCE3ED;
 
-    /* Crisp 1px structural hairlines */
-    --line-subtle: rgba(226, 232, 240, 0.08);
-    --line: rgba(226, 232, 240, 0.14);
-    --line-strong: rgba(226, 232, 240, 0.25);
+    /* Crisp 1px structural hairlines (zero blurry card shadows) */
+    --line-subtle: #E2E8F0;
+    --line: #CBD5E1;
+    --line-strong: #94A3B8;
 
     /* Ink hierarchy */
-    --ink: #EDF2F7;
-    --ink-muted: #94A3B8;
-    --ink-faint: #8494A7;
+    --ink: #0F172A;
+    --ink-muted: #475569;
+    --ink-faint: #64748B;
 
-    /* Official Kubernetes Blue */
+    /* Official CNCF Kubernetes Blue (Single Brand Accent) */
     --accent: #326CE5;
     --accent-fg: #FFFFFF;
     --accent-ink: #FFFFFF;
-    --accent-hover: #4C8BF5;
-    --accent-tint: rgba(50, 108, 229, 0.14);
-    --accent-tint-strong: rgba(50, 108, 229, 0.24);
-    --accent-border: rgba(50, 108, 229, 0.42);
-    --link: #60A5FA;
-    --focus-ring: #4C8BF5;
-    --sky: #38BDF8;
+    --accent-hover: #2456BF;
+    --accent-tint: #EAF0FD;
+    --accent-tint-strong: #DCE7FC;
+    --accent-border: #B3CBFA;
+    --link: #1D4ED8;
+    --focus-ring: #326CE5;
+    --sky: #0284C7;
 
-    /* Kubernetes operational status palette */
-    --pass: #22C55E;
-    --pass-ink: #052010;
-    --pass-tint: rgba(34, 197, 94, 0.12);
-    --pass-border: rgba(34, 197, 94, 0.32);
+    /* Kubernetes operational telemetry (semantic only) */
+    --pass: #0D9468;
+    --pass-ink: #FFFFFF;
+    --pass-tint: #ECFDF5;
+    --pass-border: #A7F3D0;
 
-    --warn: #F59E0B;
-    --warn-ink: #171005;
-    --warn-tint: rgba(245, 158, 11, 0.12);
-    --warn-border: rgba(245, 158, 11, 0.34);
+    --warn: #B45309;
+    --warn-ink: #FFFFFF;
+    --warn-tint: #FFFBEB;
+    --warn-border: #FDE68A;
 
-    --fail: #EF4444;
+    --fail: #C81E1E;
     --fail-ink: #FFFFFF;
-    --fail-tint: rgba(239, 68, 68, 0.12);
-    --fail-border: rgba(239, 68, 68, 0.34);
+    --fail-tint: #FEF2F2;
+    --fail-border: #FECACA;
 
-    --flag: #818CF8;
-    --flag-tint: rgba(129, 140, 248, 0.14);
-    --flag-border: rgba(129, 140, 248, 0.36);
+    --flag: #4338CA;
+    --flag-tint: #EEF2FF;
+    --flag-border: #C7D2FE;
+
+    /* K8s Resource Kind badge tones */
+    --kind-control-bg: #EAF0FD;
+    --kind-control-fg: #1D4ED8;
+    --kind-control-bd: #C7D9FC;
+
+    --kind-workload-bg: #ECFDF5;
+    --kind-workload-fg: #047857;
+    --kind-workload-bd: #A7F3D0;
+
+    --kind-network-bg: #F0F9FF;
+    --kind-network-fg: #0369A1;
+    --kind-network-bd: #BAE6FD;
+
+    --kind-storage-bg: #EEF2FF;
+    --kind-storage-fg: #4338CA;
+    --kind-storage-bd: #C7D2FE;
+
+    --kind-debug-bg: #FFFBEB;
+    --kind-debug-fg: #B45309;
+    --kind-debug-bd: #FDE68A;
+
+    /* Code & YAML syntax tokens (Light Blueprint) */
+    --code-bg: #F8FAFC;
+    --code-border: #E2E8F0;
+    --code-ink: #0F172A;
+    --syn-key: #1D4ED8;
+    --syn-kind: #0D9468;
+    --syn-str: #047857;
+    --syn-num: #B45309;
+    --syn-bool: #6D28D9;
+    --syn-flag: #6D28D9;
+    --syn-comment: #64748B;
+    --syn-cmd: #0F172A;
+    --syn-subcmd: #1D4ED8;
+    --syn-var: #C81E1E;
+    --syn-op: #475569;
+    --syn-path: #0369A1;
+    --syn-punct: #64748B;
+    --syn-doc: #94A3B8;
 
     /* Interactions */
-    --hover-bg: rgba(226, 232, 240, 0.05);
-    --active-bg: rgba(50, 108, 229, 0.14);
+    --hover-bg: rgba(15, 23, 42, 0.04);
+    --active-bg: #EAF0FD;
+    --nav-bg: #FFFFFF;
 
-    /* Nav & bar surfaces */
-    --nav-bg: #11161F;
-    --subnav-bg: #0D1118;
-
-    /* Recessed code blocks & wells */
-    --code-bg: #070A0F;
-    --code-border: rgba(226, 232, 240, 0.10);
-    --code-ink: #E2E8F0;
-
-    /* Matte recessed PTY terminal bay */
-    --terminal-bg: #070A0F;
-    --terminal-chrome: #0D1118;
-    --terminal-surface: #171E2B;
-    --terminal-line: rgba(226, 232, 240, 0.10);
-    --terminal-ink: #EDF2F7;
-    --terminal-muted: #94A3B8;
-    --terminal-faint: #64748B;
+    /* Permanently matte charcoal k9s PTY terminal */
+    --terminal-bg: #11141B;
+    --terminal-chrome: #171B24;
+    --terminal-surface: #1E2430;
+    --terminal-line: rgba(255, 255, 255, 0.09);
+    --terminal-ink: #E6EDF3;
+    --terminal-muted: #9BA6B8;
+    --terminal-faint: #778294;
 
     /* Overlays & scrollbars */
-    --overlay-bg: #11161F;
-    --overlay-tint: #171E2B;
-    --backdrop-scrim: rgba(4, 7, 12, 0.76);
-    --shadow-sm: 0 1px 3px rgba(2, 4, 8, 0.42);
-    --shadow-card: 0 1px 2px rgba(2, 4, 8, 0.32);
-    --shadow-overlay: 0 14px 36px rgba(2, 4, 8, 0.62);
-    --scrollbar-thumb: rgba(148, 163, 184, 0.22);
+    --overlay-bg: #FFFFFF;
+    --overlay-tint: #F8FAFC;
+    --backdrop-scrim: rgba(15, 23, 42, 0.38);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-card: none;
+    --shadow-overlay: 0 12px 32px rgba(15, 23, 42, 0.14);
+    --scrollbar-thumb: rgba(15, 23, 42, 0.18);
     --scrollbar-track: transparent;
 
-    /* Typography — IBM Plex Sans + JetBrains Mono */
-    --display: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    /* Blueprint dot pattern */
+    --grid-dot: rgba(100, 116, 139, 0.22);
+
+    /* Typography — Instrument Sans + JetBrains Mono */
+    --display: "Instrument Sans", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --sans: "Instrument Sans", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
     --text-xs: 0.75rem;
@@ -110,7 +147,7 @@
     --sp-8: 32px;
     --sp-10: 40px;
 
-    /* Sharp engineered geometry */
+    /* Architectural sharp geometry */
     --r-xs: 3px;
     --r-sm: 4px;
     --r-md: 6px;
@@ -122,85 +159,125 @@
     --t-fast: 120ms;
     --t-mid: 180ms;
 
-    /* Top bar geometry */
-    --nav-h: 52px;
-    --lesson-bar-h: 48px;
+    /* Shell geometry */
+    --rail-w: 220px;
+    --rail-w-collapsed: 56px;
+    --topbar-h: 44px;
+    --lesson-bar-h: 46px;
+    --nav-h: var(--topbar-h);
   }
 
-  [data-theme="light"] {
-    color-scheme: light;
+  [data-theme="dark"] {
+    color-scheme: dark;
 
-    /* Kubernetes.io-inspired crisp light mode */
-    --canvas: #F6F8FA;
-    --bay: #FFFFFF;
-    --surface: #F0F3F7;
-    --surface-raised: #E5EAF1;
-    --surface-elevated: #D8E0EB;
+    /* Neutral Carbon Control Plane (strictly graphite — zero dark navy) */
+    --canvas: #121417;
+    --bay: #181B20;
+    --rail-bg: #15181E;
+    --subnav-bg: #1B1F26;
+    --surface: #20242B;
+    --surface-raised: #282D36;
+    --surface-elevated: #323843;
 
-    --line-subtle: rgba(17, 24, 39, 0.08);
-    --line: rgba(17, 24, 39, 0.14);
-    --line-strong: rgba(17, 24, 39, 0.26);
+    --line-subtle: rgba(255, 255, 255, 0.07);
+    --line: rgba(255, 255, 255, 0.12);
+    --line-strong: rgba(255, 255, 255, 0.22);
 
-    --ink: #111827;
-    --ink-muted: #4B5563;
-    --ink-faint: #59606E;
+    --ink: #E8ECF1;
+    --ink-muted: #9BA5B4;
+    --ink-faint: #778294;
 
-    --accent: #326CE5;
+    --accent: #4B83F2;
     --accent-fg: #FFFFFF;
     --accent-ink: #FFFFFF;
-    --accent-hover: #2558C4;
-    --accent-tint: rgba(50, 108, 229, 0.10);
-    --accent-tint-strong: rgba(50, 108, 229, 0.16);
-    --accent-border: rgba(50, 108, 229, 0.32);
-    --link: #2558C4;
-    --focus-ring: #326CE5;
-    --sky: #0284C7;
+    --accent-hover: #6095F8;
+    --accent-tint: rgba(75, 131, 242, 0.14);
+    --accent-tint-strong: rgba(75, 131, 242, 0.24);
+    --accent-border: rgba(75, 131, 242, 0.42);
+    --link: #79B8FF;
+    --focus-ring: #6095F8;
+    --sky: #38BDF8;
 
-    --pass: #15803D;
-    --pass-ink: #FFFFFF;
-    --pass-tint: #ECFDF5;
-    --pass-border: #A7F3D0;
+    --pass: #34D399;
+    --pass-ink: #042217;
+    --pass-tint: rgba(52, 211, 153, 0.12);
+    --pass-border: rgba(52, 211, 153, 0.30);
 
-    --warn: #B45309;
-    --warn-ink: #FFFFFF;
-    --warn-tint: #FFFBEB;
-    --warn-border: #FDE68A;
+    --warn: #FBBF24;
+    --warn-ink: #1D1502;
+    --warn-tint: rgba(251, 191, 36, 0.12);
+    --warn-border: rgba(251, 191, 36, 0.30);
 
-    --fail: #DC2626;
-    --fail-ink: #FFFFFF;
-    --fail-tint: #FEF2F2;
-    --fail-border: #FECACA;
+    --fail: #F87171;
+    --fail-ink: #240707;
+    --fail-tint: rgba(248, 113, 113, 0.12);
+    --fail-border: rgba(248, 113, 113, 0.32);
 
-    --flag: #4F46E5;
-    --flag-tint: #EEF2FF;
-    --flag-border: #C7D2FE;
+    --flag: #A5B4FC;
+    --flag-tint: rgba(165, 180, 252, 0.13);
+    --flag-border: rgba(165, 180, 252, 0.32);
 
-    --hover-bg: rgba(17, 24, 39, 0.04);
-    --active-bg: rgba(50, 108, 229, 0.09);
+    /* K8s Resource Kind tones (Dark Carbon) */
+    --kind-control-bg: rgba(75, 131, 242, 0.14);
+    --kind-control-fg: #93C5FD;
+    --kind-control-bd: rgba(75, 131, 242, 0.32);
 
-    --nav-bg: #FFFFFF;
-    --subnav-bg: #F6F8FA;
+    --kind-workload-bg: rgba(52, 211, 153, 0.12);
+    --kind-workload-fg: #6EE7B7;
+    --kind-workload-bd: rgba(52, 211, 153, 0.28);
 
-    --code-bg: #F1F4F8;
-    --code-border: rgba(17, 24, 39, 0.10);
-    --code-ink: #111827;
+    --kind-network-bg: rgba(56, 189, 248, 0.12);
+    --kind-network-fg: #7DD3FC;
+    --kind-network-bd: rgba(56, 189, 248, 0.28);
 
-    /* Permanently matte dark PTY terminal */
-    --terminal-bg: #0A0D12;
-    --terminal-chrome: #11161F;
-    --terminal-surface: #1A2230;
-    --terminal-line: rgba(226, 232, 240, 0.10);
-    --terminal-ink: #EDF2F7;
-    --terminal-muted: #94A3B8;
-    --terminal-faint: #64748B;
+    --kind-storage-bg: rgba(165, 180, 252, 0.12);
+    --kind-storage-fg: #C7D2FE;
+    --kind-storage-bd: rgba(165, 180, 252, 0.28);
 
-    --overlay-bg: #FFFFFF;
-    --overlay-tint: #F8FAFC;
-    --backdrop-scrim: rgba(17, 24, 39, 0.42);
-    --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.06);
-    --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.05);
-    --shadow-overlay: 0 10px 28px rgba(17, 24, 39, 0.14);
-    --scrollbar-thumb: rgba(17, 24, 39, 0.18);
+    --kind-debug-bg: rgba(251, 191, 36, 0.12);
+    --kind-debug-fg: #FCD34D;
+    --kind-debug-bd: rgba(251, 191, 36, 0.28);
+
+    /* Code & YAML syntax tokens (Dark Carbon) */
+    --code-bg: #11141B;
+    --code-border: rgba(255, 255, 255, 0.09);
+    --code-ink: #E6EDF3;
+    --syn-key: #79B8FF;
+    --syn-kind: #56D4A7;
+    --syn-str: #9ECBFF;
+    --syn-num: #F6AD55;
+    --syn-bool: #C4B5FD;
+    --syn-flag: #C4B5FD;
+    --syn-comment: #778294;
+    --syn-cmd: #E6EDF3;
+    --syn-subcmd: #79B8FF;
+    --syn-var: #FCA5A5;
+    --syn-op: #9BA5B4;
+    --syn-path: #7DD3FC;
+    --syn-punct: #778294;
+    --syn-doc: #525B6B;
+
+    --hover-bg: rgba(255, 255, 255, 0.05);
+    --active-bg: rgba(75, 131, 242, 0.14);
+    --nav-bg: #181B20;
+
+    --terminal-bg: #11141B;
+    --terminal-chrome: #171B24;
+    --terminal-surface: #1E2430;
+    --terminal-line: rgba(255, 255, 255, 0.09);
+    --terminal-ink: #E6EDF3;
+    --terminal-muted: #9BA6B8;
+    --terminal-faint: #778294;
+
+    --overlay-bg: #181B20;
+    --overlay-tint: #20242B;
+    --backdrop-scrim: rgba(0, 0, 0, 0.62);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-card: none;
+    --shadow-overlay: 0 14px 36px rgba(0, 0, 0, 0.56);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.18);
     --scrollbar-track: transparent;
+
+    --grid-dot: rgba(148, 163, 184, 0.16);
   }
 }

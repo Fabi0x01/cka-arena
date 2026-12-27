@@ -1,11 +1,12 @@
-// home.js — KubePlane v3 Overview (Live 3-Node Topology Strip, CNCF Blueprint Table, Focus Queue & Certification Gate)
-import { api } from "./api.js?v=11.0";
-import { el } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+// home.js — KubeCraft v4 Overview (Live 3-Node Topology Strip, CNCF Blueprint Table, Focus Queue, Certification Gate & Quick Launch)
+import { api } from "./api.js?v=12.0";
+import { el } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { makeK8sKindBadge } from "./syntax.js?v=12.0";
 
 const DOMAIN_LABEL = {
   "Troubleshooting": "Troubleshooting",
-  "Cluster Architecture, Installation & Configuration": "Cluster Architecture, Installation & Configuration",
+  "Cluster Architecture, Installation & Configuration": "Cluster Architecture",
   "Services & Networking": "Services & Networking",
   "Workloads & Scheduling": "Workloads & Scheduling",
   "Storage": "Storage",
@@ -96,9 +97,8 @@ export function initHome({
     }
 
     const cReady = cState === "ready";
-    // Cluster-off / degraded actionable gate banner
     if (!cReady) {
-      const cb = mk("div", "ov-active-banner");
+      const cb = mk("div", "ov-status-banner");
       const left = mk("div", "ov-active-left");
       left.appendChild(mk("span", `topo-dot ${cState === "starting" ? "warn" : "down"}`));
       const txtWrap = mk("div");
@@ -122,34 +122,33 @@ export function initHome({
         bootBtn.onclick = () => onPowerAction?.("start");
         cb.append(left, bootBtn);
       } else {
-        cb.append(left);
+        cb.appendChild(left);
       }
       root.appendChild(cb);
     }
 
-    // New-user onboarding strip (0 completed topics & 0 passed archetypes)
+    // New-user onboarding strip
     if (s && r && Number(s.completed_topics || 0) === 0 && Number(r.mastered_or_passed_count || 0) === 0) {
       const ob = mk("section", "kp-panel");
-      ob.style.marginBlockEnd = "14px";
       const obHead = mk("div", "kp-panel-head");
       obHead.append(mk("span", "kp-panel-title", "First time here? Choose where to start"), mk("span", "badge accent", "No cluster needed"));
       const obBody = mk("div", "kp-panel-body");
       obBody.style.cssText = "flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px";
-      obBody.appendChild(mk("span", "ov-active-sub", "Calibrate your study track in 3 minutes, or jump straight into Module 1 (Deployments & Rollouts)."));
+      obBody.appendChild(mk("span", "ov-active-sub", "Calibrate your study track in 3 minutes, or jump straight into Module 1."));
       const acts = mk("div", "pill-row");
-      const diagBtn = mk("button", "btn sm primary", "Take 3-min diagnostic");
+      const diagBtn = mk("button", "btn sm primary", "Open curriculum");
       diagBtn.type = "button";
       diagBtn.onclick = () => onNavigate?.("study");
-      const mod1Btn = mk("button", "btn sm", "Start Module 1");
+      const mod1Btn = mk("button", "btn sm", "Start RBAC lesson");
       mod1Btn.type = "button";
-      mod1Btn.onclick = () => onOpenTopic?.("wl-deployments-rollouts");
+      mod1Btn.onclick = () => onOpenTopic?.("ca-rbac-foundations");
       acts.append(diagBtn, mod1Btn);
       obBody.appendChild(acts);
       ob.append(obHead, obBody);
       root.appendChild(ob);
     }
 
-    // 1. Operational Command Header (sentence case, zero ALL-CAPS eyebrows)
+    // 1. Operational Command Header
     const cmdHead = mk("section", "ov-cmd-head");
     const cmdLeft = mk("div", "ov-cmd-left");
     const titleRow = mk("div", "ov-cmd-title-row");
@@ -191,7 +190,7 @@ export function initHome({
     cmdHead.append(cmdLeft, cmdActions);
     root.appendChild(cmdHead);
 
-    // 2. Signature Visual Centerpiece: Live 3-Node Kubernetes Cluster Topology Strip
+    // 2. Live 3-Node Kubernetes Cluster Topology Strip
     const strip = mk("section", "topo-strip");
     strip.setAttribute("aria-label", "Cluster node topology");
     const chain = mk("div", "topo-nodes-chain");
@@ -207,7 +206,13 @@ export function initHome({
     vms.slice(0, 3).forEach((vm, idx) => {
       if (idx > 0) chain.appendChild(mk("div", "topo-connector"));
       const rawSt = String(vm.state || "unknown").toLowerCase();
-      const cls = rawSt === "running" || rawSt === "ready" ? "ready" : rawSt === "daemon_down" ? "down" : (rawSt.includes("start") || rawSt.includes("stop") || rawSt === "degraded") ? "warn" : "";
+      const cls = rawSt === "running" || rawSt === "ready"
+        ? "ready"
+        : rawSt === "daemon_down"
+          ? "down"
+          : (rawSt.includes("start") || rawSt.includes("stop") || rawSt === "degraded")
+            ? "warn"
+            : "";
       const box = mk("div", `topo-node-box${cls === "ready" ? " ready" : cls === "down" ? " down" : ""}`);
 
       const top = mk("div", "topo-node-top");
@@ -244,17 +249,17 @@ export function initHome({
     strip.append(chain, controls);
     root.appendChild(strip);
 
-    // 3. 62 / 38 Two-Column Engineering Workspace
+    // 3. 62 / 38 Two-Column Blueprint Workspace
     const mainGrid = mk("section", "ov-main-grid");
     const leftCol = mk("div", "stack");
     const rightCol = mk("div", "stack");
 
-    // Left Panel 1: CNCF Exam Blueprint Table (`kubectl get` style)
+    // Left Panel 1: CNCF Exam Blueprint Table
     const bpPanel = mk("section", "kp-panel");
     const bpHead = mk("div", "kp-panel-head");
     bpHead.append(
       mk("span", "kp-panel-title", "CNCF exam blueprint"),
-      mk("span", "kp-panel-meta", "Official weights (click row to open syllabus)"),
+      mk("span", "kp-panel-meta", "kubectl get domains"),
     );
     const tbl = mk("table", "bp-table");
     const thead = mk("thead");
@@ -306,13 +311,13 @@ export function initHome({
     // Left Panel 2: Today's 15-minute focus queue
     const qPanel = mk("section", "kp-panel");
     const qHead = mk("div", "kp-panel-head");
-    const qMetaBits = [];
-    if (r?.reviews_due != null) qMetaBits.push(`${r.reviews_due} reviews due`);
-    if (w?.drills_due != null) qMetaBits.push(`${w.drills_due} drills due`);
-    if (w?.avg_retrievability != null) qMetaBits.push(`${w.avg_retrievability}% recall`);
+    const qMetaParts = [];
+    if (r?.reviews_due != null) qMetaParts.push(`${r.reviews_due} reviews`);
+    if (w?.drills_due != null) qMetaParts.push(`${w.drills_due} drills`);
+    if (w?.avg_retrievability != null) qMetaParts.push(`${w.avg_retrievability}% recall`);
     qHead.append(
       mk("span", "kp-panel-title", "Today's 15-minute focus queue"),
-      mk("span", "kp-panel-meta", qMetaBits.join(", ") || "Daily plan"),
+      mk("span", "kp-panel-meta", qMetaParts.join(", ") || "Daily plan"),
     );
     const qList = mk("div", "kp-list");
     const blocks = (w?.blocks || []).slice(0, 3);
@@ -320,10 +325,12 @@ export function initHome({
       blocks.forEach((b, idx) => {
         const row = mk("div", "kp-list-row");
         const info = mk("div", "queue-row-info");
-        info.appendChild(mk("span", "queue-row-title", b.title));
+        const titleLine = mk("div", "queue-row-title-line");
+        if (b.archetype_id) titleLine.appendChild(makeK8sKindBadge(b.archetype_id, { compact: true }));
+        titleLine.appendChild(mk("span", "queue-row-title", b.title));
         const sub = mk("div", "queue-row-sub");
         sub.append(mk("span", "badge", `${b.minutes} min`), mk("span", "", b.detail || ""));
-        info.appendChild(sub);
+        info.append(titleLine, sub);
         const btn = mk("button", `btn sm${idx === 0 ? " primary" : ""}`, idx === 0 ? "Start" : idx === 1 ? "Practice" : "Open");
         btn.type = "button";
         btn.onclick = () => triggerWorkoutBlock(b);
@@ -387,6 +394,32 @@ export function initHome({
     gBody.append(scoreRow, gateRows, slotLabelRow, slots);
     gPanel.append(gHead, gBody);
     rightCol.appendChild(gPanel);
+
+    // Right Panel 2: Quick Launch (clean hairline buttons, zero trailing arrows)
+    const qlPanel = mk("section", "kp-panel");
+    const qlHead = mk("div", "kp-panel-head");
+    qlHead.append(
+      mk("span", "kp-panel-title", "Quick launch"),
+      mk("span", "kp-panel-meta", "Direct CLI"),
+    );
+    const qlList = mk("div", "kp-list");
+    const quickItems = [
+      { label: "Blind mock exam (120m)", meta: "Exam sim", icon: "clock", action: () => onLaunchQuick?.("blind_exam", 15) },
+      { label: "Weakness repair lab", meta: "Adaptive", icon: "target", action: () => onLaunchQuick?.("weakness_drill", 5) },
+      { label: "Speed blitz", meta: "5m sprint", icon: "zap", action: () => onLaunchQuick?.("speed_blitz", 5) },
+      { label: "Scratch terminal", meta: "kubectl", icon: "terminal", action: () => onOpenScratch?.() },
+    ];
+    for (const item of quickItems) {
+      const btn = mk("button", "kp-list-row-btn");
+      btn.type = "button";
+      const l = mk("span", "kp-list-left");
+      l.append(iconEl(item.icon, 14), document.createTextNode(item.label));
+      btn.append(l, mk("span", "kp-list-meta", item.meta));
+      btn.onclick = item.action;
+      qlList.appendChild(btn);
+    }
+    qlPanel.append(qlHead, qlList);
+    rightCol.appendChild(qlPanel);
 
     mainGrid.append(leftCol, rightCol);
     root.appendChild(mainGrid);

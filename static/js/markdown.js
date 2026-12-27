@@ -1,6 +1,7 @@
-// markdown.js — safe DOM-based prompt renderer (headings, code blocks, numbered steps, copy-pills)
-import { copyText } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+// markdown.js — safe DOM-based prompt renderer (headings, syntax-highlighted code blocks, numbered steps, copy-pills)
+import { copyText } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
+import { renderCodeBlock } from "./syntax.js?v=12.0";
 
 function makeInlineCopyPill(text, focusAfter) {
   const span = document.createElement("span");
@@ -67,10 +68,9 @@ export function renderPrompt(container, rawText, { focusAfter } = {}) {
       copyBtn.append(iconEl("copy", 13), document.createTextNode("Copy"));
       copyBtn.onclick = () => copyText(codeText, copyBtn);
       top.append(langLbl, copyBtn);
-      const pre = document.createElement("pre");
-      pre.className = "code-block";
-      pre.textContent = codeText;
-      wrap.append(top, pre);
+      const block = renderCodeBlock(codeText, lang);
+      block.classList.add("code-block");
+      wrap.append(top, block);
       container.appendChild(wrap);
       continue;
     }

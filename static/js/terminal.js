@@ -1,36 +1,34 @@
 // terminal.js — xterm.js + tabs + WebSocket PTY + native [popover="auto"] menu + scrollback find
-import { api } from "./api.js?v=11.0";
-import { el, toast } from "./ui.js?v=11.0";
-import { iconEl } from "./icons.js?v=11.0";
+import { api } from "./api.js?v=12.0";
+import { el, toast } from "./ui.js?v=12.0";
+import { iconEl } from "./icons.js?v=12.0";
 
 const THEME_DARK = {
-  background: "#070A0F",
-  foreground: "#EDF2F7",
-  cursor: "#4C8BF5",
-  cursorAccent: "#070A0F",
-  selectionBackground: "rgba(50, 108, 229, 0.28)",
-  black: "#11161F",
-  red: "#EF4444",
-  green: "#22C55E",
-  yellow: "#F59E0B",
+  background: "#11141B",
+  foreground: "#E6EDF3",
+  cursor: "#4B83F2",
+  cursorAccent: "#11141B",
+  selectionBackground: "rgba(75, 131, 242, 0.28)",
+  black: "#171B24",
+  red: "#F87171",
+  green: "#34D399",
+  yellow: "#FBBF24",
   blue: "#60A5FA",
-  magenta: "#818CF8",
+  magenta: "#A78BFA",
   cyan: "#38BDF8",
-  white: "#E2E8F0",
-  brightBlack: "#64748B",
-  brightRed: "#F87171",
-  brightGreen: "#4ADE80",
-  brightYellow: "#FBBF24",
+  white: "#E6EDF3",
+  brightBlack: "#778294",
+  brightRed: "#FCA5A5",
+  brightGreen: "#6EE7B7",
+  brightYellow: "#FCD34D",
   brightBlue: "#93C5FD",
-  brightMagenta: "#A5B4FC",
+  brightMagenta: "#C4B5FD",
   brightCyan: "#7DD3FC",
-  brightWhite: "#F8FAFC",
+  brightWhite: "#FFFFFF",
 };
 
 const THEME_LIGHT = {
   ...THEME_DARK,
-  background: "#0A0D12",
-  cursorAccent: "#0A0D12",
 };
 
 function currentTermTheme() {

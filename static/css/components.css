@@ -1,5 +1,5 @@
 @layer components {
-  /* ------------------------------------------------------------ Sharp Engineered Buttons */
+  /* ------------------------------------------------------------ Sharp Architectural Buttons */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -9,7 +9,7 @@
     padding: 5px 12px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bay);
     color: var(--ink);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -26,24 +26,10 @@
     border-color: var(--line-strong);
   }
 
-  .btn:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-  }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
 
-  .btn.sm {
-    min-block-size: 28px;
-    padding: 4px 10px;
-    border-radius: var(--r-sm);
-    font-size: var(--text-xs);
-  }
-
-  .btn.lg {
-    min-block-size: 36px;
-    padding: 7px 16px;
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
+  .btn.sm { min-block-size: 28px; padding: 4px 10px; font-size: var(--text-xs); }
+  .btn.lg { min-block-size: 36px; padding: 7px 16px; font-size: var(--text-sm); font-weight: 500; }
 
   .btn.ghost {
     background: transparent;
@@ -61,7 +47,7 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-fg);
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .btn.primary:hover:not(:disabled) {
@@ -100,11 +86,6 @@
     font-weight: 600;
   }
 
-  .btn.loading {
-    opacity: 0.72;
-    pointer-events: none;
-  }
-
   .check-btn {
     display: inline-flex;
     align-items: center;
@@ -125,7 +106,7 @@
   }
 
   .check-btn kbd {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.2);
     border-color: transparent;
     color: #FFFFFF;
   }
@@ -135,30 +116,26 @@
     border-color: var(--accent-hover);
   }
 
-  .check-btn:disabled {
-    opacity: 0.38;
-    cursor: not-allowed;
-  }
+  .check-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
-  /* ------------------------------------------------------------ Cluster Power Status Pill */
+  /* ------------------------------------------------------------ Cluster Power Status Button (Rail Dock) */
   .power-rail-btn {
     position: relative;
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 7px;
-    min-block-size: 30px;
-    padding: 0 10px;
+    gap: 8px;
+    inline-size: 100%;
+    min-block-size: 32px;
+    padding: 5px 10px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bay);
     color: var(--ink-muted);
     font-size: var(--text-xs);
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
-    transition: border-color var(--t-fast) var(--ease-out),
-                background var(--t-fast) var(--ease-out),
-                color var(--t-fast) var(--ease-out);
+    text-align: start;
   }
 
   .power-rail-btn:hover {
@@ -177,7 +154,9 @@
 
   .power-rail-label {
     font-family: var(--mono);
-    font-size: 0.6875rem;
+    font-size: 0.7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .power-rail-btn[data-state="ready"] {
@@ -185,7 +164,6 @@
     background: var(--pass-tint);
     color: var(--pass);
   }
-
   .power-rail-btn[data-state="ready"] .dot { background: var(--pass); }
 
   .power-rail-btn[data-state="starting"],
@@ -195,10 +173,16 @@
     background: var(--warn-tint);
     color: var(--warn);
   }
-
   .power-rail-btn[data-state="starting"] .dot,
   .power-rail-btn[data-state="stopping"] .dot,
   .power-rail-btn[data-state="degraded"] .dot { background: var(--warn); }
+
+  .power-rail-btn[data-state="daemon_down"] {
+    border-color: var(--fail-border);
+    background: var(--fail-tint);
+    color: var(--fail);
+  }
+  .power-rail-btn[data-state="daemon_down"] .dot { background: var(--fail); }
 
   .power-rail-btn[data-state="starting"] .dot,
   .power-rail-btn[data-state="stopping"] .dot {
@@ -207,17 +191,118 @@
     }
   }
 
-  .power-rail-btn[data-state="daemon_down"] {
-    border-color: var(--fail-border);
-    background: var(--fail-tint);
-    color: var(--fail);
-  }
-
-  .power-rail-btn[data-state="daemon_down"] .dot { background: var(--fail); }
-
   @keyframes pulse-dot {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
+  }
+
+  /* ------------------------------------------------------------ K8s Resource Kind Badges */
+  .k8s-kind-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--kind-control-bd);
+    background: var(--kind-control-bg);
+    color: var(--kind-control-fg);
+    font: 600 0.68rem / 1.25 var(--mono);
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .k8s-kind-badge.compact {
+    padding: 1px 6px;
+    font-size: 0.64rem;
+  }
+
+  .k8s-kind-badge.tone-workload { background: var(--kind-workload-bg); color: var(--kind-workload-fg); border-color: var(--kind-workload-bd); }
+  .k8s-kind-badge.tone-network { background: var(--kind-network-bg); color: var(--kind-network-fg); border-color: var(--kind-network-bd); }
+  .k8s-kind-badge.tone-storage { background: var(--kind-storage-bg); color: var(--kind-storage-fg); border-color: var(--kind-storage-bd); }
+  .k8s-kind-badge.tone-debug { background: var(--kind-debug-bg); color: var(--kind-debug-fg); border-color: var(--kind-debug-bd); }
+
+  /* ------------------------------------------------------------ Syntax Highlighting Tokens (YAML + CLI) */
+  .syn-key { color: var(--syn-key); font-weight: 500; }
+  .syn-kind { color: var(--syn-kind); font-weight: 600; }
+  .syn-str { color: var(--syn-str); }
+  .syn-num { color: var(--syn-num); }
+  .syn-bool { color: var(--syn-bool); font-weight: 500; }
+  .syn-flag { color: var(--syn-flag); }
+  .syn-comment { color: var(--syn-comment); font-style: italic; }
+  .syn-cmd { color: var(--syn-cmd); font-weight: 600; }
+  .syn-subcmd { color: var(--syn-subcmd); font-weight: 500; }
+  .syn-var { color: var(--syn-var); font-weight: 500; }
+  .syn-op { color: var(--syn-op); font-weight: 600; }
+  .syn-path { color: var(--syn-path); }
+  .syn-punct { color: var(--syn-punct); }
+  .syn-doc { color: var(--syn-doc); font-weight: 600; }
+  .syn-val { color: var(--code-ink); }
+
+  .syn-yaml-block {
+    font: 400 0.79rem / 1.62 var(--mono);
+    color: var(--code-ink);
+    padding-block: 8px;
+    overflow-x: auto;
+  }
+
+  .syn-yaml-line {
+    display: grid;
+    grid-template-columns: 34px 24px minmax(0, 1fr);
+    align-items: start;
+    padding-inline: 8px 14px;
+    border-inline-start: 2px solid transparent;
+    white-space: pre;
+    transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+  }
+
+  .syn-yaml-line.is-annotated {
+    cursor: pointer;
+  }
+
+  .syn-yaml-line.is-annotated:hover {
+    background: var(--hover-bg);
+  }
+
+  .syn-yaml-line.is-active {
+    background: var(--accent-tint);
+    border-inline-start-color: var(--accent);
+  }
+
+  .syn-ln {
+    font-size: 0.68rem;
+    color: var(--ink-faint);
+    text-align: end;
+    padding-inline-end: 8px;
+    user-select: none;
+    opacity: 0.7;
+  }
+
+  .syn-marker-gutter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 1.35em;
+  }
+
+  .syn-ann-dot {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 16px;
+    block-size: 16px;
+    border-radius: 50%;
+    background: var(--accent-tint-strong);
+    border: 1px solid var(--accent-border);
+    color: var(--link);
+    font: 700 0.6rem / 1 var(--mono);
+  }
+
+  .syn-yaml-line.is-active .syn-ann-dot {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+
+  .syn-code-content {
+    min-inline-size: 0;
   }
 
   /* ------------------------------------------------------------ Pills & Badges */
@@ -262,12 +347,7 @@
   .badge.pass { background: var(--pass-tint); border-color: var(--pass-border); color: var(--pass); }
   .badge.warn { background: var(--warn-tint); border-color: var(--warn-border); color: var(--warn); }
 
-  .pill-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-    align-items: center;
-  }
+  .pill-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 
   /* ------------------------------------------------------------ Unified 4-Cell Stat Strip */
   .stat-strip {
@@ -287,52 +367,22 @@
     border-inline-end: 1px solid var(--line-subtle);
   }
 
-  .stat-strip-cell:last-child {
-    border-inline-end: 0;
-  }
-
-  .stat-strip-lbl {
-    font-size: var(--text-xs);
-    color: var(--ink-muted);
-  }
-
-  .stat-strip-val {
-    font-family: var(--mono);
-    font-size: 1.5rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-    line-height: 1.2;
-  }
-
-  .stat-strip-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font: 400 0.72rem / 1.3 var(--mono);
-    color: var(--ink-faint);
-  }
+  .stat-strip-cell:last-child { border-inline-end: 0; }
+  .stat-strip-lbl { font-size: var(--text-xs); color: var(--ink-muted); }
+  .stat-strip-val { font-family: var(--mono); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.025em; color: var(--ink); line-height: 1.2; }
+  .stat-strip-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; font: 400 0.72rem / 1.3 var(--mono); color: var(--ink-faint); }
+  .stat-strip-foot > * { white-space: nowrap; }
 
   @media (max-width: 900px) {
-    .stat-strip {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stat-strip-cell:nth-child(2) { border-inline-end: 0; }
     .stat-strip-cell:nth-child(-n+2) { border-block-end: 1px solid var(--line-subtle); }
   }
 
   @media (max-width: 480px) {
-    .stat-strip {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .stat-strip-cell {
-      border-inline-end: 0;
-      border-block-end: 1px solid var(--line-subtle);
-    }
-    .stat-strip-cell:last-child {
-      border-block-end: 0;
-    }
+    .stat-strip { grid-template-columns: minmax(0, 1fr); }
+    .stat-strip-cell { border-inline-end: 0; border-block-end: 1px solid var(--line-subtle); }
+    .stat-strip-cell:last-child { border-block-end: 0; }
   }
 
   /* ------------------------------------------------------------ Underline Page Tabs */
@@ -345,9 +395,7 @@
     scrollbar-width: none;
   }
 
-  .page-tabs::-webkit-scrollbar {
-    display: none;
-  }
+  .page-tabs::-webkit-scrollbar { display: none; }
 
   .page-tab {
     position: relative;
@@ -363,7 +411,6 @@
     cursor: pointer;
     white-space: nowrap;
     flex: none;
-    transition: color var(--t-fast) var(--ease-out);
   }
 
   .page-tab:hover { color: var(--ink); }
@@ -372,19 +419,13 @@
   .page-tab.on::after {
     content: "";
     position: absolute;
-    inset-inline: 6px;
+    inset-inline: 4px;
     inset-block-end: -1px;
     block-size: 2px;
     background: var(--accent);
   }
 
-  /* ------------------------------------------------------------ Section Labels & Dividers */
-  .label {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--ink-muted);
-  }
-
+  .label { font-size: var(--text-xs); font-weight: 500; color: var(--ink-muted); }
   .label.pass { color: var(--pass); }
   .label.fail { color: var(--fail); }
 
@@ -430,14 +471,14 @@
   }
 
   .subtab:hover { color: var(--ink); }
-  .subtab.on { background: var(--surface-raised); color: var(--ink); font-weight: 600; }
+  .subtab.on { background: var(--bay); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-subtle); }
   .subtab.passed { color: var(--pass); }
 
   .subtab-badge {
     font: 600 0.625rem / 1 var(--mono);
     padding: 2px 5px;
     border-radius: var(--r-xs);
-    background: var(--surface);
+    background: var(--surface-raised);
     color: var(--ink-muted);
   }
 
@@ -445,18 +486,8 @@
   .subtab-badge.warn { background: var(--warn-tint); color: var(--warn); }
 
   /* ------------------------------------------------------------ Forms & Choice Chips */
-  .field {
-    display: block;
-    margin-block-end: var(--sp-4);
-  }
-
-  .field > span {
-    display: block;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--ink-muted);
-    margin-block-end: 5px;
-  }
+  .field { display: block; margin-block-end: var(--sp-4); }
+  .field > span { display: block; font-size: var(--text-xs); font-weight: 500; color: var(--ink-muted); margin-block-end: 5px; }
 
   .input,
   select.input,
@@ -466,15 +497,14 @@
     padding: 6px 10px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
-    background: var(--code-bg);
+    background: var(--bay);
     color: var(--ink);
     font-size: var(--text-sm);
     line-height: 1.45;
-    transition: border-color var(--t-fast) var(--ease-out);
   }
 
   .input::placeholder { color: var(--ink-faint); }
-  .input:focus { outline: none; border-color: var(--accent); }
+  .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
 
   .choice-row { display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -486,7 +516,7 @@
     padding: 4px 10px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bay);
     font-size: var(--text-xs);
     color: var(--ink-muted);
     cursor: pointer;
@@ -494,7 +524,7 @@
   }
 
   .choice:hover { border-color: var(--line-strong); color: var(--ink); }
-  .choice:has(input:checked) { color: var(--ink); border-color: var(--accent-border); background: var(--accent-tint); font-weight: 500; }
+  .choice:has(input:checked) { color: var(--link); border-color: var(--accent-border); background: var(--accent-tint); font-weight: 500; }
   .choice input { margin: 0; accent-color: var(--accent); }
 
   /* ------------------------------------------------------------ Copy & Quick-Run Pills */
@@ -502,7 +532,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border-radius: var(--r-xs);
     border: 1px solid var(--code-border);
     background: var(--code-bg);
@@ -551,18 +581,8 @@
   }
 
   dialog:modal { overscroll-behavior: contain; }
-
-  dialog::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background: var(--backdrop-scrim);
-  }
-
-  dialog[open]:where(:not([data-closing])) {
-    display: flex;
-    flex-direction: column;
-  }
-
+  dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: var(--backdrop-scrim); }
+  dialog[open]:where(:not([data-closing])) { display: flex; flex-direction: column; }
   dialog.dialog-narrow { max-inline-size: min(460px, 90vw); }
   dialog.dialog-wide { max-inline-size: min(780px, 94vw); }
 
@@ -618,7 +638,7 @@
     padding: 1px 5px;
     border-radius: var(--r-xs);
     border: 1px solid var(--line);
-    background: var(--canvas);
+    background: var(--surface);
     color: var(--ink-muted);
     font: 500 0.68rem / 1.25 var(--mono);
   }
@@ -629,7 +649,7 @@
     min-inline-size: 240px;
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    background: var(--surface-raised);
+    background: var(--overlay-bg);
     color: var(--ink);
     box-shadow: var(--shadow-overlay);
     z-index: 200;
@@ -666,12 +686,12 @@
   #power-rail-btn { anchor-name: --power-trigger; }
   #btn-new-tab { anchor-name: --tab-trigger; }
 
-  @supports (position-area: block-end) {
+  @supports (position-area: block-start) {
     #power-menu {
       position-anchor: --power-trigger;
       inset: auto;
-      margin: 6px 0 0 0;
-      position-area: block-end span-inline-start;
+      margin: 0 0 6px 0;
+      position-area: block-start span-inline-end;
       position-try-fallbacks: flip-block, flip-inline;
     }
     #new-tab-menu {
@@ -683,8 +703,8 @@
     }
   }
 
-  @supports not (position-area: block-end) {
-    #power-menu { position: fixed; inset: 58px 20px auto auto; margin: 0; }
+  @supports not (position-area: block-start) {
+    #power-menu { position: fixed; inset: auto auto 96px 14px; margin: 0; }
     #new-tab-menu { position: fixed; inset: auto 20px 54px auto; margin: 0; }
   }
 
@@ -705,18 +725,8 @@
   .progress-list .row.done { color: var(--pass); }
   .progress-list .row.error { color: var(--fail); }
 
-  .score-table {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font: var(--text-xs) / 1.4 var(--mono);
-  }
-
-  .score-table th, .score-table td {
-    padding: 9px 12px;
-    border-block-end: 1px solid var(--line-subtle);
-    text-align: start;
-  }
-
+  .score-table { inline-size: 100%; border-collapse: collapse; font: var(--text-xs) / 1.4 var(--mono); }
+  .score-table th, .score-table td { padding: 9px 12px; border-block-end: 1px solid var(--line-subtle); text-align: start; }
   .score-table th { color: var(--ink-faint); font-weight: 500; font-size: 0.7rem; }
   .score-table tr.clickable { cursor: pointer; }
   .score-table tr.clickable:hover td { background: var(--hover-bg); color: var(--ink); }
@@ -760,7 +770,7 @@
     padding: 9px 14px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
-    background: var(--surface-raised);
+    background: var(--overlay-bg);
     color: var(--ink);
     font-size: var(--text-xs);
     box-shadow: var(--shadow-overlay);
