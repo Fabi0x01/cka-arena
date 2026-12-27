@@ -2,7 +2,7 @@
 import { api } from "./api.js?v=12.0";
 import { el, toast, confirmDialog, copyText, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
 import { iconEl } from "./icons.js?v=12.0";
-import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=12.0";
+import { renderDrillCard, openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=12.1";
 import { renderVisualDiagram } from "./diagrams.js?v=12.0";
 import {
   inferK8sKind,

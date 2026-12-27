@@ -6,13 +6,13 @@ import { initPower } from "./power.js?v=12.0";
 import { initTerminal } from "./terminal.js?v=12.0";
 import { initWorkspace } from "./workspace.js?v=12.0";
 import { initStudio } from "./studio.js?v=12.0";
-import { initReadiness } from "./readiness.js?v=12.0";
-import { initStudy } from "./study.js?v=12.0";
+import { initReadiness } from "./readiness.js?v=12.1";
+import { initStudy } from "./study.js?v=12.1";
 import { initSettings } from "./settings.js?v=12.1";
 import { initPalette } from "./palette.js?v=12.0";
 import { initHome } from "./home.js?v=12.0";
 import { openExamReview } from "./review.js?v=12.0";
-import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=12.0";
+import { openFsrsDrillModal, openDiagnosticModal } from "./drills.js?v=12.1";
 
 const bus = createEventBus();
 const state = { session: null, cluster: null, bank: null, panel: "home" };

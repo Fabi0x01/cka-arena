@@ -1,6 +1,6 @@
 // drills.js — Active CKA Micro-Drills (CLI Cloze / Blank Terminal, Parsons, YAML Bug Hunt, Triage Reflex), FSRS Deck & Placement Diagnostic
 import { api } from "./api.js?v=12.0";
-import { el, toast, copyText, openDialog, closeDialog } from "./ui.js?v=12.0";
+import { el, toast, copyText, openDialog, closeDialog, wireDialogBackdropDismiss } from "./ui.js?v=12.0";
 import { iconEl } from "./icons.js?v=12.0";
 import { highlightYamlLine } from "./syntax.js?v=12.0";
 

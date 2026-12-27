@@ -2,7 +2,7 @@
 import { api } from "./api.js?v=12.0";
 import { el, toast, confirmDialog } from "./ui.js?v=12.0";
 import { openExamReview } from "./review.js?v=12.0";
-import { openFsrsDrillModal } from "./drills.js?v=12.0";
+import { openFsrsDrillModal } from "./drills.js?v=12.1";
 
 const DOMAIN_SHORT = {
   "Troubleshooting": "Troubleshooting",

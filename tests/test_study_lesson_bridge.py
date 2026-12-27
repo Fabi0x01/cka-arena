@@ -142,3 +142,44 @@ def test_static_lesson_modal_assets_and_version_consistency() -> None:
         for m in re.finditer(r'from\s+["\']\.\/([^"\'?]+)(?:\?v=[^"\']+)?["\']', txt):
             target = REPO_ROOT / "static" / "js" / m.group(1)
             assert target.is_file(), f"missing JS import target {target} in {js_path.name}"
+
+
+def test_static_js_imports_and_helper_calls_are_defined() -> None:
+    js_files = sorted((REPO_ROOT / "static" / "js").glob("*.js"))
+    exports: dict[str, set[str]] = {}
+    for path in js_files:
+        src = path.read_text()
+        exports[path.name] = set(
+            re.findall(r"export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)", src)
+        )
+
+    helper_syms = set()
+    for helper in ("ui.js", "api.js", "icons.js", "drills.js", "syntax.js"):
+        helper_syms |= exports.get(helper, set())
+
+    issues: list[str] = []
+    for path in js_files:
+        src = path.read_text()
+        imported: set[str] = set()
+        for m in re.finditer(r'import\s*\{([^}]+)\}\s*from\s*["\']\.\/([^"\'?]+)(?:\?[^"\']*)?["\']', src):
+            target = m.group(2)
+            for item in m.group(1).split(","):
+                item = item.strip()
+                if not item:
+                    continue
+                parts = re.split(r"\s+as\s+", item)
+                orig = parts[0].strip()
+                local = parts[-1].strip()
+                imported.add(local)
+                if target in exports and orig not in exports[target]:
+                    issues.append(f"{path.name}: imports non-exported '{orig}' from {target}")
+
+        defined = set(re.findall(r"(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)", src))
+        for sym in sorted(helper_syms):
+            if sym == "el":
+                continue
+            if re.search(rf"(?<![.\w$]){re.escape(sym)}\s*\(", src):
+                if sym not in imported and sym not in defined:
+                    issues.append(f"{path.name}: calls '{sym}(...)' without importing or defining it")
+
+    assert issues == [], "JS import/helper issues:\n" + "\n".join(issues)
